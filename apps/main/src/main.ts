@@ -1,0 +1,46 @@
+import { app, BrowserWindow } from 'electron';
+
+import { disposeAgentProcess } from '@/core/agent-bridge';
+import { createMainWindow, getMainWindow } from '@/core/window-manager';
+import { registerIpcHandlers } from '@/ipc';
+import { isDev } from '@/utils/env';
+
+app.setAppUserModelId(isDev() ? 'com.prismreel.dev' : 'com.prismreel.app');
+
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = getMainWindow();
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      if (!win.isVisible()) win.show();
+      win.focus();
+      return;
+    }
+    createMainWindow();
+  });
+
+  app.on('before-quit', () => {
+    disposeAgentProcess();
+  });
+
+  app.whenReady().then(() => {
+    registerIpcHandlers();
+    createMainWindow();
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createMainWindow();
+    }
+  });
+}

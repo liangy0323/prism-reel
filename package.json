@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "prism-reel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source, local-first motion video studio powered by Electron, Rsbuild, Vue 3, WebGL & Mastra.",
+  "scripts": {
+    "preinstall": "node scripts/check-env.mjs",
+    "check-env": "node scripts/check-env.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:renderer": "pnpm --filter @prism-reel/renderer dev",
+    "dev:main": "pnpm --filter @prism-reel/main dev",
+    "dev:agent": "pnpm --filter @prism-reel/agent dev",
+    "build": "node scripts/build.prod.mjs",
+    "build:test": "node scripts/build.test.mjs",
+    "build:prod": "node scripts/build.prod.mjs",
+    "pack:unpack": "node scripts/build.prod.mjs && pnpm --filter @prism-reel/main pack:unpack",
+    "pack:test:win": "node scripts/build.test.mjs && pnpm --filter @prism-reel/main pack:test -- --win --x64",
+    "pack:test:mac": "node scripts/build.test.mjs && pnpm --filter @prism-reel/main pack:test -- --mac --x64 --arm64",
+    "pack:prod:win": "node scripts/build.prod.mjs && pnpm --filter @prism-reel/main pack:prod -- --win --x64",
+    "pack:prod:mac": "node scripts/build.prod.mjs && pnpm --filter @prism-reel/main pack:prod -- --mac --x64 --arm64",
+    "typecheck": "pnpm --filter @prism-reel/shared typecheck && pnpm --filter @prism-reel/preload typecheck && pnpm --filter @prism-reel/agent typecheck && pnpm --filter @prism-reel/renderer typecheck && pnpm --filter @prism-reel/main typecheck",
+    "test": "pnpm --filter @prism-reel/shared test && pnpm --filter @prism-reel/renderer test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"**/*.{ts,tsx,vue,json,md,css,scss}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,vue,json,md,css,scss}\"",
+    "clean": "node scripts/clean.mjs",
+    "install:electron": "node scripts/install-electron.mjs",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,vue}": [
+      "eslint --fix"
+    ],
+    "*.{ts,vue,json,md,css,scss}": [
+      "prettier --write"
+    ]
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.0.2",
+    "@commitlint/config-conventional": "21.0.2",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.4.1",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-vue": "10.9.1",
+    "globals": "17.6.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.0.7",
+    "prettier": "3.8.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.59.0"
+  },
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=12.0.0"
+  }
+}

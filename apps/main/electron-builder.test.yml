@@ -1,0 +1,14 @@
+extends: electron-builder.base.yml
+
+appId: com.prismreel.test
+productName: PrismReel (Test)
+
+directories:
+  output: ../../release/test
+
+nsis:
+  shortcutName: PrismReel Test
+
+extraMetadata:
+  name: prism-reel-test
+  APP_ENV: test

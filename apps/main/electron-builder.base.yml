@@ -1,0 +1,47 @@
+appId: com.prismreel.app
+productName: PrismReel
+
+files:
+  - dist/**/*
+  - package.json
+
+extraResources:
+  - from: '../../packages/preload/dist'
+    to: 'preload'
+    filter:
+      - '**/*'
+  - from: '../../apps/renderer/dist'
+    to: 'renderer'
+    filter:
+      - '**/*'
+  - from: '../../apps/agent/dist'
+    to: 'agent'
+    filter:
+      - '**/*'
+
+asar: true
+asarUnpack:
+  - '**/ffmpeg-static/**'
+
+win:
+  target:
+    - nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+mac:
+  category: public.app-category.video
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  target:
+    - dmg
+    - zip
+
+linux:
+  target:
+    - AppImage
+    - deb

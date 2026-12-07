@@ -1,0 +1,14 @@
+extends: electron-builder.base.yml
+
+appId: com.prismreel.app
+productName: PrismReel
+
+directories:
+  output: ../../release/prod
+
+nsis:
+  shortcutName: PrismReel
+
+extraMetadata:
+  name: prism-reel
+  APP_ENV: production
