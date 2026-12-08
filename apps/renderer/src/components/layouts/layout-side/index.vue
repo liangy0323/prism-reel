@@ -8,11 +8,10 @@
     </nav>
 
     <div class="layout-side__footer">
-      <div class="layout-side__spec">
-        <lucide-icon icon="Film" :size="14" aria-hidden="true" />
-        <span>本地渲染 · 零水印</span>
-      </div>
-      <span class="layout-side__meta">WebGL2 · 60fps MP4</span>
+      <button type="button" class="layout-side__item" @click="handleOpenSettings">
+        <lucide-icon icon="Settings" :size="16" aria-hidden="true" />
+        <span class="layout-side__label">设置</span>
+      </button>
     </div>
   </aside>
 </template>
@@ -22,6 +21,16 @@
  * 导入组件
  */
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import { useSettingsStore } from '@/stores';
+
+const { openSettings } = useSettingsStore();
+
+/**
+ * 打开工作台设置弹窗
+ */
+const handleOpenSettings = (): void => {
+  openSettings();
+};
 </script>
 
 <style lang="scss" src="./index.scss" scoped />

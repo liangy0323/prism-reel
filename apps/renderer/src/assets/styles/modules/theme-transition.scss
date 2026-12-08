@@ -1,0 +1,19 @@
+/*
+ * 仅在手动切换主题期间关闭原生交叉淡入，让新视图始终在旧视图上方圆形扩散。
+ * 圆心与半径由 useTheme 根据触发位置和当前视口尺寸计算。
+ */
+html[data-theme-transition='active'] {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  &::view-transition-old(root) {
+    z-index: 1;
+  }
+
+  &::view-transition-new(root) {
+    z-index: 2;
+  }
+}

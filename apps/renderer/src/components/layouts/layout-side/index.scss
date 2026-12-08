@@ -1,13 +1,13 @@
 .layout-side {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   height: 100%;
-  padding: 6px 12px 14px;
+  padding: 6px 12px 12px;
   user-select: none;
 
   &__nav {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 4px;
     min-height: 0;
@@ -61,25 +61,8 @@
   }
 
   &__footer {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px 10px 0;
-    border-top: 1px solid var(--page-border-color);
-  }
-
-  &__spec {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-
-  &__meta {
-    color: var(--text-muted);
-    font-size: 0.6875rem;
-    font-variant-numeric: tabular-nums;
+    flex: none;
+    padding-top: 10px;
+    border-top: 1px solid var(--card-border-color);
   }
 }

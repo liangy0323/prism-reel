@@ -1,3 +1,4 @@
 export * from './modules/ipc';
+export * from './modules/model';
 export * from './modules/scene';
 export * from './modules/theme';

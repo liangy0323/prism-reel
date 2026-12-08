@@ -21,9 +21,9 @@ export const useThemeStore = defineStore('theme', () => {
   };
 
   /**
-   * 更新主题切换提交状态，统一防止多个入口并发覆盖偏好。
+   * 更新主题切换锁定态，在主进程持久化与扩散动画期间防止多个入口并发触发。
    *
-   * @param pending 是否正在等待主进程写入主题偏好。
+   * @param pending 是否正处于主题提交或过渡动画阶段。
    */
   const setPending = (pending: boolean): void => {
     isPending.value = pending;

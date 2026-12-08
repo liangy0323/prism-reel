@@ -1,0 +1,127 @@
+.base-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 24px;
+  background: var(--overlay-backdrop);
+  overflow-y: auto;
+
+  &--center {
+    align-items: center;
+    padding: 24px 16px;
+  }
+}
+
+.base-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-xl);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+
+  &__header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  &__title {
+    margin: 0;
+    color: var(--text-color);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  &__close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+
+    &:hover {
+      background: var(--surface-hover);
+      color: var(--text-color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
+    }
+
+    &--floating {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 2;
+    }
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    color: var(--text-secondary);
+    overflow: hidden;
+
+    &--flush {
+      display: flex;
+      flex-direction: column;
+    }
+  }
+
+  &__content {
+    padding: 20px;
+  }
+
+  &__footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
+.base-dialog-fade-enter-active,
+.base-dialog-fade-leave-active {
+  transition: opacity var(--transition-base);
+
+  .base-dialog {
+    transition:
+      transform var(--transition-base),
+      opacity var(--transition-base);
+  }
+}
+
+.base-dialog-fade-enter-from,
+.base-dialog-fade-leave-to {
+  opacity: 0;
+
+  .base-dialog {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}

@@ -86,6 +86,16 @@ const bridge: IpcBridge = {
   agent: {
     connect: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_CONNECT),
   },
+
+  /**
+   * 本地 AI 模型配置管理
+   */
+  models: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.MODELS_LIST),
+    save: (input) => ipcRenderer.invoke(IPC_CHANNELS.MODELS_SAVE, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.MODELS_DELETE, id),
+    setDefault: (id) => ipcRenderer.invoke(IPC_CHANNELS.MODELS_SET_DEFAULT, id),
+  },
 };
 
 contextBridge.exposeInMainWorld('electronAPI', bridge);

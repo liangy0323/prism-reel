@@ -1,0 +1,55 @@
+.base-scrollbar {
+  &__bar {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    z-index: 1;
+    border-radius: 4px;
+
+    &--vertical {
+      top: 2px;
+      width: 6px;
+
+      > .base-scrollbar__thumb {
+        width: 100%;
+      }
+    }
+
+    &--horizontal {
+      left: 2px;
+      height: 6px;
+
+      > .base-scrollbar__thumb {
+        height: 100%;
+      }
+    }
+  }
+
+  &__thumb {
+    position: relative;
+    display: block;
+    width: 0;
+    height: 0;
+    border-radius: inherit;
+    background: var(--scrollbar-thumb);
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+
+    &:hover {
+      background: var(--scrollbar-thumb-hover);
+    }
+  }
+}
+
+.base-scrollbar-fade-enter-active {
+  transition: opacity 0.24s ease-out;
+}
+
+.base-scrollbar-fade-leave-active {
+  transition: opacity 0.14s ease-out;
+}
+
+.base-scrollbar-fade-enter-from,
+.base-scrollbar-fade-leave-to {
+  opacity: 0;
+}

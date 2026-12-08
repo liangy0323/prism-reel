@@ -68,11 +68,61 @@ async function inspectWorkspace() {
   await waitUntil(() => pin.getAttribute('aria-pressed') === 'false', '注销独立订阅后，标题栏未收到窗口状态。');
   if (receivedState?.isAlwaysOnTop !== true) throw new Error('已注销的订阅仍收到了窗口状态。');
 
+  // 打开侧边栏底部设置弹窗并校验左右分栏、主题区与模型区切换。
+  const settingsBtn = document.querySelector('.layout-side__footer button');
+  if (!settingsBtn) throw new Error('侧边栏缺少设置按钮。');
+  settingsBtn.click();
+  await waitUntil(() => document.querySelector('.settings-dialog'), '点击设置按钮未打开设置弹窗。');
+
+  const modelsNavBtn = [...document.querySelectorAll('.settings-dialog__nav-item')].find((el) =>
+    el.textContent?.includes('模型')
+  );
+  if (!modelsNavBtn) throw new Error('设置弹窗缺少模型导航项。');
+  modelsNavBtn.click();
+  await waitUntil(() => document.querySelector('.models-panel'), '切换到模型设置页失败。');
+
+  // 验证本地 node:sqlite + safeStorage 模型配置的完整增查改删链路，并确认绝不回传明文密钥。
+  const initialModels = await api.models.list();
+  if (!Array.isArray(initialModels) || initialModels.length !== 0) {
+    throw new Error('干净配置下本地模型列表应为空。');
+  }
+
+  const fakeApiKey = 'sk-prismreel-smoke-secret-9876';
+  const savedModel = await api.models.save({
+    provider: 'deepseek',
+    name: 'DeepSeek 测试',
+    baseUrl: 'https://api.deepseek.com/v1/',
+    modelId: 'deepseek-chat',
+    apiKey: fakeApiKey,
+    isDefault: true,
+  });
+  if (!savedModel.hasApiKey || !savedModel.isDefault || savedModel.baseUrl !== 'https://api.deepseek.com/v1') {
+    throw new Error('保存本地模型后的脱敏返回结果不正确。');
+  }
+  if (JSON.stringify(savedModel).includes(fakeApiKey)) {
+    throw new Error('安全红线告警：模型接口回传了明文 API Key。');
+  }
+
+  const listedModels = await api.models.list();
+  if (listedModels.length !== 1 || listedModels[0].id !== savedModel.id) {
+    throw new Error('读取刚保存的本地模型记录失败。');
+  }
+
+  await api.models.delete(savedModel.id);
+  const afterDeleteModels = await api.models.list();
+  if (afterDeleteModels.length !== 0) {
+    throw new Error('删除本地模型记录失败。');
+  }
+
+  document.querySelector('.base-dialog__close')?.click();
+  await waitUntil(() => !document.querySelector('.settings-dialog'), '关闭设置弹窗失败。');
+
   return {
     info,
     initialState,
     isAlwaysOnTop,
     hasUnrestrictedBridge: 'store' in api || 'openExternal' in api.window,
+    modelHint: savedModel.apiKeyHint,
   };
 }
 
@@ -146,7 +196,7 @@ try {
     if (!workspace) await delay(150);
   }
   assert.ok(workspace, '免安装应用未加载打包后的工作台。');
-  const { info, initialState, isAlwaysOnTop, hasUnrestrictedBridge } = await inspectPackagedPage(
+  const { info, initialState, isAlwaysOnTop, hasUnrestrictedBridge, modelHint } = await inspectPackagedPage(
     workspace.webSocketDebuggerUrl
   );
   assert.equal(info.platform, 'win32');
@@ -154,7 +204,8 @@ try {
   assert.equal(initialState.isAlwaysOnTop, false);
   assert.equal(isAlwaysOnTop, true);
   assert.equal(hasUnrestrictedBridge, false);
-  console.log('PrismReel 启动成功，工作台、主题切换和窗口状态订阅与注销通过检查。');
+  assert.equal(modelHint, 'sk-••••9876');
+  console.log('PrismReel 启动成功，工作台、主题切换、设置弹窗、SQLite 模型库与窗口状态检查全部通过。');
 } catch (error) {
   if (logs) console.error(logs);
   throw error;

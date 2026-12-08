@@ -68,6 +68,26 @@ export const IPC_CHANNELS = {
    * 主进程向渲染进程传递 AI 导演专用 MessagePort 的通道
    */
   AGENT_PORT: 'agent:port',
+
+  /**
+   * 读取本地 SQLite 保存的全部脱敏模型配置
+   */
+  MODELS_LIST: 'models:list',
+
+  /**
+   * 新增或更新本地 SQLite 模型配置（API Key 在主进程加密）
+   */
+  MODELS_SAVE: 'models:save',
+
+  /**
+   * 删除指定 ID 的本地模型配置
+   */
+  MODELS_DELETE: 'models:delete',
+
+  /**
+   * 将指定 ID 设为工作台默认模型并返回刷新后的模型列表
+   */
+  MODELS_SET_DEFAULT: 'models:set-default',
 } as const;
 
 /**

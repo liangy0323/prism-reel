@@ -7,10 +7,12 @@
         <router-view />
       </div>
     </div>
+    <settings-dialog />
   </div>
 </template>
 
 <script setup lang="ts">
+import SettingsDialog from '@/components/business/settings-dialog/index.vue';
 import LayoutHeader from '@/components/layouts/layout-header/index.vue';
 import LayoutSide from '@/components/layouts/layout-side/index.vue';
 </script>
@@ -30,7 +32,9 @@ import LayoutSide from '@/components/layouts/layout-side/index.vue';
   }
 
   &__sidebar {
+    display: flex;
     flex: 0 0 212px;
+    flex-direction: column;
     min-height: 0;
   }
 

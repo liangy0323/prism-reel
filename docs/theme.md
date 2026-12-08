@@ -11,20 +11,20 @@ Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，当前
 
 ## 代码入口
 
-| 职责                               | 位置                                                                                                                                                                                   |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 定义主题值、默认模式和原生窗口底色 | [共享类型](../packages/shared/src/types/modules/theme.ts) · [共享常量](../packages/shared/src/constants/modules/theme.ts)                                                              |
-| 在首帧写入 `html[data-theme]`      | [Renderer HTML](../apps/renderer/index.html) · [首帧脚本](../apps/renderer/public/theme-init.js)                                                                                       |
-| 维护 CSS 语义变量及 `color-scheme` | [theme.scss](../apps/renderer/src/assets/styles/modules/theme.scss)                                                                                                                    |
-| 初始化 Pinia，并统一切换主题       | [Renderer 入口](../apps/renderer/src/index.ts) · [use-theme.ts](../apps/renderer/src/composables/use-theme.ts) · [主题 Store](../apps/renderer/src/stores/modules/theme.ts)            |
-| 创建原生窗口、恢复与持久化偏好     | [window-manager.ts](../apps/main/src/core/window-manager.ts) · [theme-service.ts](../apps/main/src/core/theme-service.ts) · [store-service.ts](../apps/main/src/core/store-service.ts) |
-| 跨进程切换主题                     | [Preload](../packages/preload/src/index.ts) · [主题 IPC](../apps/main/src/ipc/modules/theme.ts)                                                                                        |
+| 职责                                         | 位置                                                                                                                                                                                   |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 定义主题值、默认模式和原生窗口底色           | [共享类型](../packages/shared/src/types/modules/theme.ts) · [共享常量](../packages/shared/src/constants/modules/theme.ts)                                                              |
+| 在首帧写入 `html[data-theme]`                | [Renderer HTML](../apps/renderer/index.html) · [首帧脚本](../apps/renderer/public/theme-init.js)                                                                                       |
+| 维护 CSS 语义变量、过渡样式及 `color-scheme` | [theme.scss](../apps/renderer/src/assets/styles/modules/theme.scss) · [theme-transition.scss](../apps/renderer/src/assets/styles/modules/theme-transition.scss)                        |
+| 初始化 Pinia，并统一切换主题                 | [Renderer 入口](../apps/renderer/src/index.ts) · [use-theme.ts](../apps/renderer/src/composables/use-theme.ts) · [主题 Store](../apps/renderer/src/stores/modules/theme.ts)            |
+| 创建原生窗口、恢复与持久化偏好               | [window-manager.ts](../apps/main/src/core/window-manager.ts) · [theme-service.ts](../apps/main/src/core/theme-service.ts) · [store-service.ts](../apps/main/src/core/store-service.ts) |
+| 跨进程切换主题                               | [Preload](../packages/preload/src/index.ts) · [主题 IPC](../apps/main/src/ipc/modules/theme.ts)                                                                                        |
 
 ## Electron 与 Web 的行为
 
 1. **Electron 冷启动**。主进程从 `userData/config.json` 的 `themeMode` 读取上次偏好，缺失或非法时回落到 `dark`。创建窗口前先设置 `nativeTheme.themeSource`，并向 `BrowserWindow` 提供该模式的原生底色。
 2. **Renderer 首帧**。HTML 默认带 `data-theme="dark"`。当 Preload 就绪且 Chromium 报告当前为浅色时，首帧同步脚本（`public/theme-init.js`）在 Vue 挂载前设为 `light`。随后 `setupTheme()` 从 DOM 读取已生效的模式初始化 Pinia。主窗口在 `ready-to-show` 后显示。
-3. **由标题栏切换**。组件调用 `useTheme().toggleTheme()`。桌面版先通过 `window.electronAPI.theme.setMode()` 请求主进程校验并保存偏好，同步 `nativeTheme` 和原生底色。调用成功后更新根节点和 Pinia。请求失败时保留原模式，由标题栏显示重试反馈。
+3. **由标题栏切换**。组件调用 `useTheme().toggleTheme(event)`。桌面版先通过 `window.electronAPI.theme.setMode()` 请求主进程校验并保存偏好，同步 `nativeTheme` 和原生底色；调用成功后，若环境支持 View Transitions API 且未开启 `prefers-reduced-motion: reduce`，则从触发坐标（键盘触发取按钮中心）以 `500ms` 圆形 `clip-path` 扩散展开新主题，否则直接切换根节点和 Pinia。全过程由全局 `isPending` 锁防并发；主进程写入失败时保留原模式，由标题栏显示重试反馈。
 4. **浏览器预览**。Web 没有 `electronAPI`。刷新默认回到深色，手动切换只更新当前页面的根节点和 Pinia。当前的 Web 调试页以会话内预览为主。
 
 ## 组件如何接入

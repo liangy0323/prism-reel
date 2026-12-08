@@ -6,3 +6,10 @@
   border: 1px solid var(--card-border-color);
   border-radius: 8px;
 }
+
+/*
+ * 弹窗打开期间锁定文档滚动，由 useScrollLock 统一引用计数管理。
+ */
+.prism-scroll-locked {
+  overflow: hidden !important;
+}

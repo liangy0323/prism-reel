@@ -1,3 +1,4 @@
+import type { ModelProfile, SaveModelProfileInput } from './model';
 import type { ThemeMode } from './theme';
 
 /**
@@ -33,9 +34,14 @@ export type ExportChannel = 'export:start' | 'export:cancel' | 'export:port';
 export type AgentChannel = 'agent:connect' | 'agent:port';
 
 /**
+ * 本地模型配置 IPC 通道。list 查询列表，save 新增或更新，delete 删除，set-default 切换默认模型。
+ */
+export type ModelChannel = 'models:list' | 'models:save' | 'models:delete' | 'models:set-default';
+
+/**
  * 全量 IPC 通信通道联合类型
  */
-export type IpcChannel = WindowChannel | AppChannel | ThemeChannel | ExportChannel | AgentChannel;
+export type IpcChannel = WindowChannel | AppChannel | ThemeChannel | ExportChannel | AgentChannel | ModelChannel;
 
 /**
  * 应用运行时基础信息
@@ -198,6 +204,31 @@ export interface AgentAPI {
 }
 
 /**
+ * 本地模型配置管理 API（由主进程 SQLite 与 safeStorage 承载）
+ */
+export interface ModelsAPI {
+  /**
+   * 读取全部已配置的模型列表（仅包含脱敏掩码，不含明文 API Key）
+   */
+  list: () => Promise<ModelProfile[]>;
+
+  /**
+   * 新增或更新单条模型配置，并返回脱敏后的最新记录
+   */
+  save: (input: SaveModelProfileInput) => Promise<ModelProfile>;
+
+  /**
+   * 按 ID 删除指定模型配置
+   */
+  delete: (id: string) => Promise<void>;
+
+  /**
+   * 将指定 ID 设为默认模型并返回更新后的完整列表
+   */
+  setDefault: (id: string) => Promise<ModelProfile[]>;
+}
+
+/**
  * Preload 通过 contextBridge 暴露给渲染进程的完整桥接接口
  */
 export interface IpcBridge {
@@ -230,4 +261,9 @@ export interface IpcBridge {
    * AI 导演进程连接接口
    */
   agent: AgentAPI;
+
+  /**
+   * 本地 AI 模型与 BYOK 配置管理接口
+   */
+  models: ModelsAPI;
 }

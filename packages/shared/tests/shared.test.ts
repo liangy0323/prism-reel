@@ -1,6 +1,13 @@
 import { describe, expect, it } from '@rstest/core';
 
-import { APP_DARK_BG, DEFAULT_SCENE_SPEC, DEFAULT_THEME_MODE, IPC_CHANNELS, THEME_BACKGROUND_COLORS } from '../src';
+import {
+  APP_DARK_BG,
+  DEFAULT_SCENE_SPEC,
+  DEFAULT_THEME_MODE,
+  IPC_CHANNELS,
+  MODEL_PROVIDER_PRESETS,
+  THEME_BACKGROUND_COLORS,
+} from '../src';
 
 describe('@prism-reel/shared barrel exports', () => {
   it('exports default theme and scene constants cleanly', () => {
@@ -10,10 +17,14 @@ describe('@prism-reel/shared barrel exports', () => {
     expect(DEFAULT_SCENE_SPEC.fps).toBe(60);
   });
 
-  it('exports window, theme, export, and agent IPC channels', () => {
+  it('exports window, theme, export, agent, and model IPC channels', () => {
     expect(IPC_CHANNELS.WINDOW_GET_STATE).toBe('window:get-state');
     expect(IPC_CHANNELS.THEME_SET_MODE).toBe('theme:set-mode');
     expect(IPC_CHANNELS.AGENT_CONNECT).toBe('agent:connect');
     expect(IPC_CHANNELS.EXPORT_PORT).toBe('export:port');
+    expect(IPC_CHANNELS.MODELS_LIST).toBe('models:list');
+    expect(IPC_CHANNELS.MODELS_SAVE).toBe('models:save');
+    expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'deepseek')).toBe(true);
+    expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'qwen')).toBe(true);
   });
 });

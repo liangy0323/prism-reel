@@ -77,13 +77,15 @@ let unsubscribeWindowState: (() => void) | undefined;
 const themeActionLabel = computed(() => (mode.value === 'dark' ? '切换到浅色主题' : '切换到深色主题'));
 
 /**
- * 主题写入期间由 useTheme 全局锁定，避免标题栏与其他入口并发覆盖偏好。
+ * 主题写入与扩散动画期间由 useTheme 全局锁定，避免标题栏与其他入口并发覆盖偏好。
+ *
+ * @param event 按钮点击或键盘触发事件，用于计算主题扩散圆心。
  */
-const handleToggleTheme = async (): Promise<void> => {
+const handleToggleTheme = async (event: MouseEvent): Promise<void> => {
   if (themePending.value) return;
   actionError.value = '';
   try {
-    await toggleTheme();
+    await toggleTheme(event);
   } catch {
     actionError.value = '主题切换失败，请重试';
   }
