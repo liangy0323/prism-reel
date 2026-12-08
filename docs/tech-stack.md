@@ -49,7 +49,7 @@ PrismReel 采用 **四包 Monorepo + 四执行域物理隔离** 架构：
 ```mermaid
 flowchart TB
     Shared["packages/shared (constants + types 双 barrel 导出)"]
-    Preload["packages/preload (window / store / on / off + MessagePort 安全透传)"]
+    Preload["packages/preload (窗口、主题等业务 API 与 MessagePort 安全透传)"]
 
     subgraph RendererApp["apps/renderer (Rsbuild 2 + Vue 3 + TS)"]
         UI["Vue 3 + Pinia UI (低频状态 / 12fps 节流时间读数)"]

@@ -57,7 +57,7 @@ packages/shared/src/
 └── types/
     ├── index.ts              # 聚合导出 ./modules/*
     └── modules/
-        ├── electron.ts       # WindowAPI / StoreAPI / IpcBridge / IpcChannelListenerMap 等
+        ├── electron.ts       # WindowAPI / ThemeAPI / IpcBridge 等
         ├── scene.ts          # AspectRatio / ThemePalette / SceneSpec / ScenePatch
         └── protocol.ts       # Export 与 Agent MessagePort 通信协议类型
 ```

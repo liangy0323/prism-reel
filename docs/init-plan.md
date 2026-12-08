@@ -63,7 +63,7 @@ prism-reel/
 │   │       └── types/
 │   │           ├── index.ts
 │   │           └── modules/
-│   │               ├── electron.ts        # WindowAPI / StoreAPI / IpcBridge / IpcChannelListenerMap
+│   │               ├── electron.ts        # WindowAPI / ThemeAPI / IpcBridge
 │   │               ├── protocol.ts        # Export 与 Agent MessagePort 协议类型
 │   │               ├── scene.ts           # AspectRatio / ThemePalette / SceneSpec / ScenePatch
 │   │               └── theme.ts           # ThemeMode
@@ -71,7 +71,7 @@ prism-reel/
 │       ├── package.json
 │       ├── tsconfig.json
 │       └── src/
-│           └── index.ts                   # contextBridge 暴露 window/store/on/off + app/file/export/agent + MessagePort 透传
+│           └── index.ts                   # contextBridge 暴露窗口、主题等业务 API，支持窗口状态订阅与 MessagePort 透传
 ├── apps/
 │   ├── main/                              # Electron 主进程与打包中心（tsc + tsc-alias）
 │   │   ├── package.json
@@ -89,7 +89,7 @@ prism-reel/
 │   │       │       └── window.ts          # 窗口默认与最小尺寸
 │   │       ├── core/
 │   │       │   ├── window-manager.ts      # 暗黑防白屏窗口 + ready-to-show
-│   │       │   ├── store-service.ts       # electron-store 本地 JSON 持久化服务
+│   │       │   ├── store-service.ts       # 主进程本地主题偏好持久化
 │   │       │   ├── secret-store.ts        # (Step 0.5) Electron safeStorage 加密读写 BYOK API Key
 │   │       │   └── ffmpeg-exporter.ts     # (Step 0.4) 管理 ffmpeg-static 子进程 + 背压帧管道
 │   │       ├── agent/                     # AI 导演模块（随 main 统一编译，无需独立子包与 tsdown）
@@ -98,10 +98,11 @@ prism-reel/
 │   │       │   └── worker.ts              # UtilityProcess 独立进程入口（Step 0.5 接入 Mastra）
 │   │       ├── ipc/
 │   │       │   ├── index.ts               # 模块化统一注册 IPC（严禁在 main.ts 写业务 IPC）
+│   │       │   ├── renderer.ts            # 校验工作台顶层页面来源
 │   │       │   └── modules/
 │   │       │       ├── app.ts
-│   │       │       ├── window.ts          # minimize / maximize / close / open-external
-│   │       │       ├── store.ts           # store:get / set / delete / has / clear
+│   │       │       ├── window.ts          # 状态查询、最小化、最大化、置顶和关闭
+│   │       │       ├── theme.ts           # 切换并保存桌面主题
 │   │       │       ├── export.ts          # export:start / cancel
 │   │       │       └── agent.ts           # agent:connect
 │   │       ├── types/
@@ -113,7 +114,8 @@ prism-reel/
 │   │           ├── index.ts               # 主进程工具 barrel
 │   │           └── modules/
 │   │               ├── env.ts             # 开发模式与服务地址
-│   │               └── paths.ts           # 开发与打包模式下的运行时路径
+│   │               ├── paths.ts           # 开发与打包模式下的运行时路径
+│   │               └── renderer-url.ts    # 工作台导航与 IPC 的地址校验
 │   └── renderer/                          # Rsbuild 2 + Vue 3 + TS 渲染工作台（继承 ly-rsbuild-spa，UI 框架暂定）
 │       ├── package.json
 │       ├── tsconfig.json
@@ -273,7 +275,7 @@ sequenceDiagram
      - `file://` 下 Rsbuild 资源全部正常加载、冷启动无白屏；
      - `app.asar.unpacked` 中的 FFmpeg 导出 1080p MP4 成功；
      - 随主进程打包的 Mastra `UtilityProcess` 懒启动并热更新成功。
-  3. 补充 `.github/workflows/ci.yml` 与 `release.yml` 模板，结束 Step 0，正式进入 `v0.1` 首发专家（🎵 音乐 MV + ⚡ 鼓点大字报）视觉与交互打磨。
+  3. `.github/workflows/ci.yml` 在 Windows 上从冻结安装开始执行 Lint、类型检查、单测和解包打包，并通过 `apps/main/tests/smoke/packaged-app.mjs` 实际启动工作台，验证主题切换和窗口状态。发行自动化与后续导出链路验收另行安排。
 
 ---
 

@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PrismReel Studio</title>
     <script>
-      // Electron 在载入页面前应用已保存的主题，首帧据此选择样式变量。
       if (window.electronAPI && window.matchMedia('(prefers-color-scheme: light)').matches) {
         document.documentElement.dataset.theme = 'light';
       }

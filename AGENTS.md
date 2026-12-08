@@ -24,7 +24,7 @@ prism-reel/
 │   ├── main/          # Electron 主进程（含 src/agent/ UtilityProcess 导演模块、IPC、store-service 与 electron-builder）
 │   └── renderer/      # Rsbuild + Vue 3 工作台 + 纯 TS 动效渲染内核 (src/engine/)
 ├── packages/
-│   ├── preload/       # Electron Preload 安全桥接包 (window / store / on / off + MessagePort)
+│   ├── preload/       # Electron Preload 安全桥接包（窗口、主题等业务 API 与 MessagePort）
 │   └── shared/        # 跨进程共享常量与类型 (constants/ + types/，barrel 导出)
 ├── scripts/           # dev.mjs 启动桌面端，package.mjs 编译与打包
 ├── .rules/            # 按技术栈拆分的详细编码与架构规范
@@ -35,7 +35,7 @@ prism-reel/
 
 ```bash
 pnpm install           # 安装全仓依赖
-pnpm dev               # 编译桌面端依赖，启动 Rsbuild 和 Electron
+pnpm dev               # 编译桌面端依赖，等待 Rsbuild 首次编译成功后启动 Electron
 pnpm package           # 按 shared → preload → renderer → main 编译，生成当前平台的发行包
 pnpm package --dir     # 同样完成编译，生成免安装目录供本地冒烟
 pnpm typecheck         # 全仓 TypeScript 类型检查
@@ -45,6 +45,8 @@ pnpm format            # Prettier 格式化
 ```
 
 开发服务默认使用 `3166`，可通过当前终端的环境变量 `RENDERER_DEV_PORT` 临时覆盖。退出 Electron 或按 `Ctrl+C` 结束开发会话。发行包与免安装目录均直接输出到 `release/`。
+
+Windows CI 从干净检出执行冻结安装、Lint、类型检查、单测及解包冒烟。本机生成免安装目录后，可运行 `node apps/main/tests/smoke/packaged-app.mjs` 复测工作台启动、主题和窗口控制。
 
 ## 4. 硬性红线（绝对不妥协）
 

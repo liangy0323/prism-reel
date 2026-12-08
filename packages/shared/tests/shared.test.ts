@@ -10,9 +10,9 @@ describe('@prism-reel/shared barrel exports', () => {
     expect(DEFAULT_SCENE_SPEC.fps).toBe(60);
   });
 
-  it('exports window, store, export, and agent IPC channels', () => {
-    expect(IPC_CHANNELS.WINDOW_OPEN_EXTERNAL).toBe('window:open-external');
-    expect(IPC_CHANNELS.STORE_GET).toBe('store:get');
+  it('exports window, theme, export, and agent IPC channels', () => {
+    expect(IPC_CHANNELS.WINDOW_GET_STATE).toBe('window:get-state');
+    expect(IPC_CHANNELS.THEME_SET_MODE).toBe('theme:set-mode');
     expect(IPC_CHANNELS.AGENT_CONNECT).toBe('agent:connect');
     expect(IPC_CHANNELS.EXPORT_PORT).toBe('export:port');
   });

@@ -20,6 +20,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed, useId } from 'vue';
+
 /**
  * 圆形加载指示器输入参数
  */

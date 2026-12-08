@@ -1,7 +1,6 @@
 import { registerAgentHandlers } from './modules/agent';
 import { registerAppHandlers } from './modules/app';
 import { registerExportHandlers } from './modules/export';
-import { registerStoreHandlers } from './modules/store';
 import { registerThemeHandlers } from './modules/theme';
 import { registerWindowHandlers } from './modules/window';
 
@@ -11,7 +10,6 @@ import { registerWindowHandlers } from './modules/window';
 export const registerIpcHandlers = (): void => {
   registerAppHandlers();
   registerWindowHandlers();
-  registerStoreHandlers();
   registerThemeHandlers();
   registerAgentHandlers();
   registerExportHandlers();

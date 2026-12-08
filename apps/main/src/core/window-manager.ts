@@ -1,9 +1,16 @@
-import { BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow, nativeTheme } from 'electron';
 import { IPC_CHANNELS, THEME_BACKGROUND_COLORS } from '@prism-reel/shared';
 import type { WindowState } from '@prism-reel/shared';
 
 import { MAIN_DEFAULT_HEIGHT, MAIN_DEFAULT_WIDTH, MAIN_MIN_HEIGHT, MAIN_MIN_WIDTH } from '@/constants';
-import { DEV_RENDERER_URL, getPreloadPath, getProdRendererIndexPath, isDev } from '@/utils';
+import {
+  DEV_RENDERER_URL,
+  getAppIconPath,
+  getPreloadPath,
+  getProdRendererIndexPath,
+  isDev,
+  isTrustedRendererUrl,
+} from '@/utils';
 
 import { getThemeMode } from './theme-service';
 
@@ -34,9 +41,11 @@ export const getWindowState = (win: BrowserWindow): WindowState => ({
  */
 export const createMainWindow = (): BrowserWindow => {
   const mode = getThemeMode();
+  const icon = getAppIconPath();
   nativeTheme.themeSource = mode;
 
   const win = new BrowserWindow({
+    icon,
     width: MAIN_DEFAULT_WIDTH,
     height: MAIN_DEFAULT_HEIGHT,
     minWidth: MAIN_MIN_WIDTH,
@@ -49,11 +58,23 @@ export const createMainWindow = (): BrowserWindow => {
       preload: getPreloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
+  });
+
+  // 工作台的 Preload 仅服务当前窗口，拦截网页发起的新窗口与离开工作台的导航。
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => {
+    if (!isTrustedRendererUrl(event.url)) event.preventDefault();
+  });
+  win.webContents.on('will-redirect', (event) => {
+    if (event.isMainFrame && !isTrustedRendererUrl(event.url)) event.preventDefault();
   });
 
   if (process.platform === 'darwin') {
     win.setWindowButtonVisibility(false);
+    // 开发版由 Electron 可执行文件启动，Dock 需要显式应用项目图标。
+    if (isDev()) app.dock?.setIcon(icon);
   }
 
   const sendWindowState = (): void => {

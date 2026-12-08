@@ -64,7 +64,7 @@ prism-reel/
 │   ├── main/             # Electron 主进程（窗口管理 / 持久化存储 / FFmpeg 导出托管 / safeStorage / src/agent/ UtilityProcess 导演模块 / electron-builder）
 │   └── renderer/         # 渲染进程 Vue 3 工程（基于 ly-rsbuild-spa：Rsbuild + Vue 3 + TS + 纯 TS 动效内核 + 特效库 + 专家团 UI）
 ├── packages/
-│   ├── preload/          # Electron Preload 安全桥接包（window / store / on / off + MessagePort 转发）
+│   ├── preload/          # Electron Preload 安全桥接包（窗口、主题等业务 API 与 MessagePort 转发）
 │   └── shared/           # 跨进程共享常量与类型（constants/ + types/，barrel 导出）
 ├── scripts/              # dev.mjs 启动桌面端，package.mjs 编译与打包
 ├── .rules/               # 按技术栈拆分的编码与性能规范

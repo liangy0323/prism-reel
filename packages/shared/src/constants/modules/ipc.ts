@@ -45,36 +45,6 @@ export const IPC_CHANNELS = {
   WINDOW_CLOSE: 'window:close',
 
   /**
-   * 使用系统默认程序打开外部链接或本地文件
-   */
-  WINDOW_OPEN_EXTERNAL: 'window:open-external',
-
-  /**
-   * 读取持久化存储键值
-   */
-  STORE_GET: 'store:get',
-
-  /**
-   * 写入持久化存储键值
-   */
-  STORE_SET: 'store:set',
-
-  /**
-   * 删除持久化存储键
-   */
-  STORE_DELETE: 'store:delete',
-
-  /**
-   * 判断持久化存储键是否存在
-   */
-  STORE_HAS: 'store:has',
-
-  /**
-   * 清空持久化存储
-   */
-  STORE_CLEAR: 'store:clear',
-
-  /**
    * 启动视频导出任务
    */
   EXPORT_START: 'export:start',

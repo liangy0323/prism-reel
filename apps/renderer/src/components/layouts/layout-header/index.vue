@@ -1,6 +1,9 @@
 <template>
   <header class="layout-header" :class="{ 'layout-header--desktop': electronAPI }">
-    <strong class="layout-header__title">PrismReel</strong>
+    <strong class="layout-header__title">
+      <img class="layout-header__logo" :src="prismReelLogo" alt="" width="24" height="24" />
+      PrismReel
+    </strong>
     <div class="layout-header__actions">
       <span v-if="actionError" class="layout-header__status" role="status">{{ actionError }}</span>
       <button
@@ -60,9 +63,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
+import prismReelLogo from '@brand/prism-reel.svg';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
-import { IPC_CHANNELS } from '@prism-reel/shared';
 import type { WindowState } from '@prism-reel/shared';
 
 const { mode, toggleTheme } = useTheme();
@@ -71,6 +74,7 @@ const electronAPI = window.electronAPI;
 const windowState = ref<WindowState | null>(null);
 const themePending = ref(false);
 const actionError = ref('');
+let unsubscribeWindowState: (() => void) | undefined;
 
 const themeActionLabel = computed(() => (mode.value === 'dark' ? '切换到浅色主题' : '切换到深色主题'));
 
@@ -103,18 +107,11 @@ const handleWindowAction = async (action: () => Promise<void>): Promise<void> =>
   }
 };
 
-/**
- * 接收 Electron 推送的状态，系统快捷键触发的最大化也会更新标题栏。
- *
- * @param state 所属窗口当前的最大化和置顶状态。
- */
-const handleWindowState = (state: WindowState): void => {
-  windowState.value = state;
-};
-
 onMounted(async () => {
   if (!electronAPI) return;
-  electronAPI.on(IPC_CHANNELS.WINDOW_STATE_CHANGED, handleWindowState);
+  unsubscribeWindowState = electronAPI.window.onStateChanged((state) => {
+    windowState.value = state;
+  });
   try {
     const state = await electronAPI.window.getState();
     windowState.value ??= state;
@@ -124,7 +121,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
-  electronAPI?.off(IPC_CHANNELS.WINDOW_STATE_CHANGED, handleWindowState);
+  unsubscribeWindowState?.();
 });
 </script>
 

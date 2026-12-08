@@ -1,12 +1,14 @@
 :root {
-  --color-primary: #573cc5;
+  --focus-ring-color: var(--color-primary);
 }
 
 /*
  * 界面主题变量以此文件为准。--body-bg-color 同步到 Electron，确保窗口底色与页面首帧一致。
+ * --color-primary 用于品牌、选中态和键盘焦点，分别适配深浅底色。
  */
 html[data-theme='dark'] {
   color-scheme: dark;
+  --color-primary: #42b883;
   --body-bg-color: #111;
   --page-bg-color: #1a1a1a;
   --text-color: #ededed;
@@ -15,13 +17,13 @@ html[data-theme='dark'] {
   --header-action-active-bg-color: #363636;
   --header-close-hover-bg-color: #ad2535;
   --header-close-hover-text-color: #fff;
-  --focus-ring-color: #b7a6ff;
   --page-border-color: #303030;
   --page-inset-shadow-color: #ffffff12;
 }
 
 html[data-theme='light'] {
   color-scheme: light;
+  --color-primary: #17843a;
   --body-bg-color: #f5f5f5;
   --page-bg-color: #fff;
   --text-color: #202020;
@@ -30,7 +32,6 @@ html[data-theme='light'] {
   --header-action-active-bg-color: #dadada;
   --header-close-hover-bg-color: #ad2535;
   --header-close-hover-text-color: #fff;
-  --focus-ring-color: #573cc5;
   --page-border-color: #e2e2e2;
   --page-inset-shadow-color: #00000012;
 }

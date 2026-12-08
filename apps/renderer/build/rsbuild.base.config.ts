@@ -12,6 +12,8 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
   const isDev = mode === 'development';
   // Electron 打包后通过 file:// 加载本地资源，生产态必须使用相对路径 './'
   const assetPrefix = isDev ? '/' : './';
+  // 标题栏与浏览器页签共用品牌原稿，桌面打包使用对应的高分辨率位图。
+  const brandDirectory = resolve(process.cwd(), '../../assets/brand');
 
   return {
     source: {
@@ -45,6 +47,7 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
       extensions: ['.vue', '.ts', '.js', '.mjs'],
       alias: {
         '@': resolve(process.cwd(), './src'),
+        '@brand': brandDirectory,
       },
     },
     plugins: [pluginVue(), pluginSass()],
@@ -65,6 +68,7 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
     html: {
       template: resolve(process.cwd(), './index.html'),
       title: 'PrismReel Studio',
+      favicon: resolve(brandDirectory, 'prism-reel.svg'),
     },
   };
 };

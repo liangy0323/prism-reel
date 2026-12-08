@@ -11,8 +11,15 @@
   }
 
   &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 600;
     user-select: none;
+  }
+
+  &__logo {
+    flex: none;
   }
 
   &__actions,
@@ -46,9 +53,13 @@
       background: var(--header-action-hover-bg-color);
     }
 
-    &:active,
+    &:active {
+      background: var(--header-action-active-bg-color);
+    }
+
     &[aria-pressed='true'] {
       background: var(--header-action-active-bg-color);
+      color: var(--color-primary);
     }
 
     &:focus-visible {

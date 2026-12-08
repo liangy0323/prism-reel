@@ -78,7 +78,7 @@ function runPnpm(args, env) {
 }
 
 /**
- * Rsbuild 的页面可访问后才启动 Electron。探测直连本机，并在会话结束时取消。
+ * 首次编译成功后才启动 Electron。探测直连本机，并在会话结束时取消。
  *
  * @param {string} url 开发窗口将要加载的本地地址。启动超时时拒绝。
  */
@@ -87,16 +87,16 @@ async function waitForRenderer(url) {
   while (Date.now() < deadline) {
     const ready = await new Promise((resolve) => {
       const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(1_000)]);
-      const request = get(url, { agent: false, signal }, (response) => {
+      const request = get(new URL('/_prismreel/ready', url), { agent: false, signal }, (response) => {
         response.resume();
-        resolve(response.statusCode >= 200 && response.statusCode < 400);
+        resolve(response.statusCode === 204 && response.headers['x-prismreel-renderer'] === 'ready');
       });
       request.once('error', () => resolve(false));
     });
     if (ready) return;
     await delay(250, undefined, { signal: shutdown.signal });
   }
-  throw new Error(`等待 Rsbuild 就绪超时（${url}）。`);
+  throw new Error(`等待 Renderer 编译成功超时（${url}），请检查上方的 Rsbuild 日志。`);
 }
 
 /**

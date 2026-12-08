@@ -9,6 +9,16 @@ import { isDev } from './env';
 const mainDistDirectory = path.resolve(__dirname, '../..');
 
 /**
+ * 为原生窗口与开发版 Dock 提供品牌位图。开发时共享仓库资源，打包版读取 extraResources 中的副本。
+ */
+export const getAppIconPath = (): string => {
+  if (isDev()) {
+    return path.resolve(mainDistDirectory, '../../../assets/brand/prism-reel.png');
+  }
+  return path.join(process.resourcesPath, 'brand/prism-reel.png');
+};
+
+/**
  * 返回 Preload 桥接入口的绝对路径。开发时使用工作区产物，打包后使用 extraResources 中的副本。
  */
 export const getPreloadPath = (): string => {

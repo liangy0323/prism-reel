@@ -1,15 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC_CHANNELS, PORT_BRIDGE_TAG } from '@prism-reel/shared';
-import type { IpcBridge, PortBridgeWindowMessage } from '@prism-reel/shared';
-
-/**
- * 监听器映射：channel → (原始回调 → 包装回调)
- *
- * ipcRenderer.on 回调首参为 IpcRendererEvent，暴露给渲染进程前需剥离该参数；
- * 保存映射表以确保调用 off 时可以精准移除对应的包装监听器，避免内存泄漏。
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 通用跨通道回调擦除参数列表，外部签名由 IpcBridge 强类型约束
-const channelListenerMap = new Map<string, Map<(...args: any[]) => void, (...args: any[]) => void>>();
+import type { IpcBridge, PortBridgeWindowMessage, WindowState } from '@prism-reel/shared';
 
 /**
  * 将主进程传来的原生 MessagePort 移交至渲染主世界
@@ -55,22 +46,22 @@ const bridge: IpcBridge = {
    */
   window: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_GET_STATE),
+    /**
+     * 只向渲染端传递窗口状态。注销函数通过闭包移除本次订阅注册的包装回调。
+     */
+    onStateChanged: (listener) => {
+      const channel = IPC_CHANNELS.WINDOW_STATE_CHANGED;
+      const handler = (_event: Electron.IpcRendererEvent, state: WindowState): void => listener(state);
+      ipcRenderer.on(channel, handler);
+
+      return () => {
+        ipcRenderer.off(channel, handler);
+      };
+    },
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     maximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MAXIMIZE),
     toggleAlwaysOnTop: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_ALWAYS_ON_TOP),
     close: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_CLOSE),
-    openExternal: (urlOrPath) => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_EXTERNAL, urlOrPath),
-  },
-
-  /**
-   * 持久化存储
-   */
-  store: {
-    get: <T = unknown>(key: string) => ipcRenderer.invoke(IPC_CHANNELS.STORE_GET, key) as Promise<T | undefined>,
-    set: <T = unknown>(key: string, value: T) => ipcRenderer.invoke(IPC_CHANNELS.STORE_SET, key, value),
-    delete: (key) => ipcRenderer.invoke(IPC_CHANNELS.STORE_DELETE, key),
-    has: (key) => ipcRenderer.invoke(IPC_CHANNELS.STORE_HAS, key) as Promise<boolean>,
-    clear: () => ipcRenderer.invoke(IPC_CHANNELS.STORE_CLEAR),
   },
 
   /**
@@ -93,37 +84,6 @@ const bridge: IpcBridge = {
    */
   agent: {
     connect: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_CONNECT),
-  },
-
-  /**
-   * 监听指定通道的消息
-   */
-  on: (channel, listener) => {
-    if (channel !== IPC_CHANNELS.WINDOW_STATE_CHANGED) return;
-    if (!channelListenerMap.has(channel)) {
-      channelListenerMap.set(channel, new Map());
-    }
-    const listeners = channelListenerMap.get(channel)!;
-    // 防止同一回调重复绑定造成重复触发
-    if (listeners.has(listener)) {
-      const oldWrapper = listeners.get(listener)!;
-      ipcRenderer.removeListener(channel, oldWrapper);
-    }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 与 channelListenerMap 的类型擦除保持一致
-    const wrapper = (_event: Electron.IpcRendererEvent, ...args: any[]) => (listener as (...a: any[]) => void)(...args);
-    listeners.set(listener, wrapper);
-    ipcRenderer.on(channel, wrapper);
-  },
-
-  /**
-   * 移除指定通道的监听器
-   */
-  off: (channel, listener) => {
-    const listeners = channelListenerMap.get(channel);
-    if (!listeners || !listeners.has(listener)) return;
-    const wrapper = listeners.get(listener)!;
-    ipcRenderer.removeListener(channel, wrapper);
-    listeners.delete(listener);
   },
 };
 

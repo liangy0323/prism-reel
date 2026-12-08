@@ -1,4 +1,5 @@
 import Store from 'electron-store';
+import type { ThemeMode } from '@prism-reel/shared';
 
 import type { PersistentStore } from '@/types';
 
@@ -9,41 +10,20 @@ import type { PersistentStore } from '@/types';
 const store = new Store() as unknown as PersistentStore;
 
 /**
- * 为存储 IPC 提供同步读取与持久化操作，底层文件异常由 IPC 调用方接收。
+ * 沿用已发行版本的键名，使旧配置可直接读取。
  */
-export const storeService = {
-  /**
-   * 按键读取已保存的值，键缺失时返回 undefined。
-   */
-  get: <T = unknown>(key: string): T | undefined => {
-    return store.get<T>(key);
-  },
+const THEME_STORE_KEY = 'themeMode';
 
-  /**
-   * 按键写入值并保存到本地 JSON。
-   */
-  set: <T = unknown>(key: string, value: T): void => {
-    store.set(key, value);
-  },
+/**
+ * 读取主题偏好原值，交由主题服务判断缺失或旧数据是否可用。
+ */
+export const readThemeMode = (): unknown => store.get(THEME_STORE_KEY);
 
-  /**
-   * 从本地存储中删除指定键并保存结果。
-   */
-  delete: (key: string): void => {
-    store.delete(key);
-  },
-
-  /**
-   * 判断指定键是否存在，不读取其值。
-   */
-  has: (key: string): boolean => {
-    return store.has(key);
-  },
-
-  /**
-   * 清空此服务管理的所有本地偏好。
-   */
-  clear: (): void => {
-    store.clear();
-  },
+/**
+ * 将校验过的桌面主题同步写入本地偏好。写入异常由主题请求的调用方处理。
+ *
+ * @param mode 当前选定的主题。
+ */
+export const persistThemeMode = (mode: ThemeMode): void => {
+  store.set(THEME_STORE_KEY, mode);
 };

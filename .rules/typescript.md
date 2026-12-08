@@ -40,7 +40,7 @@ export type AspectRatio = '16:9' | '9:16' | '1:1';
 ## 四、`type` 与 `interface` 分工
 
 - `type`：用于字面量联合类型、元组、映射/工具类型，以及跨进程协议联合体。
-- `interface`：用于清晰的对象形状与可扩展契约（如 `IpcChannelListenerMap`、组件私有 `Props` / `Emits`）。
+- `interface`：用于清晰的对象形状与可扩展契约（如 `WindowAPI`、组件私有 `Props` / `Emits`）。
 
 ---
 

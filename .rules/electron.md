@@ -16,9 +16,9 @@
 
 ## 核心原则
 
-1. **`main.ts` 极简**：禁止在 `main.ts` 中直接编写业务 `ipcMain.handle`，所有处理器必须按业务域拆分到 `ipc/modules/*.ts`，并由 `ipc/index.ts` 统一注册。
+1. **`main.ts` 极简**：处理器按业务域拆分到 `ipc/modules/*.ts`，由 `ipc/index.ts` 统一注册，并通过 `ipc/renderer.ts` 校验请求来源。
 2. **Preload 纯桥接**：`packages/preload` 仅通过 `contextBridge.exposeInMainWorld('electronAPI', bridge)` 暴露最小安全 API，以及 `MessagePort` 原生透传，不承载任何业务逻辑。
-3. **API 按模块分组**：`window.electronAPI` 必须为嵌套对象（`window` / `theme` / `store` / `app` / `file` / `export` / `agent` + 顶层 `on` / `off`），禁止平铺业务方法。
+3. **API 按模块分组**：`window.electronAPI` 按 `window` / `theme` / `app` / `file` / `export` / `agent` 分组。业务事件使用专用订阅方法，例如 `window.onStateChanged`，并返回对应的注销函数。
 4. **类型与通道在 `shared` 统一声明**：IPC 通道常量与 `IpcBridge` 类型分别集中在 `packages/shared/src/constants/modules/ipc.ts` 和 `packages/shared/src/types/modules/electron.ts`。
 5. **进程隔离与资源回收**：
    - AI 导演必须通过 `utilityProcess.fork(getAgentWorkerPath())` 按需懒启动，绝不阻塞主进程或冷启动；
@@ -31,4 +31,5 @@
 - `apps/main` 使用 `TypeScript 6.0.3` + `CommonJS` 输出，编译后经 `tsc-alias` 还原 `@/` 路径别名。
 - `packages/preload` 用 `tsc` 生成类型声明，用 esbuild 将共享常量与桥接代码打成单个 CommonJS 文件。`electron` 由沙箱运行时提供。
 - `electron-builder` 通过 `extraResources` 聚合 `packages/preload/dist` 与 `apps/renderer/dist`；`apps/main/dist/agent/worker.js` 随主进程一并打包。
+- `assets/brand/prism-reel.svg` 是工作台标志与网页 favicon 的原稿。更新原稿时同步导出同名的 1024 × 1024 透明 PNG，供 Electron 原生窗口、开发版 Dock 和 `electron-builder` 使用。
 - 本地二进制工具（如 `ffmpeg-static`）必须配置 `asarUnpack` 并在 `utils/modules/paths.ts` 中处理 `app.asar → app.asar.unpacked` 路径替换。

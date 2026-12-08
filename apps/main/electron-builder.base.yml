@@ -1,11 +1,14 @@
 appId: com.prismreel.app
 productName: PrismReel
+icon: '../../assets/brand/prism-reel.png'
 
 files:
   - dist/**/*
   - package.json
 
 extraResources:
+  - from: '../../assets/brand/prism-reel.png'
+    to: 'brand/prism-reel.png'
   - from: '../../packages/preload/dist'
     to: 'preload'
     filter:

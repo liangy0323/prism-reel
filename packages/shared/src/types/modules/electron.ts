@@ -2,7 +2,7 @@ import type { ThemeMode } from './theme';
 
 /**
  * 窗口 IPC 通道。get-state 读取状态，minimize 最小化，maximize 切换最大化，toggle-always-on-top 切换置顶，
- * state-changed 推送窗口状态，close 关闭窗口，open-external 请求系统打开地址或文件。
+ * state-changed 推送窗口状态，close 关闭窗口。
  */
 export type WindowChannel =
   | 'window:get-state'
@@ -10,13 +10,7 @@ export type WindowChannel =
   | 'window:maximize'
   | 'window:toggle-always-on-top'
   | 'window:state-changed'
-  | 'window:close'
-  | 'window:open-external';
-
-/**
- * 持久化存储 IPC 通道。get 读取值，set 写入值，delete 删除单个键，has 检查键是否存在，clear 清空存储。
- */
-export type StoreChannel = 'store:get' | 'store:set' | 'store:delete' | 'store:has' | 'store:clear';
+  | 'window:close';
 
 /**
  * 应用信息 IPC 通道。get-info 查询应用和 Electron 的运行时信息。
@@ -41,7 +35,7 @@ export type AgentChannel = 'agent:connect' | 'agent:port';
 /**
  * 全量 IPC 通信通道联合类型
  */
-export type IpcChannel = WindowChannel | StoreChannel | AppChannel | ThemeChannel | ExportChannel | AgentChannel;
+export type IpcChannel = WindowChannel | AppChannel | ThemeChannel | ExportChannel | AgentChannel;
 
 /**
  * 应用运行时基础信息
@@ -138,9 +132,14 @@ export interface WindowState {
  */
 export interface WindowAPI {
   /**
-   * 读取当前窗口的按钮状态。当前渲染进程无所属窗口时返回 null。
+   * 读取当前主窗口的按钮状态。请求来源无效时拒绝调用。
    */
-  getState: () => Promise<WindowState | null>;
+  getState: () => Promise<WindowState>;
+
+  /**
+   * 订阅最大化和置顶状态变更。返回的注销函数只移除本次订阅，调用方应在组件卸载时执行。
+   */
+  onStateChanged: (listener: (state: WindowState) => void) => () => void;
 
   /**
    * 最小化当前窗口
@@ -161,41 +160,6 @@ export interface WindowAPI {
    * 关闭当前窗口
    */
   close: () => Promise<void>;
-
-  /**
-   * 使用系统默认程序打开外部 URL 或已校验存在的本地文件
-   */
-  openExternal: (urlOrPath: string) => Promise<void>;
-}
-
-/**
- * 持久化存储 API（渲染进程可用）
- */
-export interface StoreAPI {
-  /**
-   * 读取指定键名的值
-   */
-  get: <T = unknown>(key: string) => Promise<T | undefined>;
-
-  /**
-   * 写入指定键名的值
-   */
-  set: <T = unknown>(key: string, value: T) => Promise<void>;
-
-  /**
-   * 删除指定键名
-   */
-  delete: (key: string) => Promise<void>;
-
-  /**
-   * 判断指定键名是否存在
-   */
-  has: (key: string) => Promise<boolean>;
-
-  /**
-   * 清空持久化存储
-   */
-  clear: () => Promise<void>;
 }
 
 /**
@@ -234,21 +198,6 @@ export interface AgentAPI {
 }
 
 /**
- * 主进程主动推送给渲染进程的 IPC 事件映射（供 on / off 做强类型推断）
- */
-export interface IpcChannelListenerMap {
-  /**
-   * 所属窗口的最大化或置顶状态发生变化。
-   */
-  'window:state-changed': [state: WindowState];
-}
-
-/**
- * 允许通过 on / off 监听的主进程推送通道联合类型
- */
-export type IpcListenChannel = keyof IpcChannelListenerMap;
-
-/**
  * Preload 通过 contextBridge 暴露给渲染进程的完整桥接接口
  */
 export interface IpcBridge {
@@ -263,14 +212,9 @@ export interface IpcBridge {
   theme: ThemeAPI;
 
   /**
-   * 窗口控制与外部打开能力
+   * 主窗口控制
    */
   window: WindowAPI;
-
-  /**
-   * 本地 JSON 持久化存储（非敏感配置）
-   */
-  store: StoreAPI;
 
   /**
    * 文件路径获取等本地文件辅助能力
@@ -286,14 +230,4 @@ export interface IpcBridge {
    * AI 导演进程连接接口
    */
   agent: AgentAPI;
-
-  /**
-   * 监听主进程推送到指定通道的消息
-   */
-  on: <C extends IpcListenChannel>(channel: C, listener: (...args: IpcChannelListenerMap[C]) => void) => void;
-
-  /**
-   * 移除指定通道上已注册的监听器
-   */
-  off: <C extends IpcListenChannel>(channel: C, listener: (...args: IpcChannelListenerMap[C]) => void) => void;
 }
