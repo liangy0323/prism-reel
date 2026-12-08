@@ -10,7 +10,7 @@
 ### 1.1 硬性约束（继承自 `background.md`）
 1. **100% 纯净开源本地优先**：所有渲染、音频分析、视频合成导出均在用户本地完成；AI 导演采用 **BYOK**（用户自备 API Key 或连接本地 Ollama），绝不混入商业计费、用户账号、私有密钥或云端商业服务代码。
 2. **零外部环境依赖**：用户双击安装包即用，严禁依赖外部 PostgreSQL / Docker / 用户手工安装 FFmpeg。
-3. **完全可自定义的构建与进程体系**：**不采用 `electron-vite`** 等强约定黑盒脚手架；主进程、预加载脚本、渲染端、Agent 进程各自独立构建，由 `scripts/` 下的纯 Node 脚本透明编排，按需完全可控。
+3. **完全可自定义的构建与进程体系**：使用 `scripts/dev.mjs` 编排桌面开发，使用 `scripts/package.mjs` 编排编译与打包。主进程与 Agent 一起编译，预加载脚本和渲染端各自使用所属包的构建命令。
 4. **渲染层框架无关**：动效引擎、WebGL Shader 注册表与音频信号管线全部用纯 TypeScript 实现，严禁与 Vue 响应式或组件生命周期耦合。
 
 ### 1.2 开发环境基线（已与本机及参考模板对齐）
@@ -29,14 +29,14 @@
 | --- | --- | --- | --- | --- |
 | **Monorepo 与流程编排** | `pnpm 12+ workspace` + 自定义 `scripts/*.mjs`（参考 `electrolyte`） | `pnpm >= 12` | `electron-vite` / 重型元框架 | 各子包独立编译、`extraResources` 聚合打包，开发与构建流程 100% 透明可定制，零黑盒约束 |
 | **桌面容器与打包** | `Electron` + `tsc` + `tsc-alias` + `electron-builder` | `electron ^45.6`、`electron-builder ^26.18` | Tauri / Electron Forge | 锁定跨平台一致 Chromium 内核；`apps/main` 独立编译并用 `electron-builder` 统一打包 Win (`.exe`) / macOS (`.dmg`) |
-| **Preload 桥接层** | 独立包 `packages/preload`（`tsc` 编译） | 随 Electron 对齐 | 混在主进程源码中 | 物理隔离主进程与渲染进程安全边界，`contextIsolation: true` + `MessagePort` 安全透传 |
+| **Preload 桥接层** | 独立包 `packages/preload`（`tsc` 声明 + esbuild 单文件） | 随 Electron 对齐 | 混在主进程源码中 | 将共享常量打入沙箱可加载的 CommonJS 文件，经 `contextBridge` 暴露窗口、存储及事件接口，并透传 `MessagePort` |
 | **渲染进程前端构建** | **`Rsbuild 2` + `Vue 3.5` + `TypeScript` + `Pinia 4`**（参考 `ly-rsbuild-spa`） | `@rsbuild/core ^2.3`、`vue ^3.5`、`pinia ^4.1` | Vite / `electron-vite` | 复用个人成熟 Rsbuild + Rspack 构建体系（极速冷启与 HMR、`unplugin-auto-import`、`unplugin-vue-components`、`@rsbuild/plugin-sass`）；`apps/renderer` 可脱离 Electron 独立调试 |
 | **UI 框架与样式** | **UI 组件库暂定**；初期采用 **SCSS + CSS Variables** 暗黑基础主题（参考 `electrolyte`） | `sass ^1.108`、`@lucide/vue`（按需） | 暂不锁死任何 UI 组件库 | Step 0 先零包袱跑通渲染与导出核心闭环，避免提前引入重型 UI 选型摩擦；进入 `v0.1` UI 精修前再按视觉需求拍板组件库 |
 | **底层动效与渲染内核** | 纯 TS **Hybrid 渲染管线**：`OGL` (WebGL2 GLSL) + `Canvas 2D` | `ogl ^1.0` | 纯 Three.js / 纯 DOM CSS / Remotion | `OGL` 极轻（~30KB）、贴近原生 WebGL2、无 GC 抖动，契合 `vue-bits` / `reactbits` 级 Shader 背景；前景排版/歌词/频谱/黑胶用 `Canvas 2D` 保证中文字体与矢量精度 |
 | **音频分析与回放** | `Web Audio API` + **Web Worker 离线 STFT/FFT & Beat 检测** | 浏览器原生 + 纯 TS DSP | 仅用实时 `AnalyserNode` | 离线预计算 60Hz 频谱与鼓点时间轴，确保实时预览、拖动进度条、离线导出三者逐帧 **100% 确定性一致** |
 | **视频合成导出** | 确定性 `renderAt(t)` → 二进制零拷贝通道 → **本地 `FFmpeg` (`ffmpeg-static`)**（后续叠加 `WebCodecs` 加速） | `ffmpeg-static ^5.3` | 仅 `MediaRecorder` 实时录屏 / 浏览器 WASM FFmpeg | 彻底摆脱实时录屏掉帧与内存墙；原生输出 `yuv420p` 1080p/4K 60fps 无水印 MP4，全平台秒播 |
-| **跨应用契约** | 独立包 `packages/shared`（**Zod v4** Schema + TS 类型 + 协议常量） | `zod ^4.x` | 仅手写 TS Interface 无运行时校验 | 与 `electrolyte` 的纯类型 `shared` 相比，PrismReel 仅增补轻量 `zod` 运行时校验，作为 AI Structured Output、IPC 载荷与渲染参数的唯一真相源 |
-| **AI 导演编排** | 独立应用 `apps/agent`（`@mastra/core` 跑于 Electron `UtilityProcess`） | `@mastra/core ^1.x`、`tsdown` | 在 `apps/main` 内直接拼 HTTP 请求 | 物理隔离 Mastra 依赖树；支持脱离 Electron 独立单测；动态 BYOK 路由覆盖 DeepSeek / OpenAI / Anthropic / 自定义 OpenAI-Compatible / 本地 Ollama |
+| **跨进程共享层** | 独立包 `packages/shared`（`constants` + `types` 双 barrel 导出） | 纯 TS 零运行时依赖 | 各端各自维护重复类型 | 与 `electrolyte` 一致，`constants/` 与 `types/` 严格收口为跨进程唯一常量与类型真相源 |
+| **AI 导演编排** | `apps/main/src/agent/`（`@mastra/core` 跑于 Electron `UtilityProcess`） | `@mastra/core ^1.x` | 额外拆独立子包 + 引入 `tsdown` | 随 `apps/main` 统一 `tsc` 编译至 `dist/agent/worker.js`，无需多余构建器；运行时仍由 `utilityProcess.fork` 独立进程隔离，支持 BYOK 动态路由 |
 | **本地配置与密钥存储** | Electron `safeStorage`（加密 BYOK Key）+ `electron-store` / 本地 JSON；AI 长记忆后续按需接 `@mastra/libsql` | 零外部数据库 | PostgreSQL / 明文存 Key | 双击即用零配置；敏感 API Key 走系统级加密，绝不明文落盘；Step 0 零原生 SQLite 编译风险 |
 | **代码规范与测试** | `ESLint 10 (Flat Config)` + `Prettier 3` + `Husky` + `lint-staged` + `Commitlint` + **`Rstest` (`@rstest/core`)** | `eslint ^10.4`、`@rstest/core ^0.12` | Jest / 多套测试框架混用 | 延续 `electrolyte` 的 ESLint 10 + Git Hook 纪律，以及 `ly-rsbuild-spa` 的 Rstest 原生测试体验（复用 Rsbuild 配置且原生支持 Node 包单测） |
 
@@ -44,12 +44,12 @@
 
 ## 3. 总体架构与进程隔离拓扑
 
-PrismReel 采用 **五模块 Monorepo + 四执行域物理隔离** 架构：
+PrismReel 采用 **四包 Monorepo + 四执行域物理隔离** 架构：
 
 ```mermaid
 flowchart TB
-    Shared["packages/shared (Zod v4 Schema / TS Types / Protocol Constants)"]
-    Preload["packages/preload (contextBridge + MessagePort 安全透传)"]
+    Shared["packages/shared (constants + types 双 barrel 导出)"]
+    Preload["packages/preload (window / store / on / off + MessagePort 安全透传)"]
 
     subgraph RendererApp["apps/renderer (Rsbuild 2 + Vue 3 + TS)"]
         UI["Vue 3 + Pinia UI (低频状态 / 12fps 节流时间读数)"]
@@ -58,14 +58,14 @@ flowchart TB
     end
 
     subgraph MainApp["apps/main (Electron Main Process + electron-builder)"]
-        WindowMgr["WindowManager (暗黑底色 + ready-to-show + 窗口状态记忆)"]
-        SecretStore["SecretStore (Electron safeStorage 加密 BYOK Key)"]
+        WindowMgr["WindowManager (暗黑底色 + ready-to-show)"]
+        StoreSvc["StoreService (electron-store 本地持久化) + SecretStore (safeStorage)"]
         ExportHost["ExportHost (背压帧队列 + FFmpeg 子进程管理)"]
-        AgentBroker["AgentBroker (懒启动 UtilityProcess + MessageChannelMain)"]
+        AgentBroker["AgentBridge (apps/main/src/agent/bridge.ts 懒启动 + MessageChannelMain)"]
     end
 
-    subgraph AgentApp["apps/agent (Electron UtilityProcess - 按需懒启动)"]
-        Mastra["Mastra Director Agent (BYOK 动态路由 + Zod Structured Output)"]
+    subgraph AgentWorker["Agent UtilityProcess (apps/main/src/agent/worker.ts - 按需懒启动)"]
+        Mastra["Mastra Director Agent (BYOK 动态路由 + Structured Output)"]
         LocalStore["本地零配置存储 (Step 0 JSON / 后续按需 SQLite)"]
     end
 
@@ -73,7 +73,6 @@ flowchart TB
 
     Shared --> MainApp
     Shared --> RendererApp
-    Shared --> AgentApp
     Shared --> Preload
 
     UI -- "低频场景参数 / 指令" --> Engine
@@ -86,22 +85,21 @@ flowchart TB
     RendererApp -. "MessagePort 零拷贝 Transferable RGBA 帧 + 背压 ACK" .-> ExportHost
     ExportHost -- "stdin pipe rawvideo + 音频混流" --> FFmpeg
 
-    AgentBroker -- "utilityProcess.fork + 传递 port1" --> AgentApp
-    RendererApp -. "MessagePort 直连流式对话与 Scene Patch" .-> Mastra
+    AgentBroker -- "utilityProcess.fork + 传递 port1" --> AgentWorker
+    RendererApp -. "MessagePort 直连流式对话与 ScenePatch" .-> Mastra
     Mastra --> LocalStore
-    SecretStore -. "按需经 parentPort 下发当前解密凭据 (仅驻内存)" .-> AgentBroker
+    StoreSvc -. "按需经 parentPort 下发当前解密凭据 (仅驻内存)" .-> AgentBroker
 ```
 
 ### 3.1 硬性依赖与解耦边界
 - **单向依赖红线**：
   - `apps/main` → `packages/shared`、`packages/preload`
   - `apps/renderer` → `packages/shared`
-  - `apps/agent` → `packages/shared`
   - `packages/preload` → `packages/shared`
-  - **严禁** `apps/main`、`apps/renderer`、`apps/agent` 三者互相直接 import 源码。
+  - **严禁** `apps/main` 与 `apps/renderer` 互相直接 import 源码；`apps/main/src/agent/worker.ts` 保持纯 Node `UtilityProcess` 运行时，禁止引入 `electron`。
 - **打包聚合方式（延续 `electrolyte` 模式）**：
-  - `apps/main/electron-builder.base.yml` 通过 `extraResources` 将构建完成的 `packages/preload/dist`、`apps/renderer/dist`、`apps/agent/dist` 分别聚合到 `process.resourcesPath` 下的 `preload/`、`renderer/`、`agent/` 目录；
-  - 开发态通过 `apps/main/src/utils/paths.ts` 统一解析本地开发路径（`renderer` 走 Rsbuild Dev Server HTTP URL，`preload` 与 `agent` 走 workspace `dist/` 路径），打包态自动切换到 `process.resourcesPath`。
+  - `apps/main/electron-builder.base.yml` 通过 `extraResources` 将构建完成的 `packages/preload/dist` 与 `apps/renderer/dist` 聚合到 `process.resourcesPath` 下的 `preload/` 与 `renderer/` 目录；
+  - `apps/main/src/agent/worker.ts` 随 `apps/main` 统一编译至 `dist/agent/worker.js`，开发态与打包态均通过相对 `dist` 路径直接 `utilityProcess.fork()` 启动。
 - **渲染内核零框架污染**：`apps/renderer/src/engine/**` 目录下**严禁 import `vue` / `pinia` / `vue-router`**（将在 `eslint.config.mjs` 中配置 `no-restricted-imports` 强制拦截）。
 
 ---
@@ -114,7 +112,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | **`output.assetPrefix`** | `'/'` | 开发态 `'/'`；生产态 **`'./'`** | Electron 打包后通过 `window.loadFile(PROD_INDEX_PATH)` 以 `file://` 协议加载本地文件，绝对路径 `/` 会导致 JS/CSS 资源 404 |
 | **离线 SW / 版本轮询 / Gzip** | 启用 `build/runtime/offline`、`version`、`CompressionPlugin` | **全部移除** | 本地桌面包无需浏览器 Service Worker 离线缓存和服务端 `.gz` 预压缩，避免在 `file://` 协议下报错并缩短构建时间 |
-| **`server.open`** | `true`（自动弹系统浏览器） | **`false`**（仅开端口供 Electron 加载；单独运行 `dev:renderer` 时可按需访问） | 由 `scripts/dev.mjs` 监听端口就绪后拉起 Electron 窗口，避免每次启动弹出多余浏览器标签页 |
+| **`server.open`** | `true`（自动弹系统浏览器） | **`false`**（启动开发服务后由 Electron 加载页面） | `pnpm dev` 等 Rsbuild 页面就绪后启动 Electron |
 | **路由模式** | Web History | **Hash 路由**（`createWebHashHistory`）或单工作台视图 | 兼容 Electron `loadFile(..., { hash })` 协议，刷新页面不会白屏 |
 | **Web Worker 与 GLSL** | 标准配置 | Rspack 原生支持 `new Worker(new URL('./analyzer.worker.ts', import.meta.url))` 与 `.glsl` / `?raw` 文本导入 | 保障音频离线分析 Worker 与 GLSL Shader 模块化开发零障碍 |
 
@@ -153,8 +151,8 @@ flowchart TB
   - `electron-builder.base.yml` 配置 `asarUnpack: ['**/ffmpeg-static/**']`；
   - `apps/main` 提供 `resolveFfmpegPath()` 统一处理 `app.isPackaged` 时的 `app.asar → app.asar.unpacked` 路径替换，并支持用户在设置中覆盖自定义本机 FFmpeg 路径。
 
-### 5.4 独立 AI 导演进程（`apps/agent` + Mastra）
-1. **懒启动与直连通道**：软件冷启动时不拉起 `apps/agent`；用户首次打开 AI 导演面板时，`apps/main` 才调用 `utilityProcess.fork(getAgentEntryPath())` 并通过 `MessageChannelMain` 建立 `Renderer ↔ Agent` 直连 `MessagePort`。
+### 5.4 AI 导演独立进程（`apps/main/src/agent/` + Mastra `UtilityProcess`）
+1. **懒启动与直连通道**：软件冷启动时不拉起导演进程；用户首次打开 AI 导演面板时，`apps/main/src/agent/bridge.ts` 才调用 `utilityProcess.fork(getAgentWorkerPath())` 并通过 `MessageChannelMain` 建立 `Renderer ↔ Agent Worker` 直连 `MessagePort`。
 2. **BYOK 密钥安全**：用户配置的 API Key 经 `apps/main` 的 `safeStorage.encryptString()` 加密保存，绝不明文落盘或进渲染进程 `localStorage`；发起会话时仅由 `apps/main` 通过 `parentPort` 将当前解密凭据注入 Agent 进程内存。
 3. **动态多模型路由 + Zod 结构化输出**：
    - Mastra `Agent` 动态 `model` 路由覆盖 **DeepSeek / OpenAI / Anthropic / 自定义 OpenAI-Compatible / 本地 Ollama**；
@@ -169,6 +167,6 @@ flowchart TB
 | --- | --- | --- |
 | **Rsbuild 产物在 Electron `file://` 下资源 404** | `assetPrefix` 错配为 `'/'` 或保留了 Web Service Worker | 生产配置强制 `assetPrefix: './'`、移除 SW 与 gzip 插件、路由使用 Hash 模式，Step 0.6 打包冒烟实测验证 |
 | **导出高分辨率视频内存暴涨（OOM）** | 渲染快于编码，帧数据在进程间无限堆积 | 强制实施 **Credit Window 背压协议（3 帧窗口）+ Transferable 零拷贝**，内存恒定 |
-| **打包后 `ffmpeg-static` 或 `apps/agent` 路径找不到** | `asar` 内二进制不可执行或 `extraResources` 路径偏差 | `ffmpeg-static` 走 `asarUnpack` + 路径替换；`apps/agent/dist` 经 `extraResources` 拷贝至 `resources/agent`，Step 0.6 本地解包运行 `.exe` 实测 |
+| **打包后 `ffmpeg-static` 路径找不到** | `asar` 内二进制不可执行或解包路径偏差 | `ffmpeg-static` 走 `asarUnpack` + `app.asar → app.asar.unpacked` 路径替换；Step 0.6 本地解包运行 `.exe` 实测 |
 | **Electron 渲染卡顿** | 60fps `currentTime` 或频谱进入 Vue 响应式 / 画布上滥用 `backdrop-filter` | ESLint 强制隔离 `engine/**` 零 Vue 依赖；UI 状态 12fps 节流；画布上方禁止大面积毛玻璃滤镜 |
-| **pnpm workspace 依赖未打入 Electron 包** | `apps/main` 缺少显式运行时依赖声明或 workspace 产物未构建 | `scripts/build.base.mjs` 强制按 `shared → preload → agent → renderer → main` 顺序构建；`apps/main/package.json` 显式声明全部主进程运行时依赖 |
+| **pnpm workspace 依赖未打入 Electron 包** | `apps/main` 缺少显式运行时依赖声明或 workspace 产物未构建 | `pnpm package` 按 `shared → preload → renderer → main` 顺序编译并打包。`apps/main/package.json` 显式声明主进程的运行时依赖 |

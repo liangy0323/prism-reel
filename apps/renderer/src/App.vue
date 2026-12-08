@@ -1,46 +1,139 @@
-<script setup lang="ts">
-import {
-  IPC_CHANNELS,
-  type AgentServerMessage,
-  type AppRuntimeInfo,
-  type AspectRatio,
-} from '@prism-reel/shared';
+<template>
+  <div class="studio-shell">
+    <header class="studio-shell__topbar">
+      <div class="studio-shell__brand">
+        <span class="studio-shell__dot" />
+        <strong>PrismReel</strong>
+        <span class="studio-shell__pill">Skeleton</span>
+      </div>
 
+      <div class="studio-shell__runtime">
+        <span v-if="runtimeInfo">
+          Electron {{ runtimeInfo.electronVersion }} · {{ runtimeInfo.platform }} · v{{ runtimeInfo.version }}
+        </span>
+        <span v-else>Browser Preview Mode (Rsbuild)</span>
+      </div>
+
+      <div class="studio-shell__actions">
+        <button
+          class="studio-shell__btn"
+          :class="{ 'studio-shell__btn--active': scene.aspectRatio === '16:9' }"
+          @click="handleAspectChange('16:9')"
+        >
+          16:9
+        </button>
+        <button
+          class="studio-shell__btn"
+          :class="{ 'studio-shell__btn--active': scene.aspectRatio === '9:16' }"
+          @click="handleAspectChange('9:16')"
+        >
+          9:16
+        </button>
+        <button class="studio-shell__btn studio-shell__btn--primary" @click="handleAgentConnectOrTest">
+          {{ hasAgentPort ? '发送 Mock 导演补丁' : '懒启动测试 Agent' }}
+        </button>
+      </div>
+    </header>
+
+    <main class="studio-shell__stage">
+      <canvas ref="canvasRef" class="studio-shell__canvas" />
+    </main>
+
+    <footer class="studio-shell__transport">
+      <button class="studio-shell__btn" @click="handlePlayToggle">{{ isPlaying ? '暂停' : '播放' }}</button>
+      <span class="studio-shell__time">{{ displayTime.toFixed(1) }}s / {{ scene.durationSec.toFixed(1) }}s</span>
+      <input
+        class="studio-shell__scrubber"
+        type="range"
+        min="0"
+        :max="scene.durationSec"
+        step="0.05"
+        :value="displayTime"
+        @input="handleScrub"
+      />
+      <span class="studio-shell__agent-badge">{{ agentStatus }}</span>
+      <span v-if="agentLog" class="studio-shell__agent-log">{{ agentLog }}</span>
+    </footer>
+  </div>
+</template>
+
+<script setup lang="ts">
+/**
+ * 导入 vue 模块
+ */
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { storeToRefs } from 'pinia';
+
+/**
+ * 导入引擎与工具
+ */
 import { RenderController } from '@/engine';
-import { useStudioStore } from '@/stores/studio';
 import { listenTransferredPort } from '@/utils/port-bridge';
 
-const studio = useStudioStore();
-const canvasRef = ref<HTMLCanvasElement | null>(null);
+/**
+ * 导入 store
+ */
+import { useStudioStore } from '@/stores';
+
+/**
+ * 导入常量与类型声明
+ */
+import { IPC_CHANNELS } from '@prism-reel/shared';
+import type { AgentServerMessage, AppRuntimeInfo, AspectRatio } from '@prism-reel/shared';
+
+/**
+ * 引入 store
+ */
+const studioStore = useStudioStore();
+const { scene, displayTime, isPlaying } = storeToRefs(studioStore);
+const { applyScenePatch } = studioStore;
+
+/**
+ * 定义响应式数据
+ */
+const canvasRef = useTemplateRef<HTMLCanvasElement>('canvasRef');
 const runtimeInfo = ref<AppRuntimeInfo | null>(null);
-const agentStatus = ref<string>('未连接（懒启动待命）');
-const agentLog = ref<string>('');
+const hasAgentPort = ref(false);
+const agentStatus = ref('未连接（懒启动待命）');
+const agentLog = ref('');
 
 let controller: RenderController | null = null;
 let agentPort: MessagePort | null = null;
 let stopPortListener: (() => void) | null = null;
 
-const togglePlay = (): void => {
+/**
+ * 切换舞台播放与暂停状态
+ */
+const handlePlayToggle = (): void => {
   if (!controller) return;
-  if (studio.isPlaying) {
+  if (isPlaying.value) {
     controller.pause();
-    studio.isPlaying = false;
+    isPlaying.value = false;
   } else {
     controller.play();
-    studio.isPlaying = true;
+    isPlaying.value = true;
   }
 };
 
+/**
+ * 拖动进度条并确定性跳转画布时间点
+ */
 const handleScrub = (event: Event): void => {
   const value = Number((event.target as HTMLInputElement).value);
   controller?.seek(value);
 };
 
-const setAspectRatio = (ratio: AspectRatio): void => {
-  studio.applyScenePatch({ aspectRatio: ratio });
+/**
+ * 切换舞台画幅比例
+ */
+const handleAspectChange = (ratio: AspectRatio): void => {
+  applyScenePatch({ aspectRatio: ratio });
 };
 
-const connectAndTestAgent = async (): Promise<void> => {
+/**
+ * 首次点击时懒启动 AI 导演进程；已建立直连后发送测试指令验证热更新
+ */
+const handleAgentConnectOrTest = async (): Promise<void> => {
   if (!window.electronAPI) {
     agentStatus.value = '当前处于纯浏览器调试模式（无 Electron 主进程）';
     return;
@@ -56,23 +149,29 @@ const connectAndTestAgent = async (): Promise<void> => {
     type: 'direct',
     requestId: `req-${Date.now()}`,
     prompt: 'Sunset Neon Launch',
-    currentScene: JSON.parse(JSON.stringify(studio.scene)),
+    currentScene: JSON.parse(JSON.stringify(scene.value)),
   });
 };
 
+/**
+ * 监听场景配置变更并同步驱动纯 TS 渲染控制器
+ */
 watch(
-  () => studio.scene,
+  scene,
   (nextScene) => {
     controller?.setScene(nextScene);
   },
   { deep: true }
 );
 
+/**
+ * 生命周期函数
+ */
 onMounted(async () => {
   if (canvasRef.value) {
-    controller = new RenderController(canvasRef.value, studio.scene, {
-      onTimeSync: (t) => {
-        studio.displayTime = t;
+    controller = new RenderController(canvasRef.value, scene.value, {
+      onTimeSync: (timeSec) => {
+        displayTime.value = timeSec;
       },
     });
   }
@@ -84,6 +183,7 @@ onMounted(async () => {
   stopPortListener = listenTransferredPort(IPC_CHANNELS.AGENT_PORT, (port) => {
     agentPort?.close();
     agentPort = port;
+    hasAgentPort.value = true;
     port.start();
     agentStatus.value = '已直连 Agent UtilityProcess（MessagePort）';
 
@@ -94,7 +194,7 @@ onMounted(async () => {
       } else if (msg.type === 'text-delta') {
         agentLog.value = msg.chunk;
       } else if (msg.type === 'scene-patch') {
-        studio.applyScenePatch(msg.patch);
+        applyScenePatch(msg.patch);
       } else if (msg.type === 'error') {
         agentLog.value = `错误: ${msg.message}`;
       }
@@ -108,180 +208,11 @@ onBeforeUnmount(() => {
   controller?.dispose();
   controller = null;
   stopPortListener?.();
+  stopPortListener = null;
   agentPort?.close();
   agentPort = null;
+  hasAgentPort.value = false;
 });
 </script>
 
-<template>
-  <div class="shell">
-    <header class="topbar">
-      <div class="brand">
-        <span class="dot" />
-        <strong>PrismReel</strong>
-        <span class="pill">Skeleton M0A</span>
-      </div>
-
-      <div class="runtime-meta">
-        <span v-if="runtimeInfo">
-          Electron {{ runtimeInfo.electronVersion }} · {{ runtimeInfo.platform }} · v{{ runtimeInfo.version }}
-        </span>
-        <span v-else>Browser Preview Mode (Rsbuild)</span>
-      </div>
-
-      <div class="actions">
-        <button class="btn" :class="{ active: studio.scene.aspectRatio === '16:9' }" @click="setAspectRatio('16:9')">
-          16:9
-        </button>
-        <button class="btn" :class="{ active: studio.scene.aspectRatio === '9:16' }" @click="setAspectRatio('9:16')">
-          9:16
-        </button>
-        <button class="btn primary" @click="connectAndTestAgent">
-          {{ agentPort ? '发送 Mock 导演补丁' : '懒启动测试 Agent' }}
-        </button>
-      </div>
-    </header>
-
-    <main class="stage-area">
-      <canvas ref="canvasRef" class="stage-canvas" />
-    </main>
-
-    <footer class="transport">
-      <button class="btn" @click="togglePlay">{{ studio.isPlaying ? '暂停' : '播放' }}</button>
-      <span class="time">{{ studio.displayTime.toFixed(1) }}s / {{ studio.scene.durationSec.toFixed(1) }}s</span>
-      <input
-        class="scrubber"
-        type="range"
-        min="0"
-        :max="studio.scene.durationSec"
-        step="0.05"
-        :value="studio.displayTime"
-        @input="handleScrub"
-      />
-      <span class="agent-badge">{{ agentStatus }}</span>
-      <span v-if="agentLog" class="agent-log">{{ agentLog }}</span>
-    </footer>
-  </div>
-</template>
-
-<style scoped lang="scss">
-.shell {
-  display: grid;
-  grid-template-rows: 54px 1fr 58px;
-  height: 100vh;
-  background: var(--bg);
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 18px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-}
-
-.dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-}
-
-.pill {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: #c4b5fd;
-  border: 1px solid rgba(124, 92, 255, 0.4);
-  background: rgba(124, 92, 255, 0.14);
-}
-
-.runtime-meta {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.btn {
-  border: 1px solid var(--border-strong);
-  background: var(--panel-elevated);
-  color: var(--text);
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  cursor: pointer;
-
-  &.active {
-    border-color: var(--accent);
-    background: rgba(124, 92, 255, 0.2);
-  }
-
-  &.primary {
-    border-color: transparent;
-    background: linear-gradient(135deg, #7c5cff, #4f46e5);
-  }
-}
-
-.stage-area {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  min-height: 0;
-}
-
-.stage-canvas {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: #050508;
-}
-
-.transport {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 18px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
-}
-
-.time {
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  min-width: 96px;
-}
-
-.scrubber {
-  flex: 1;
-  accent-color: var(--accent);
-}
-
-.agent-badge {
-  font-size: 12px;
-  color: #93c5fd;
-}
-
-.agent-log {
-  font-size: 12px;
-  color: #fde68a;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
+<style lang="scss" src="./App.scss" scoped />

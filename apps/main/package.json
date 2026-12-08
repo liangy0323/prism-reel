@@ -5,16 +5,13 @@
   "description": "PrismReel Electron Main Process",
   "main": "dist/main.js",
   "scripts": {
-    "dev": "pnpm --filter @prism-reel/shared build && pnpm --filter @prism-reel/preload build && pnpm --filter @prism-reel/agent build && tsc && tsc-alias && electron .",
     "build": "tsc && tsc-alias",
-    "typecheck": "tsc --noEmit",
-    "pack:unpack": "electron-builder --config electron-builder.prod.yml --dir",
-    "pack:test": "electron-builder --config electron-builder.test.yml",
-    "pack:prod": "electron-builder --config electron-builder.prod.yml"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@prism-reel/preload": "workspace:*",
-    "@prism-reel/shared": "workspace:*"
+    "@prism-reel/shared": "workspace:*",
+    "electron-store": "^11.0.2"
   },
   "devDependencies": {
     "electron": "^45.6.1",

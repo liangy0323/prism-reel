@@ -6,9 +6,7 @@
   "description": "PrismReel Studio Renderer (Rsbuild 2 + Vue 3 + TypeScript + Pure-TS Render Engine)",
   "scripts": {
     "dev": "rsbuild dev --env-mode development --config build/rsbuild.dev.config.ts",
-    "build": "pnpm build:prod",
-    "build:test": "rsbuild build --env-mode test --config build/rsbuild.prod.config.ts",
-    "build:prod": "rsbuild build --env-mode production --config build/rsbuild.prod.config.ts",
+    "build": "rsbuild build --env-mode production --config build/rsbuild.prod.config.ts",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "rstest run",
     "test:watch": "rstest watch"

@@ -165,7 +165,7 @@ export default ts.config(
   },
 
   /**
-   * 架构边界守卫 #1：渲染引擎层禁止依赖 Vue / Pinia / Router 及其他应用
+   * 架构边界守卫 #1：渲染引擎层禁止依赖 Vue / Pinia / Router 及 Electron 主进程
    */
   {
     files: ['apps/renderer/src/engine/**/*.ts'],
@@ -181,7 +181,7 @@ export default ts.config(
           ],
           patterns: [
             {
-              group: ['@prism-reel/main*', '@prism-reel/agent*'],
+              group: ['@prism-reel/main*'],
               message: '严禁跨应用直接 import 源码，请通过 @prism-reel/shared 契约通信。',
             },
           ],
@@ -191,7 +191,7 @@ export default ts.config(
   },
 
   /**
-   * 架构边界守卫 #2：apps/renderer 禁止直接依赖 main / agent / electron
+   * 架构边界守卫 #2：apps/renderer 禁止直接依赖 main 或 electron
    */
   {
     files: ['apps/renderer/**/*.{ts,vue}'],
@@ -202,7 +202,7 @@ export default ts.config(
           paths: [{ name: 'electron', message: 'Renderer 禁止直接引入 electron，请走 window.electronAPI。' }],
           patterns: [
             {
-              group: ['@prism-reel/main*', '@prism-reel/agent*'],
+              group: ['@prism-reel/main*'],
               message: '严禁跨应用直接 import 源码，请通过 @prism-reel/shared 契约通信。',
             },
           ],
@@ -212,7 +212,7 @@ export default ts.config(
   },
 
   /**
-   * 架构边界守卫 #3：apps/main 禁止直接依赖 renderer / agent 源码
+   * 架构边界守卫 #3：apps/main 禁止直接依赖 renderer 源码
    */
   {
     files: ['apps/main/**/*.ts'],
@@ -222,8 +222,8 @@ export default ts.config(
         {
           patterns: [
             {
-              group: ['@prism-reel/renderer*', '@prism-reel/agent*'],
-              message: 'Main 进程严禁直接 import renderer/agent 源码，运行时按产物路径加载。',
+              group: ['@prism-reel/renderer*'],
+              message: 'Main 进程严禁直接 import renderer 源码，运行时按产物路径加载。',
             },
           ],
         },
@@ -232,10 +232,10 @@ export default ts.config(
   },
 
   /**
-   * 架构边界守卫 #4：apps/agent 禁止直接依赖 main / renderer / electron
+   * 架构边界守卫 #4：Agent UtilityProcess 工作入口保持纯 Node 运行时，禁止引入 electron
    */
   {
-    files: ['apps/agent/**/*.ts'],
+    files: ['apps/main/src/agent/worker.ts', 'apps/main/src/agent/mastra/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -243,7 +243,7 @@ export default ts.config(
           paths: [{ name: 'electron', message: 'Agent UtilityProcess 保持纯 Node 运行时，禁止引入 electron。' }],
           patterns: [
             {
-              group: ['@prism-reel/main*', '@prism-reel/renderer*'],
+              group: ['@prism-reel/renderer*'],
               message: '严禁跨应用直接 import 源码，请通过 @prism-reel/shared 契约通信。',
             },
           ],

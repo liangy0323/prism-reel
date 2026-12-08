@@ -1,163 +1,175 @@
-import { spawn } from 'child_process';
-import { readFileSync } from 'fs';
-import http from 'http';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { get } from 'node:http';
+import { createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import { parseEnv, styleText } from 'node:util';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
+const root = new URL('../', import.meta.url);
+const pnpm = process.env.npm_execpath;
+const children = new Set();
+const shutdown = new AbortController();
+const isWindows = process.platform === 'win32';
 
-function getDevServerPort() {
-  try {
-    const env = readFileSync(resolve(ROOT, '.env'), 'utf-8');
-    const match = env.match(/^RENDERER_DEV_PORT\s*=\s*(\d+)/m);
-    if (match) return parseInt(match[1], 10);
-  } catch {
-    /* 未配置 .env 时使用默认端口 */
+/**
+ * 在各阶段启动子进程前输出标题，让编译日志与长期运行的服务日志有清晰边界。
+ *
+ * @param {number} step 当前启动阶段的序号。
+ * @param {string} title 显示在终端中的阶段名称。
+ */
+const printStage = (step, title) => {
+  console.log(`\n${styleText('gray', '─'.repeat(56))}`);
+  console.log(styleText(['bold', 'cyan'], `[${step}/3] ${title}`));
+};
+
+/**
+ * 两个进程共用同一个端口，优先读取环境变量，其次读取仓库根目录的 .env。
+ *
+ * @returns {number} Renderer 监听的端口，配置非法时抛出错误。
+ */
+function getRendererPort() {
+  let value = process.env.RENDERER_DEV_PORT;
+  if (value === undefined) {
+    try {
+      value = parseEnv(readFileSync(new URL('.env', root), 'utf8')).RENDERER_DEV_PORT;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
   }
-  return 3166;
+  const port = Number(value ?? 3166);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error('RENDERER_DEV_PORT 必须是 1 至 65535 的整数。');
+  }
+  return port;
 }
 
-const PORT = getDevServerPort();
-process.env.RENDERER_DEV_PORT = String(PORT);
-
-const R = '\x1b[0m';
-const B = '\x1b[1m';
-const D = '\x1b[2m';
-const RED = '\x1b[31m';
-const GREEN = '\x1b[32m';
-const YELLOW = '\x1b[33m';
-const CYAN = '\x1b[36m';
-const LCYAN = '\x1b[96m';
-const LGREEN = '\x1b[92m';
-const LYELLOW = '\x1b[93m';
-
-function timestamp() {
-  return new Date().toLocaleTimeString('zh-CN', { hour12: false });
-}
-
-function elapsed(ms) {
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
-}
-
-function divider(title = '', color = D) {
-  const total = 52;
-  const t = title ? `  ${title}  ` : '';
-  const dashLen = Math.max(0, Math.floor((total - [...t].length) / 2));
-  console.log(`\n${color}  ${'─'.repeat(dashLen)}${t}${'─'.repeat(total - dashLen - [...t].length)}${R}\n`);
-}
-
-function waitForHttp(url, timeout = 60000) {
-  return new Promise((resolvePromise, reject) => {
-    const start = Date.now();
-    const check = () => {
-      if (Date.now() - start > timeout) {
-        reject(new Error(`Timeout waiting for ${url}`));
-        return;
-      }
-      http
-        .get(url, (res) => {
-          res.resume();
-          resolvePromise(Date.now() - start);
-        })
-        .on('error', () => {
-          setTimeout(check, 400);
-        });
-    };
-    check();
+/**
+ * 预检端口，避免把已存在的 HTTP 服务识别成当前会话的 Rsbuild。
+ *
+ * @param {number} port 要检查的端口。无法绑定时拒绝，调用方应停止启动流程。
+ */
+function assertPortAvailable(port) {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', (error) => {
+      reject(new Error(`无法监听开发端口 ${port}，请检查端口占用或修改 RENDERER_DEV_PORT。`, { cause: error }));
+    });
+    server.listen(port, () => server.close(resolve));
   });
 }
 
-function startProcess(command, args, style) {
-  const { color, label } = style;
-  const proc = spawn(command, args, {
-    cwd: ROOT,
-    stdio: 'pipe',
-    shell: true,
-    env: { ...process.env, FORCE_COLOR: '1' },
+/**
+ * 复用当前 pnpm 的可执行入口，直接输出编译与运行日志。
+ *
+ * @param {string[]} args 传给 pnpm 的工作区命令和参数。
+ * @param {NodeJS.ProcessEnv} env 开发会话的环境变量，包含两个进程共用的端口。
+ * @returns {Promise<void>} 子进程正常退出时完成，启动失败或异常退出时拒绝。
+ */
+function runPnpm(args, env) {
+  const command = /\.[cm]?js$/i.test(pnpm) ? [process.execPath, pnpm] : [pnpm];
+  const [bin, ...prefix] = command;
+  const child = spawn(bin, [...prefix, ...args], {
+    cwd: root,
+    env,
+    stdio: 'inherit',
+    detached: !isWindows,
+    windowsHide: true,
   });
+  children.add(child);
 
-  proc.stdout.on('data', (data) => {
-    for (const line of data.toString().trim().split('\n')) {
-      if (line.trim()) {
-        console.log(`  ${D}${timestamp()}${R}  ${color}◆ ${label}${R}  ${line}`);
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`pnpm ${args.join(' ')} 退出（${signal ?? code}）。`));
+    });
+  }).finally(() => children.delete(child));
+}
+
+/**
+ * Rsbuild 的页面可访问后才启动 Electron。探测直连本机，并在会话结束时取消。
+ *
+ * @param {string} url 开发窗口将要加载的本地地址。启动超时时拒绝。
+ */
+async function waitForRenderer(url) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const ready = await new Promise((resolve) => {
+      const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(1_000)]);
+      const request = get(url, { agent: false, signal }, (response) => {
+        response.resume();
+        resolve(response.statusCode >= 200 && response.statusCode < 400);
+      });
+      request.once('error', () => resolve(false));
+    });
+    if (ready) return;
+    await delay(250, undefined, { signal: shutdown.signal });
+  }
+  throw new Error(`等待 Rsbuild 就绪超时（${url}）。`);
+}
+
+/**
+ * 回收本次会话的子进程树。Windows 用 taskkill，其他平台按进程组发送退出信号。
+ */
+function stop() {
+  if (shutdown.signal.aborted) return;
+  shutdown.abort();
+
+  for (const child of children) {
+    if (!child.pid) continue;
+    if (isWindows) {
+      spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+    } else {
+      try {
+        process.kill(-child.pid, 'SIGTERM');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
       }
     }
-  });
-
-  proc.stderr.on('data', (data) => {
-    for (const line of data.toString().trim().split('\n')) {
-      if (line.trim()) {
-        console.log(`  ${D}${timestamp()}${R}  ${D}◇ ${label}${R}  ${D}${line}${R}`);
-      }
-    }
-  });
-
-  proc.on('error', (err) => {
-    console.log(`  ${RED}✖ ${label}${R}  启动失败: ${err.message}`);
-  });
-
-  return proc;
+  }
 }
 
-async function main() {
-  const t0 = Date.now();
-  const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf-8'));
+try {
+  if (!pnpm || process.argv.length !== 2) throw new Error('请运行 pnpm dev 启动桌面端。');
 
-  console.log('');
-  console.log(`  ${B}${LCYAN}PRISMREEL DEV${R}  ${D}v${pkg.version} │ Node ${process.version}${R}`);
-  console.log(`  ${D}Renderer (Rsbuild + Vue 3)  →  Main (Electron)  →  Agent (UtilityProcess)${R}`);
-
-  const processes = [];
-
-  divider('RENDERER', LCYAN);
-  const rendererProc = startProcess('pnpm', ['--filter', '@prism-reel/renderer', 'dev'], {
-    color: CYAN,
-    label: 'renderer',
-  });
-  processes.push(rendererProc);
-
-  let rendererTime = 0;
-  try {
-    rendererTime = await waitForHttp(`http://localhost:${PORT}`);
-    console.log(
-      `  ${GREEN}✔${R}  Rsbuild 就绪 → ${LCYAN}http://localhost:${PORT}${R} ${D}(${elapsed(rendererTime)})${R}`
-    );
-  } catch {
-    console.error(`  ${RED}✖${R}  Rsbuild 启动超时，请检查上方日志`);
-    process.exit(1);
+  for (const signal of isWindows ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : ['SIGINT', 'SIGTERM']) {
+    process.once(signal, stop);
   }
 
-  divider('MAIN', LYELLOW);
-  const mainProc = startProcess('pnpm', ['--filter', '@prism-reel/main', 'dev'], {
-    color: YELLOW,
-    label: 'main    ',
+  printStage(1, '编译桌面端依赖');
+  console.log('      shared → preload → main');
+  const port = getRendererPort();
+  const url = `http://localhost:${port}`;
+  const noProxy = [process.env.NO_PROXY, process.env.no_proxy, 'localhost,127.0.0.1,::1'].filter(Boolean).join(',');
+  const env = { ...process.env, RENDERER_DEV_PORT: String(port), NO_PROXY: noProxy, no_proxy: noProxy };
+  await assertPortAvailable(port);
+
+  // shared 的产物同时供 Preload、Electron 主进程和 Rsbuild 使用，必须先编译。
+  for (const name of ['shared', 'preload', 'main']) {
+    shutdown.signal.throwIfAborted();
+    await runPnpm(['--filter', `@prism-reel/${name}`, 'run', 'build'], env);
+  }
+
+  shutdown.signal.throwIfAborted();
+  printStage(2, '启动 Renderer 服务');
+  const renderer = runPnpm(['--filter', '@prism-reel/renderer', 'run', 'dev'], env).then(() => {
+    throw new Error('Rsbuild 已退出。');
   });
-  processes.push(mainProc);
+  await Promise.race([renderer, waitForRenderer(url)]);
+  console.log(styleText('green', `Renderer 已就绪 · ${url}`));
 
-  divider('READY', LGREEN);
-  console.log(`  ${LGREEN}${B}●  开发环境已拉起${R}  ${D}(${elapsed(Date.now() - t0)})${R}`);
-  console.log(`  ${D}按 Ctrl+C 停止所有服务${R}\n`);
-
-  const cleanup = () => {
-    console.log(`\n  ${YELLOW}正在停止所有服务...${R}`);
-    for (const proc of processes) {
-      if (!proc.killed) {
-        try {
-          process.kill(-proc.pid);
-        } catch {
-          proc.kill();
-        }
-      }
-    }
-    setTimeout(() => process.exit(0), 600);
-  };
-
-  process.on('SIGINT', cleanup);
-  process.on('SIGTERM', cleanup);
+  shutdown.signal.throwIfAborted();
+  printStage(3, '启动 Electron 桌面端');
+  console.log('      退出 Electron 或按 Ctrl+C 结束开发会话');
+  await Promise.race([renderer, runPnpm(['--filter', '@prism-reel/main', 'exec', 'electron', '.'], env)]);
+} catch (error) {
+  if (!shutdown.signal.aborted) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+} finally {
+  stop();
 }
-
-main().catch((err) => {
-  console.error(`\n  ${RED}✖ 启动失败${R}: ${err.message}\n`);
-  process.exit(1);
-});

@@ -11,6 +11,7 @@ export default defineConfig(() => {
   const devConfig: RsbuildConfig = {
     server: {
       port,
+      strictPort: true,
       compress: false,
       open: false,
     },

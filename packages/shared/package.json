@@ -2,7 +2,7 @@
   "name": "@prism-reel/shared",
   "version": "0.1.0",
   "private": true,
-  "description": "PrismReel shared Zod schemas, TypeScript types, and IPC/protocol contracts",
+  "description": "PrismReel shared constants and TypeScript type declarations",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -17,9 +17,6 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "rstest run"
-  },
-  "dependencies": {
-    "zod": "^4.3.6"
   },
   "devDependencies": {
     "@rstest/core": "0.12.6",

@@ -1,11 +1,12 @@
 import { app, BrowserWindow } from 'electron';
 
-import { disposeAgentProcess } from '@/core/agent-bridge';
+import { disposeAgentProcess } from '@/agent';
+import { DEV_APP_USER_MODEL_ID, PROD_APP_USER_MODEL_ID } from '@/constants';
 import { createMainWindow, getMainWindow } from '@/core/window-manager';
 import { registerIpcHandlers } from '@/ipc';
-import { isDev } from '@/utils/env';
+import { isDev } from '@/utils';
 
-app.setAppUserModelId(isDev() ? 'com.prismreel.dev' : 'com.prismreel.app');
+app.setAppUserModelId(isDev() ? DEV_APP_USER_MODEL_ID : PROD_APP_USER_MODEL_ID);
 
 const gotTheLock = app.requestSingleInstanceLock();
 

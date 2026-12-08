@@ -1,0 +1,119 @@
+.studio-shell {
+  display: grid;
+  grid-template-rows: 54px 1fr 58px;
+  height: 100vh;
+  background: var(--bg);
+
+  &__topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+
+  &__dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+
+  &__pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #c4b5fd;
+    border: 1px solid rgba(124, 92, 255, 0.4);
+    background: rgba(124, 92, 255, 0.14);
+  }
+
+  &__runtime {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  &__actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  &__btn {
+    border: 1px solid var(--border-strong);
+    background: var(--panel-elevated);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+
+    &--active {
+      border-color: var(--accent);
+      background: rgba(124, 92, 255, 0.2);
+    }
+
+    &--primary {
+      border-color: transparent;
+      background: linear-gradient(135deg, #7c5cff, #4f46e5);
+    }
+  }
+
+  &__stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    min-height: 0;
+  }
+
+  &__canvas {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: #050508;
+  }
+
+  &__transport {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+  }
+
+  &__time {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 96px;
+  }
+
+  &__scrubber {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+
+  &__agent-badge {
+    font-size: 12px;
+    color: #93c5fd;
+  }
+
+  &__agent-log {
+    font-size: 12px;
+    color: #fde68a;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

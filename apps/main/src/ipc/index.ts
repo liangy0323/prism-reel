@@ -1,11 +1,16 @@
-import { registerAgentIpc } from './agent.ipc';
-import { registerAppIpc } from './app.ipc';
-import { registerExportIpc } from './export.ipc';
-import { registerWindowIpc } from './window.ipc';
+import { registerAgentHandlers } from './modules/agent';
+import { registerAppHandlers } from './modules/app';
+import { registerExportHandlers } from './modules/export';
+import { registerStoreHandlers } from './modules/store';
+import { registerWindowHandlers } from './modules/window';
 
+/**
+ * 在主窗口首次加载前统一注册各业务域的 IPC 处理器，应用生命周期内调用一次。
+ */
 export const registerIpcHandlers = (): void => {
-  registerAppIpc();
-  registerWindowIpc();
-  registerAgentIpc();
-  registerExportIpc();
+  registerAppHandlers();
+  registerWindowHandlers();
+  registerStoreHandlers();
+  registerAgentHandlers();
+  registerExportHandlers();
 };
