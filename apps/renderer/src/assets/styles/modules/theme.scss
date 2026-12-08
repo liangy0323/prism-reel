@@ -12,8 +12,7 @@
 html[data-theme='dark'] {
   color-scheme: dark;
   --color-primary: #42b883;
-  --body-bg-color: #111;
-  --page-bg-color: #1a1a1a;
+  --body-bg-color: #171717;
   --text-color: #f0f2f0;
   --text-secondary: #b4bcb6;
   --text-muted: #7f8882;
@@ -22,22 +21,17 @@ html[data-theme='dark'] {
   --header-action-active-bg-color: #363636;
   --header-close-hover-bg-color: #ad2535;
   --header-close-hover-text-color: #fff;
-  --page-border-color: #303030;
-  --page-inset-shadow-color: #ffffff12;
+  --card-bg-color: #1c1c1c;
+  --card-border-color: #2c2c2c;
   --sidebar-hover-bg: #1c1e1c;
   --sidebar-active-bg: #18231d;
   --sidebar-active-border: #2a4034;
-  --bento-card-bg: linear-gradient(180deg, #1a1c1a 0%, #121412 100%);
-  --bento-card-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.85), 0 8px 18px -12px rgba(0, 0, 0, 0.6);
-  --bento-card-border: #ffffff14;
-  --bento-card-border-hover: #ffffff24;
 }
 
 html[data-theme='light'] {
   color-scheme: light;
   --color-primary: #17843a;
   --body-bg-color: #f5f5f5;
-  --page-bg-color: #fff;
   --text-color: #181c19;
   --text-secondary: #4a544e;
   --text-muted: #6c7670;
@@ -46,13 +40,9 @@ html[data-theme='light'] {
   --header-action-active-bg-color: #dadada;
   --header-close-hover-bg-color: #ad2535;
   --header-close-hover-text-color: #fff;
-  --page-border-color: #e2e2e2;
-  --page-inset-shadow-color: #00000012;
+  --card-bg-color: #fff;
+  --card-border-color: #e2e2e2;
   --sidebar-hover-bg: #ebebeb;
   --sidebar-active-bg: #e8f1eb;
   --sidebar-active-border: #c1dbc9;
-  --bento-card-bg: linear-gradient(180deg, #ffffff 0%, #f7f8f7 100%);
-  --bento-card-shadow: 0 24px 48px -30px rgba(22, 24, 22, 0.28), 0 8px 18px -14px rgba(22, 24, 22, 0.16);
-  --bento-card-border: #16181614;
-  --bento-card-border-hover: #16181626;
 }

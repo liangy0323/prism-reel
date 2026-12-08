@@ -2,10 +2,12 @@
 
 PrismReel 的工作台目前支持 `dark` 和 `light`，默认使用深色。主题覆盖整个工作台、Dashboard 背景及 Electron 原生窗口。视频预览和导出的颜色由场景色板决定，切换工作台主题时，已经创建的场景继续使用自己的色板。
 
-| 模式    | 强调色 `--color-primary` | 窗口与页面底色 `--body-bg-color` | 工作区底色 `--page-bg-color` |
-| ------- | ------------------------ | -------------------------------- | ---------------------------- |
-| `dark`  | `#42b883`                | `#111`                           | `#1a1a1a`                    |
-| `light` | `#17843a`                | `#f5f5f5`                        | `#fff`                       |
+| 模式    | 强调色 `--color-primary` | 页面底色 `--body-bg-color` | 卡片背景 `--card-bg-color` | 卡片边框 `--card-border-color` |
+| ------- | ------------------------ | -------------------------- | -------------------------- | ------------------------------ |
+| `dark`  | `#42b883`                | `#171717`                  | `#1c1c1c`                  | `#2c2c2c`                      |
+| `light` | `#17843a`                | `#f5f5f5`                  | `#fff`                     | `#e2e2e2`                      |
+
+Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，当前深色为 `#111`，浅色为 `#f5f5f5`。深色值与 Renderer 的页面底色存在差异，主题单测要求两处一致。
 
 ## 代码入口
 
@@ -20,25 +22,28 @@ PrismReel 的工作台目前支持 `dark` 和 `light`，默认使用深色。主
 
 ## Electron 与 Web 的行为
 
-1. **Electron 冷启动**。主进程从 `userData/config.json` 的 `themeMode` 读取上次偏好，缺失或非法时回落到 `dark`。创建窗口前先设置 `nativeTheme.themeSource`，并向 `BrowserWindow` 提供与本模式一致的原生底色。
+1. **Electron 冷启动**。主进程从 `userData/config.json` 的 `themeMode` 读取上次偏好，缺失或非法时回落到 `dark`。创建窗口前先设置 `nativeTheme.themeSource`，并向 `BrowserWindow` 提供该模式的原生底色。
 2. **Renderer 首帧**。HTML 默认带 `data-theme="dark"`。当 Preload 就绪且 Chromium 报告当前为浅色时，首帧同步脚本（`public/theme-init.js`）在 Vue 挂载前设为 `light`。随后 `setupTheme()` 从 DOM 读取已生效的模式初始化 Pinia。主窗口在 `ready-to-show` 后显示。
 3. **由标题栏切换**。组件调用 `useTheme().toggleTheme()`。桌面版先通过 `window.electronAPI.theme.setMode()` 请求主进程校验并保存偏好，同步 `nativeTheme` 和原生底色。调用成功后更新根节点和 Pinia。请求失败时保留原模式，由标题栏显示重试反馈。
 4. **浏览器预览**。Web 没有 `electronAPI`。刷新默认回到深色，手动切换只更新当前页面的根节点和 Pinia。当前的 Web 调试页以会话内预览为主。
 
 ## 组件如何接入
 
-- 常规组件直接消费 `theme.scss` 的语义变量，例如 `--text-color`、`--page-bg-color`、`--page-border-color`、`--page-inset-shadow-color`。焦点轮廓使用 `--focus-ring-color`。同一个组件在两种模式下复用 DOM 和 BEM 样式。
+- 常规组件直接消费 `theme.scss` 的语义变量，例如 `--text-color`、`--card-bg-color`、`--card-border-color`。焦点轮廓使用 `--focus-ring-color`。同一个组件在两种模式下复用 DOM 和 BEM 样式。
 - 需要在 TS 中感知模式时，通过 `useTheme()` 读取响应式 `mode`。切换入口也由这个 composable 提供，以便桌面端同时完成保存和原生窗口更新。
 - 只调整工作区颜色时，更新 `theme.scss` 的组件语义变量。调整整个窗口底色时，同时更新共享包中的 `THEME_BACKGROUND_COLORS` 和两套 `--body-bg-color`。现有单测会比较它们。
 - 扩展主题模式时，沿着表中的入口检查共享类型、主进程校验、原生主题映射、首帧取值、切换入口及每套 CSS 令牌。Electron 的 `nativeTheme.themeSource` 使用自己的枚举，新增界面主题需要明确映射到它支持的模式。
 
-## Dashboard 工作台卡片
+## 工作区与 Dashboard 卡片
 
-常规子页面可通过 `.workspace-page` 获得统一工作区底卡；Dashboard 首页不挂载 `.workspace-page`，直接落在 `--body-bg-color` 窗口画布上，当前由上四下二共 6 张 Bento 占位卡片组成（使用 `--bento-card-bg` 与 `--bento-card-shadow` 区分深浅主题层次），待核心业务需求确定后再填入真实模块内容。
+工作区底卡和 Dashboard 卡片都使用 `--card-bg-color` 实色背景和 `--card-border-color` 的 `1px` 实线边框，通过背景与边框的配色区分卡片与页面底色。
+
+- 常规子页面可使用 `.workspace-page` 作为工作区底卡，宽高均为 `100%`，圆角为 `8px`。[全局样式](../apps/renderer/src/assets/styles/modules/global.scss)
+- Dashboard 在页面底色上直接布局 6 张独立卡片，圆角为 `18px`。宽布局上四下二，两张宽卡各跨两列。工作台容器宽度不超过 `820px` 时改为两列，宽卡各占一行。[Dashboard 样式](../apps/renderer/src/views/dashboard/index.scss)
 
 ## 验收
 
 1. 用干净配置启动 Electron，确认首屏为深色，窗口底色与工作台卡片层次区分清楚。
-2. 切换至浅色，确认标题栏图标、侧栏、工作台卡片渐变与阴影同步刷新。关闭和重启后仍采用浅色。
+2. 切换至浅色，确认标题栏图标、侧栏、工作区底卡和 Dashboard 卡片的背景与边框同步刷新。关闭和重启后仍采用浅色。
 3. 在 Web 打开 Dashboard，确认可以切换两套配色，刷新恢复默认深色。
 4. 运行 `pnpm typecheck`、`pnpm test`。Windows 下运行 `pnpm package --dir` 和 `node apps/main/tests/smoke/packaged-app.mjs`，验证打包后的首帧、切换和窗口控制。
