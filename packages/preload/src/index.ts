@@ -44,11 +44,20 @@ const bridge: IpcBridge = {
   },
 
   /**
+   * 由主进程应用并持久化的界面主题。
+   */
+  theme: {
+    setMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.THEME_SET_MODE, mode),
+  },
+
+  /**
    * 窗口操作
    */
   window: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_GET_STATE),
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     maximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MAXIMIZE),
+    toggleAlwaysOnTop: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_ALWAYS_ON_TOP),
     close: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_CLOSE),
     openExternal: (urlOrPath) => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_EXTERNAL, urlOrPath),
   },
@@ -90,6 +99,7 @@ const bridge: IpcBridge = {
    * 监听指定通道的消息
    */
   on: (channel, listener) => {
+    if (channel !== IPC_CHANNELS.WINDOW_STATE_CHANGED) return;
     if (!channelListenerMap.has(channel)) {
       channelListenerMap.set(channel, new Map());
     }

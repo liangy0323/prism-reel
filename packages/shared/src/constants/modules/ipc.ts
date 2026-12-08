@@ -10,6 +10,16 @@ export const IPC_CHANNELS = {
   APP_GET_INFO: 'app:get-info',
 
   /**
+   * 切换并保存桌面界面主题。
+   */
+  THEME_SET_MODE: 'theme:set-mode',
+
+  /**
+   * 获取当前窗口的最大化和置顶状态。
+   */
+  WINDOW_GET_STATE: 'window:get-state',
+
+  /**
    * 最小化当前窗口
    */
   WINDOW_MINIMIZE: 'window:minimize',
@@ -18,6 +28,16 @@ export const IPC_CHANNELS = {
    * 切换最大化或还原当前窗口
    */
   WINDOW_MAXIMIZE: 'window:maximize',
+
+  /**
+   * 切换当前窗口的置顶状态。
+   */
+  WINDOW_TOGGLE_ALWAYS_ON_TOP: 'window:toggle-always-on-top',
+
+  /**
+   * 向所属渲染进程同步最大化和置顶状态。
+   */
+  WINDOW_STATE_CHANGED: 'window:state-changed',
 
   /**
    * 关闭当前窗口

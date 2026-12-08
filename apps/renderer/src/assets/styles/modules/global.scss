@@ -1,0 +1,9 @@
+.workspace-page {
+  background: var(--page-bg-color);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--page-border-color);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 var(--page-inset-shadow-color);
+}

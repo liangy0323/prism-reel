@@ -18,7 +18,7 @@
 
 1. **`main.ts` 极简**：禁止在 `main.ts` 中直接编写业务 `ipcMain.handle`，所有处理器必须按业务域拆分到 `ipc/modules/*.ts`，并由 `ipc/index.ts` 统一注册。
 2. **Preload 纯桥接**：`packages/preload` 仅通过 `contextBridge.exposeInMainWorld('electronAPI', bridge)` 暴露最小安全 API，以及 `MessagePort` 原生透传，不承载任何业务逻辑。
-3. **API 按模块分组**：`window.electronAPI` 必须为嵌套对象（`window` / `store` / `app` / `file` / `export` / `agent` + 顶层 `on` / `off`），禁止平铺业务方法。
+3. **API 按模块分组**：`window.electronAPI` 必须为嵌套对象（`window` / `theme` / `store` / `app` / `file` / `export` / `agent` + 顶层 `on` / `off`），禁止平铺业务方法。
 4. **类型与通道在 `shared` 统一声明**：IPC 通道常量与 `IpcBridge` 类型分别集中在 `packages/shared/src/constants/modules/ipc.ts` 和 `packages/shared/src/types/modules/electron.ts`。
 5. **进程隔离与资源回收**：
    - AI 导演必须通过 `utilityProcess.fork(getAgentWorkerPath())` 按需懒启动，绝不阻塞主进程或冷启动；

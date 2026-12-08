@@ -1,19 +1,15 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PrismReel Studio</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-        background: #09090d;
-        color: #f3f4f8;
+    <script>
+      // Electron 在载入页面前应用已保存的主题，首帧据此选择样式变量。
+      if (window.electronAPI && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        document.documentElement.dataset.theme = 'light';
       }
-    </style>
+    </script>
   </head>
   <body>
     <div id="root"></div>

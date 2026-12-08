@@ -44,7 +44,7 @@ pnpm lint              # ESLint 架构边界与语法检查
 pnpm format            # Prettier 格式化
 ```
 
-开发服务默认使用 `3166`，可通过环境变量或根目录 `.env` 的 `RENDERER_DEV_PORT` 修改。退出 Electron 或按 `Ctrl+C` 结束开发会话。发行包与免安装目录均直接输出到 `release/`。
+开发服务默认使用 `3166`，可通过当前终端的环境变量 `RENDERER_DEV_PORT` 临时覆盖。退出 Electron 或按 `Ctrl+C` 结束开发会话。发行包与免安装目录均直接输出到 `release/`。
 
 ## 4. 硬性红线（绝对不妥协）
 
@@ -65,7 +65,7 @@ pnpm format            # Prettier 格式化
 1. **极致进程隔离**：AI 导演跑 `UtilityProcess`、FFmpeg 跑子进程、音频 FFT/Beat 离线分析跑 Web Worker。
 2. **严禁 Vue 响应式进 60fps 循环**：`currentTime`、频谱数组走普通 JS 对象 + `requestAnimationFrame` 直喂画布；UI 进度条按 10~15fps 节流同步。
 3. **二进制零拷贝 + 背压**：导出帧严禁 Base64 / JSON IPC，必须用 Transferable `ArrayBuffer` 经 `MessagePort` 直传，并实行 Credit Window 背压（2~4 帧）。
-4. **冷启动零白屏与懒加载**：窗口预设暗黑背景 `#09090d` + `ready-to-show`；AI 导演进程、专家模块与重型 Shader 全部按需懒加载。
+4. **冷启动零白屏与懒加载**：窗口在创建前应用已保存的主题底色，默认深色，通过 `ready-to-show` 显示；AI 导演进程、专家模块与重型 Shader 全部按需懒加载。
 5. **克制 GPU 合成层开销**：严禁在 60fps WebGL 画布上方大面积叠加多层 `backdrop-filter: blur()`。
 
 ## 5. 规范索引（`.rules/`）

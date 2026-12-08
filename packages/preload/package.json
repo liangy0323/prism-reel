@@ -13,8 +13,8 @@
     "@prism-reel/shared": "workspace:*"
   },
   "devDependencies": {
-    "electron": "^45.6.1",
-    "esbuild": "0.28.2",
-    "typescript": "6.0.3"
+    "electron": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:"
   }
 }

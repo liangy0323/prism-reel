@@ -1,14 +1,19 @@
 import type { ThemeMode } from '../../types/modules/theme';
 
 /**
- * 应用默认暗黑窗口背景色（用于 Electron 冷启动防白屏）
+ * 未保存外观偏好时使用的界面主题。
  */
-export const APP_DARK_BG = '#09090d' as const;
+export const DEFAULT_THEME_MODE: ThemeMode = 'dark';
 
 /**
- * 窗口主题模式对应的默认背景色映射（供主进程与渲染进程共用）
+ * Electron 深色窗口底色，与渲染端 theme.scss 的深色页面底色同步。
+ */
+export const APP_DARK_BG = '#111' as const;
+
+/**
+ * Electron 窗口外壳使用的底色，与渲染端 theme.scss 的 --body-bg-color 保持一致。
  */
 export const THEME_BACKGROUND_COLORS: Record<ThemeMode, string> = {
   dark: APP_DARK_BG,
-  light: '#ffffff',
+  light: '#f5f5f5',
 };

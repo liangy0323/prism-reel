@@ -1,0 +1,70 @@
+.layout-header {
+  display: flex;
+  flex: 0 0 48px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 16px;
+  background: var(--header-bg-color);
+
+  &--desktop {
+    -webkit-app-region: drag;
+  }
+
+  &__title {
+    font-weight: 600;
+    user-select: none;
+  }
+
+  &__actions,
+  &__window-actions {
+    display: flex;
+    align-items: center;
+  }
+
+  &__actions {
+    gap: 8px;
+    /* Electron 的拖拽区域会吞掉点击事件，右侧控件单独退出拖拽区域。 */
+    -webkit-app-region: no-drag;
+  }
+
+  &__status {
+    font-size: 0.85em;
+  }
+
+  &__action {
+    display: grid;
+    width: 42px;
+    height: 38px;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--header-action-hover-bg-color);
+    }
+
+    &:active,
+    &[aria-pressed='true'] {
+      background: var(--header-action-active-bg-color);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    &--close:hover,
+    &--close:active {
+      background: var(--header-close-hover-bg-color);
+      color: var(--header-close-hover-text-color);
+    }
+  }
+}

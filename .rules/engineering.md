@@ -5,6 +5,7 @@
 - **Node.js**：`>= 24.0.0`（`.nvmrc` 锁定 `24`）
 - **pnpm**：`>= 12.0.0`（Workspace 管理 `apps/*` 与 `packages/*`）
 - **TypeScript**：固定 **`6.0.3`**（`strict: true`，全仓一致）
+- **依赖版本**：第三方依赖在 `pnpm-workspace.yaml` 的默认 `catalog` 统一声明。根包与子包的 `package.json` 使用 `catalog:`，工作区内部包使用 `workspace:*`。
 - **桌面开发**：`pnpm dev` 运行 `scripts/dev.mjs`，编译 `shared → preload → main`，等 Rsbuild 页面就绪后启动 Electron。
 - **编译与打包**：`pnpm package` 运行 `scripts/package.mjs`，按 `shared → preload → renderer → main` 编译，再由 `electron-builder` 为当前平台打包。`pnpm package --dir` 生成本地冒烟目录。
 

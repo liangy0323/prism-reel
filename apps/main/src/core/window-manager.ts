@@ -1,8 +1,11 @@
-import { BrowserWindow } from 'electron';
-import { APP_DARK_BG } from '@prism-reel/shared';
+import { BrowserWindow, nativeTheme } from 'electron';
+import { IPC_CHANNELS, THEME_BACKGROUND_COLORS } from '@prism-reel/shared';
+import type { WindowState } from '@prism-reel/shared';
 
 import { MAIN_DEFAULT_HEIGHT, MAIN_DEFAULT_WIDTH, MAIN_MIN_HEIGHT, MAIN_MIN_WIDTH } from '@/constants';
 import { DEV_RENDERER_URL, getPreloadPath, getProdRendererIndexPath, isDev } from '@/utils';
+
+import { getThemeMode } from './theme-service';
 
 /**
  * 持有当前主窗口的引用，窗口关闭时清空，以便应用重新激活时创建新窗口。
@@ -15,11 +18,24 @@ let mainWindow: BrowserWindow | null = null;
 export const getMainWindow = (): BrowserWindow | null => mainWindow;
 
 /**
+ * 读取 Electron 的真实窗口状态，使标题栏按钮与系统操作保持一致。
+ *
+ * @param win 当前渲染进程所属的窗口。
+ */
+export const getWindowState = (win: BrowserWindow): WindowState => ({
+  isMaximized: win.isMaximized(),
+  isAlwaysOnTop: win.isAlwaysOnTop(),
+});
+
+/**
  * 创建并登记主窗口，页面准备好后再显示以避免启动白屏。
  *
  * @returns 浏览器窗口实例。调用时窗口已创建，页面仍可能在加载。
  */
 export const createMainWindow = (): BrowserWindow => {
+  const mode = getThemeMode();
+  nativeTheme.themeSource = mode;
+
   const win = new BrowserWindow({
     width: MAIN_DEFAULT_WIDTH,
     height: MAIN_DEFAULT_HEIGHT,
@@ -27,7 +43,7 @@ export const createMainWindow = (): BrowserWindow => {
     minHeight: MAIN_MIN_HEIGHT,
     titleBarStyle: 'hidden',
     center: true,
-    backgroundColor: APP_DARK_BG,
+    backgroundColor: THEME_BACKGROUND_COLORS[mode],
     show: false,
     webPreferences: {
       preload: getPreloadPath(),
@@ -35,6 +51,19 @@ export const createMainWindow = (): BrowserWindow => {
       nodeIntegration: false,
     },
   });
+
+  if (process.platform === 'darwin') {
+    win.setWindowButtonVisibility(false);
+  }
+
+  const sendWindowState = (): void => {
+    if (!win.webContents.isDestroyed()) {
+      win.webContents.send(IPC_CHANNELS.WINDOW_STATE_CHANGED, getWindowState(win));
+    }
+  };
+  win.on('maximize', sendWindowState);
+  win.on('unmaximize', sendWindowState);
+  win.on('always-on-top-changed', sendWindowState);
 
   if (isDev()) {
     void win.loadURL(DEV_RENDERER_URL);

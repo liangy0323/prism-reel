@@ -1,9 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseEnv, styleText } from 'node:util';
+import { styleText } from 'node:util';
 
 const root = new URL('../', import.meta.url);
 const pnpm = process.env.npm_execpath;
@@ -23,20 +22,12 @@ const printStage = (step, title) => {
 };
 
 /**
- * 两个进程共用同一个端口，优先读取环境变量，其次读取仓库根目录的 .env。
+ * 两个进程共用同一个端口，默认使用 3166，可通过当前会话的环境变量临时覆盖。
  *
  * @returns {number} Renderer 监听的端口，配置非法时抛出错误。
  */
 function getRendererPort() {
-  let value = process.env.RENDERER_DEV_PORT;
-  if (value === undefined) {
-    try {
-      value = parseEnv(readFileSync(new URL('.env', root), 'utf8')).RENDERER_DEV_PORT;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-  }
-  const port = Number(value ?? 3166);
+  const port = Number(process.env.RENDERER_DEV_PORT ?? 3166);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error('RENDERER_DEV_PORT 必须是 1 至 65535 的整数。');
   }

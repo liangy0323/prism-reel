@@ -118,7 +118,7 @@ prism-reel/
 │       ├── package.json
 │       ├── tsconfig.json
 │       ├── rstest.config.ts
-│       ├── index.html                     # 预设暗黑底色 #09090d，防止加载瞬间闪白
+│       ├── index.html                     # 首帧读取 Electron 生效的深浅色主题
 │       ├── build/
 │       │   ├── rsbuild.base.config.ts     # Vue / Sass / AutoImport / Components / 路径别名 @
 │       │   ├── rsbuild.dev.config.ts      # 监听统一端口、server.open: false、HMR
@@ -140,7 +140,6 @@ prism-reel/
 │           └── utils/
 │               └── port-bridge.ts         # 接收 Preload 移交的原生 MessagePort
 ├── AGENTS.md                              # 全仓 AI 与人类协同研发指南与红线
-├── .env.example                           # 开发端口（RENDERER_DEV_PORT=3166）等本地示例配置
 ├── .gitignore
 ├── .npmrc
 ├── .nvmrc
@@ -217,7 +216,7 @@ sequenceDiagram
 
 ### Step 0.1 — 根仓库工程基建、脚本编排与规范落盘（M0A）
 - **动作**：
-  1. 创建根 `package.json`、`pnpm-workspace.yaml`（含 `allowBuilds` 放行 `electron` / `esbuild` / `ffmpeg-static` 等必要构建脚本）、`tsconfig.base.json`、`.env.example`、`.gitignore`、`.npmrc`、`.nvmrc`、`.prettierrc`、`.prettierignore`、`commitlint.config.mjs`。
+  1. 创建根 `package.json`、`pnpm-workspace.yaml`（含 `allowBuilds` 放行 `electron` / `esbuild` / `ffmpeg-static` 等必要构建脚本）、`tsconfig.base.json`、`.gitignore`、`.npmrc`、`.nvmrc`、`.prettierrc`、`.prettierignore`、`commitlint.config.mjs`。
   2. 配置根 `eslint.config.mjs`（ESLint 10 Flat Config + Vue 3 + TypeScript + Prettier，并专门增加边界校验规则：
      - 禁止 `apps/renderer/src/engine/**` 引入 `vue`、`pinia`、`vue-router`；
      - 禁止 `apps/main` 与 `apps/renderer` 互相跨应用 import 源码，禁止 `apps/main/src/agent/worker.ts` 引入 `electron`）。

@@ -19,6 +19,7 @@
     "auto-imports.d.ts",
     "components.d.ts",
     "tests/**/*.ts",
-    "build/**/*.ts"
+    "build/**/*.ts",
+    "env.d.ts"
   ]
 }

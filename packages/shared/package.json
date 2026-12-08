@@ -19,7 +19,7 @@
     "test": "rstest run"
   },
   "devDependencies": {
-    "@rstest/core": "0.12.6",
-    "typescript": "6.0.3"
+    "@rstest/core": "catalog:",
+    "typescript": "catalog:"
   }
 }

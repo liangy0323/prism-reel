@@ -13,4 +13,14 @@ declare global {
   }
 }
 
-export {};
+/**
+ * Vue 单文件组件模块声明
+ *
+ * 允许 TypeScript 在业务源码中导入 `.vue` 文件，并按 Vue 组件类型完成校验。
+ */
+declare module '*.vue' {
+  import type { DefineComponent } from 'vue';
+
+  const component: DefineComponent<object, object, unknown>;
+  export default component;
+}

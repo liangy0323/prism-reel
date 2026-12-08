@@ -1,1 +1,1 @@
-export * from './modules/studio';
+export * from './modules/theme';
