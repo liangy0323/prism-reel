@@ -25,6 +25,7 @@ export const createMainWindow = (): BrowserWindow => {
     height: MAIN_DEFAULT_HEIGHT,
     minWidth: MAIN_MIN_WIDTH,
     minHeight: MAIN_MIN_HEIGHT,
+    titleBarStyle: 'hidden',
     center: true,
     backgroundColor: APP_DARK_BG,
     show: false,

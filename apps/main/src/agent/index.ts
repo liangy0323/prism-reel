@@ -1,1 +1,1 @@
-export { connectAgentToRenderer, disposeAgentProcess } from './bridge';
+export { connectAgentToRenderer, disposeAgentProcess } from './modules/bridge';
