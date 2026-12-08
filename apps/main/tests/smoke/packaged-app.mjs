@@ -23,6 +23,20 @@ async function inspectWorkspace() {
   const primary = () => getComputedStyle(root).getPropertyValue('--color-primary').trim().toLowerCase();
   await waitUntil(() => document.querySelector('.workspace-page--dashboard'), '工作台路由未渲染。');
 
+  const frame = document.querySelector('.dashboard-page__frame');
+  const caption = document.querySelector('.dashboard-page__preview-caption [aria-live]');
+  for (const [value, aspect, dimensions] of [
+    ['16:9', 16 / 9, '1920 × 1080'],
+    ['9:16', 9 / 16, '1080 × 1920'],
+    ['1:1', 1, '1080 × 1080'],
+  ]) {
+    document.querySelector(`input[name="dashboard-aspect-ratio"][value="${value}"]`).click();
+    await waitUntil(() => {
+      const bounds = frame.getBoundingClientRect();
+      return caption.textContent.trim() === dimensions && Math.abs(bounds.width / bounds.height - aspect) < 0.01;
+    }, `首页 ${value} 画幅预览未正确更新。`);
+  }
+
   const logo = document.querySelector('.layout-header__logo');
   const faviconLink = document.querySelector('link[rel="icon"]');
   if (!logo || !faviconLink) throw new Error('工作台缺少标志或页签图标。');

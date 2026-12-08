@@ -5,6 +5,7 @@
 /*
  * 界面主题变量以此文件为准。--body-bg-color 同步到 Electron，确保窗口底色与页面首帧一致。
  * --color-primary 用于品牌、选中态和键盘焦点，分别适配深浅底色。
+ * Dashboard 波浪色板只供工作台装饰层使用，波峰、波面与远景在同一主题内一起调整。
  */
 html[data-theme='dark'] {
   color-scheme: dark;
@@ -19,6 +20,17 @@ html[data-theme='dark'] {
   --header-close-hover-text-color: #fff;
   --page-border-color: #303030;
   --page-inset-shadow-color: #ffffff12;
+  --dashboard-wave-horizon: var(--color-primary);
+  --dashboard-wave-body: #a0ffbc;
+  --dashboard-wave-crest: #fff;
+  --dashboard-wave-fallback: #16332a;
+  --dashboard-home-muted: #bed0c6;
+  --dashboard-home-option-bg: #17241edb;
+  --dashboard-home-option-border: #40584d;
+  --dashboard-home-option-active: #21382c;
+  --dashboard-home-preview-bg: #10221957;
+  --dashboard-home-frame-border: #c7ebd578;
+  --dashboard-home-frame-mark: #d2f2dd;
 }
 
 html[data-theme='light'] {
@@ -34,4 +46,15 @@ html[data-theme='light'] {
   --header-close-hover-text-color: #fff;
   --page-border-color: #e2e2e2;
   --page-inset-shadow-color: #00000012;
+  --dashboard-wave-horizon: var(--color-primary);
+  --dashboard-wave-body: #90c9ab;
+  --dashboard-wave-crest: #effcf4;
+  --dashboard-wave-fallback: #deefe5;
+  --dashboard-home-muted: #40594a;
+  --dashboard-home-option-bg: #f5faf6ef;
+  --dashboard-home-option-border: #acc1b3;
+  --dashboard-home-option-active: #e4f2e7;
+  --dashboard-home-preview-bg: #f5faf455;
+  --dashboard-home-frame-border: #315e477d;
+  --dashboard-home-frame-mark: #24543c;
 }

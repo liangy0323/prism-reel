@@ -12,7 +12,7 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
   const isDev = mode === 'development';
   // Electron 打包后通过 file:// 加载本地资源，生产态必须使用相对路径 './'
   const assetPrefix = isDev ? '/' : './';
-  // 标题栏与浏览器页签共用品牌原稿，桌面打包使用对应的高分辨率位图。
+  // 标题栏直接使用品牌原稿，页签使用 public 中的多尺寸图标。
   const brandDirectory = resolve(process.cwd(), '../../assets/brand');
 
   return {
@@ -68,7 +68,7 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
     html: {
       template: resolve(process.cwd(), './index.html'),
       title: 'PrismReel Studio',
-      favicon: resolve(brandDirectory, 'prism-reel.svg'),
+      favicon: resolve(process.cwd(), './public/favicon.ico'),
     },
   };
 };
