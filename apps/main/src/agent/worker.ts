@@ -52,10 +52,16 @@ const handleClientMessage = (port: AgentMessagePort, message: AgentClientMessage
  */
 const parentPort = (process as unknown as AgentWorkerProcess).parentPort;
 
+let activePort: AgentMessagePort | null = null;
+
 if (parentPort) {
   parentPort.on('message', (event) => {
     const port = event.ports?.[0];
     if (!port) return;
+
+    // 渲染端刷新或重连时关闭旧端口，防止常驻 UtilityProcess 残留无效通道监听。
+    activePort?.close?.();
+    activePort = port;
 
     port.start();
     port.on('message', (msgEvent) => {

@@ -48,6 +48,11 @@ export interface AgentMessagePort {
    * 订阅渲染端请求，处理心跳或导演指令。
    */
   on(event: 'message', listener: (message: AgentMessageEvent) => void): void;
+
+  /**
+   * 关闭当前直连端口并释放监听句柄，在渲染端重新建立连接时调用。
+   */
+  close?(): void;
 }
 
 /**

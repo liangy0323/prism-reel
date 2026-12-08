@@ -19,17 +19,23 @@ export const setupTheme = (themeStore: ReturnType<typeof useThemeStore>): void =
  */
 export const useTheme = () => {
   const themeStore = useThemeStore();
-  const { mode } = storeToRefs(themeStore);
+  const { mode, isPending } = storeToRefs(themeStore);
 
   /**
-   * 切换到另一种主题。主进程请求失败时保留原外观，由界面提示错误。
+   * 切换到另一种主题。通过全局 isPending 锁防止标题栏或快捷键并发触发；主进程失败时保留原外观。
    */
   const toggleTheme = async (): Promise<void> => {
-    const value: ThemeMode = mode.value === 'dark' ? 'light' : 'dark';
-    await window.electronAPI?.theme.setMode(value);
-    document.documentElement.dataset.theme = value;
-    themeStore.setMode(value);
+    if (isPending.value) return;
+    themeStore.setPending(true);
+    try {
+      const value: ThemeMode = mode.value === 'dark' ? 'light' : 'dark';
+      await window.electronAPI?.theme.setMode(value);
+      document.documentElement.dataset.theme = value;
+      themeStore.setMode(value);
+    } finally {
+      themeStore.setPending(false);
+    }
   };
 
-  return { mode, toggleTheme };
+  return { mode, isPending, toggleTheme };
 };

@@ -29,7 +29,7 @@
 /**
  * 应用默认暗黑窗口背景色（防止 Electron 冷启动闪白）
  */
-export const APP_DARK_BG = '#09090d';
+export const APP_DARK_BG = '#111';
 ```
 
 禁止将 JSDoc 起始符、注释内容和结束符写在同一行。该规则同样适用于 `interface` / `type` 字段、类属性和公共常量上方。

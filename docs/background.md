@@ -9,7 +9,7 @@
 **PrismReel** 是一款**开源、本地优先（Local-first）、零水印的桌面端前端动效视频制作工坊**。
 
 - **一句话英文定位**：
-  > *Open-source, local-first motion video studio. Turn WebGL & Canvas animations into 60fps MP4s — music MVs, kinetic promos & data races, AI-directed (BYOK).*
+  > _Open-source, local-first motion video studio. Turn WebGL & Canvas animations into 60fps MP4s — music MVs, kinetic promos & data races, AI-directed (BYOK)._
 - **核心产品隐喻（Prism × Reel）**：
   - **基础架构内核（稳定底座）**：浏览器 / Chromium 端 **`Canvas 2D / WebGL Shader / SVG → 帧精确视频合成与导出`** 引擎，不绑定任何单一业务领域，负责确定性时间轴 `renderAt(t)`、音频信号分析（FFT 频谱 / Beat 鼓点）与本地无水印视频导出。
   - **上层垂直领域「专家团」（可持续迭代的 Domain Studios）**：用户打开软件无需面对劝退的空白剪辑时间轴，而是按具体场景点选对应“专家”进入专属极简工作台，快速替换素材/文案/数据并出片：
@@ -23,17 +23,21 @@
 ## 2. 战略背景、目标与关键纪律
 
 ### 2.1 阶段目标（严格聚焦 Phase 1）
+
 - **Phase 1 核心目标**：在零资金、零人脉条件下，以**纯粹的视觉惊艳度 + 双击即用的桌面体验**，打造一个 **1k+ Star 的爆款 GitHub 开源项目**，获取全球曝光、沉淀精准种子用户与个人技术名片。
 - **Phase 2 远期愿景（现阶段完全不动）**：待开源桌面版拿到真实声量与市场反馈后，再考虑面向不懂技术、不愿配置 API Key 的非技术创作者推出收费网页 SaaS 版。
 
 ### 2.2 开源与商用严格分仓红线
+
 - **本仓库（`prism-reel`）是 100% 纯净的公开开源桌面端仓库**：
   - 所有 AI 导演能力采用 **BYOK（Bring Your Own Key）**，由用户自行配置 DeepSeek / OpenAI / Claude 等模型 API Key 或连接本地 Ollama 模型；
   - **绝对不混入**任何商业计费、用户账号体系、个人私有付费 API Key 或云端商业服务端代码。
 - **为什么必须分仓**：未来 Phase 2 商用网页版对外收费，需要托管个人自有付费 API Key、私有代理与计费配额逻辑（可复用 `common-agent` 的服务端模式），届时必须另建独立私有仓库，与本公开仓库彻底隔离。
 
 ### 2.3 市场调研依据（为什么做这个、为什么能打）
+
 截至立项调研（2026-12-07），本选题已通过三项硬核验证：
+
 1. **市场需求已被验证**：代码/Agent 驱动的前端 HTML 转视频工具 `nexu-io/html-video` 已达 **~5,000 Star**；商业产品 Flourish / Vizzy / Headliner 订阅昂贵且带水印；Suno/Udio 引爆了海量 AI 音乐视频配图需求。
 2. **细分王座完全空缺**：实查 GitHub 最直接竞品星数均极低——音频可视化工具 `wav2bar`（146 Star）、`PulseForge`（20 Star）；动态数据图表视频 `sjvisualizer`（240 Star，纯 Python 库）；可视化快闪宣传工具 `launch-video-kit`（23 Star）、`depak7/kinetic`（2 Star）。同时主动避开了已有万星霸主的红海（Screen Studio 替代 `OpenScreen` / `Cap`、AI Coding 管家 `cc-switch` 等）。
 3. **反 AI 替代护城河**：普通人问大模型无法得到实时可调参数、60fps 音画同步的 WebGL 动效视频渲染器；相反，AI 音乐与 AI 文案越普及，本工具作为“高质量视觉成片出口”的刚需越强。
@@ -42,15 +46,15 @@
 
 ## 3. 已拍板的技术选型
 
-| 领域 | 确定选型 | 核心决策理由 |
-| --- | --- | --- |
-| **工程架构** | **pnpm workspace + 自定义 `scripts/` 编排 + TypeScript 6**（承袭 `electrolyte` 架构） | 进程与构建全可控、无黑盒封装，边界清晰且支持跨应用共享契约 |
-| **桌面容器** | **Electron**（锁定统一 Chromium 内核，独立 `apps/main` + `packages/preload` + `electron-builder`） | 明确接受体积偏大，换取 Win / macOS / Linux 全平台 **100% 一致的 Chromium WebGL Shader、中文字体排版、离屏渲染与 Node.js 主进程环境**；彻底规避 Tauri 兼容坑与 `electron-vite` 黑盒限制 |
-| **前端工作台 UI** | **Rsbuild + Vue 3 + TypeScript + Pinia**（承袭 `ly-rsbuild-spa` 工程骨架，**UI 框架暂定**） | 极速构建与完全可定制的 Rspack/Rsbuild 体系；最大化维护者核心主力掌控力，初期无 UI 框架包袱，待视觉定型后按需引入 |
-| **动效与渲染内核** | **框架无关纯 TS + Canvas 2D / WebGL GLSL Shader + Web Audio API** | 渲染内核与 Vue 解耦，保证确定性 `renderAt(t)` 逐帧一致；视觉动效与 Shader 美学可参考开源免费的 [`reactbits.dev`](https://reactbits.dev) 与 Vue 生态 [`DavidHDev/vue-bits`](https://github.com/DavidHDev/vue-bits)（**严禁直接搬运任何付费 Pro 源码，沉淀自有纯净特效注册表**） |
-| **AI 导演编排** | **Mastra**（归入 `apps/main/src/agent/`，跑在 Electron `UtilityProcess`） | 沿用成熟的 TypeScript Agent 框架；随 `apps/main` 统一编译，无需额外拆包或打包器；**开源桌面端零外部数据库依赖**（绝不依赖 PostgreSQL/Docker），支持 BYOK 接入多模型 |
-| **视频合成导出** | **Chromium 帧精确渲染 + 本地 `FFmpeg` 管道合成**（可结合 `WebCodecs` 加速） | 突破浏览器沙箱与内存墙，支持读取本机系统字体、后台队列渲染、无水印 1080p/4K 60fps MP4 与高压缩 GIF 导出 |
-| **分发与发布** | **`electron-builder` + GitHub Actions 自动发布 Releases** | 对标 [`clash-verge-rev`](https://github.com/clash-verge-rev/clash-verge-rev/releases) 的极致开源体验，提供 Windows (`.exe`) / macOS (`.dmg`) 双击即用安装包，彻底消除“配置运行环境”的劝退门槛 |
+| 领域               | 确定选型                                                                                           | 核心决策理由                                                                                                                                                                                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **工程架构**       | **pnpm workspace + 自定义 `scripts/` 编排 + TypeScript 6**（承袭 `electrolyte` 架构）              | 进程与构建全可控、无黑盒封装，边界清晰且支持跨应用共享契约                                                                                                                                                                                                                     |
+| **桌面容器**       | **Electron**（锁定统一 Chromium 内核，独立 `apps/main` + `packages/preload` + `electron-builder`） | 明确接受体积偏大，换取 Win / macOS / Linux 全平台 **100% 一致的 Chromium WebGL Shader、中文字体排版、离屏渲染与 Node.js 主进程环境**；彻底规避 Tauri 兼容坑与 `electron-vite` 黑盒限制                                                                                         |
+| **前端工作台 UI**  | **Rsbuild + Vue 3 + TypeScript + Pinia**（承袭 `ly-rsbuild-spa` 工程骨架，**UI 框架暂定**）        | 极速构建与完全可定制的 Rspack/Rsbuild 体系；最大化维护者核心主力掌控力，初期无 UI 框架包袱，待视觉定型后按需引入                                                                                                                                                               |
+| **动效与渲染内核** | **框架无关纯 TS + Canvas 2D / WebGL GLSL Shader + Web Audio API**                                  | 渲染内核与 Vue 解耦，保证确定性 `renderAt(t)` 逐帧一致；视觉动效与 Shader 美学可参考开源免费的 [`reactbits.dev`](https://reactbits.dev) 与 Vue 生态 [`DavidHDev/vue-bits`](https://github.com/DavidHDev/vue-bits)（**严禁直接搬运任何付费 Pro 源码，沉淀自有纯净特效注册表**） |
+| **AI 导演编排**    | **Mastra**（归入 `apps/main/src/agent/`，跑在 Electron `UtilityProcess`）                          | 沿用成熟的 TypeScript Agent 框架；随 `apps/main` 统一编译，无需额外拆包或打包器；**开源桌面端零外部数据库依赖**（绝不依赖 PostgreSQL/Docker），支持 BYOK 接入多模型                                                                                                            |
+| **视频合成导出**   | **Chromium 帧精确渲染 + 本地 `FFmpeg` 管道合成**（可结合 `WebCodecs` 加速）                        | 突破浏览器沙箱与内存墙，支持读取本机系统字体、后台队列渲染、无水印 1080p/4K 60fps MP4 与高压缩 GIF 导出                                                                                                                                                                        |
+| **分发与发布**     | **`electron-builder` + GitHub Actions 自动发布 Releases**                                          | 对标 [`clash-verge-rev`](https://github.com/clash-verge-rev/clash-verge-rev/releases) 的极致开源体验，提供 Windows (`.exe`) / macOS (`.dmg`) 双击即用安装包，彻底消除“配置运行环境”的劝退门槛                                                                                  |
 
 ---
 
@@ -77,6 +81,7 @@ prism-reel/
 ```
 
 ### 硬性架构与依赖边界
+
 - **严格单向依赖**：`apps/main`、`apps/renderer` 与 `packages/preload` 仅允许向下依赖 `packages/shared`（`apps/main` 另可引用 `packages/preload` 路径与构建产物）；禁止 `apps/main` 与 `apps/renderer` 互相直接 import 业务源码；`apps/main/src/agent/worker.ts` 保持纯 Node `UtilityProcess` 运行时，不引入 `electron`。
 - **类型与校验边界驱动**：`packages/shared` 通过 `constants/` 与 `types/` 双 barrel 定义跨进程唯一真相源，AI 导演模块（Mastra Structured Output）与渲染内核共享同一场景类型契约，防止模型输出非法参数破坏渲染。
 - **纯渲染层与 UI 解耦**：`Canvas / WebGL / GLSL Shader` 渲染内核与特效注册表必须保持框架无关的纯 TypeScript 实现，不耦合 Vue 组件生命周期。

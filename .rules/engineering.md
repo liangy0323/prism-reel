@@ -52,8 +52,8 @@
 
 ## 路径别名
 
-| 子包 | 配置位置 | 映射目标 |
-| --- | --- | --- |
-| `apps/main` | `tsconfig.json` + `tsc-alias` | `@/* → ./src/*` |
-| `apps/renderer` | `tsconfig.json` + `rsbuild.base.config.ts` | `@/* → ./src/*` |
-| 全仓 workspace | `package.json` (`workspace:*`) | `@prism-reel/shared`、`@prism-reel/preload` |
+| 子包            | 配置位置                                   | 映射目标                                    |
+| --------------- | ------------------------------------------ | ------------------------------------------- |
+| `apps/main`     | `tsconfig.json` + `tsc-alias`              | `@/* → ./src/*`                             |
+| `apps/renderer` | `tsconfig.json` + `rsbuild.base.config.ts` | `@/* → ./src/*`                             |
+| 全仓 workspace  | `package.json` (`workspace:*`)             | `@prism-reel/shared`、`@prism-reel/preload` |

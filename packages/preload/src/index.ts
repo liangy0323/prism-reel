@@ -16,6 +16,7 @@ const forwardPortChannel = (channel: string): void => {
       tag: PORT_BRIDGE_TAG,
       channel,
     };
+    // 打包态 file:// 下 window.location.origin 为 'null'，因此必须以 '*' 同窗转发（主进程已拦截跨源导航）。
     window.postMessage(payload, '*', [port]);
   });
 };

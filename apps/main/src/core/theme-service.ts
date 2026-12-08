@@ -25,6 +25,8 @@ export const setThemeMode = (mode: unknown): void => {
   persistThemeMode(mode);
   nativeTheme.themeSource = mode;
   for (const window of BrowserWindow.getAllWindows()) {
-    window.setBackgroundColor(THEME_BACKGROUND_COLORS[mode]);
+    if (!window.isDestroyed()) {
+      window.setBackgroundColor(THEME_BACKGROUND_COLORS[mode]);
+    }
   }
 };

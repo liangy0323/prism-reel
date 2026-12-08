@@ -14,6 +14,20 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
   const assetPrefix = isDev ? '/' : './';
   // 标题栏直接使用品牌原稿，页签使用 public 中的多尺寸图标。
   const brandDirectory = resolve(process.cwd(), '../../assets/brand');
+  const contentSecurityPolicy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "worker-src 'self' blob:",
+    isDev
+      ? "connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*"
+      : "connect-src 'self' data: blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join('; ');
 
   return {
     source: {
@@ -26,6 +40,10 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
     },
     output: {
       assetPrefix,
+      sourceMap: {
+        // 开发态禁用 eval 类 sourcemap，保证严格 CSP 下不触发 Electron unsafe-eval 警告。
+        js: isDev ? 'cheap-module-source-map' : false,
+      },
       distPath: {
         root: resolve(process.cwd(), './dist'),
         css: 'css',
@@ -69,6 +87,12 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
       template: resolve(process.cwd(), './index.html'),
       title: 'PrismReel Studio',
       favicon: resolve(process.cwd(), './public/favicon.ico'),
+      meta: {
+        'Content-Security-Policy': {
+          'http-equiv': 'Content-Security-Policy',
+          content: contentSecurityPolicy,
+        },
+      },
     },
   };
 };

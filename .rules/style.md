@@ -17,11 +17,11 @@
 
 ## 二、Vue 组件样式策略
 
-| 条件 | 方式 |
-| --- | --- |
-| 样式 ≤ 50 行 | 内联 `<style lang="scss" scoped>` |
-| 样式 > 50 行 | 独立样式文件 `<style lang="scss" src="./index.scss" scoped>` |
-| 全局样式与变量 | 集中在 `src/styles/` 或 `src/assets/styles/` 统一入口聚合 |
+| 条件           | 方式                                                         |
+| -------------- | ------------------------------------------------------------ |
+| 样式 ≤ 50 行   | 内联 `<style lang="scss" scoped>`                            |
+| 样式 > 50 行   | 独立样式文件 `<style lang="scss" src="./index.scss" scoped>` |
+| 全局样式与变量 | 集中在 `src/styles/` 或 `src/assets/styles/` 统一入口聚合    |
 
 ---
 

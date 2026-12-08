@@ -6,10 +6,10 @@
 
 ## 1. 阶段划分与验收标准（DoD）
 
-| 里程碑 | 预计耗时 | 核心交付物 | 验收标准（Definition of Done） |
-| --- | --- | --- | --- |
-| **M0A：Monorepo 工程骨架** | 0.5 天 | 根配置、`AGENTS.md`、`.rules/`、`scripts/`、`packages/shared`、`packages/preload`、`apps/main`（含 `src/agent/`）、`apps/renderer` | `pnpm install`、`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm dev` 全部零报错跑通；Electron 暗黑窗口秒开无白屏，Rsbuild HMR 正常 |
-| **M0B：Step 0 双核心闭环 POC** | 2 天 | 1) 确定性渲染 + FFmpeg 管道导出闭环<br>2) Mastra `UtilityProcess` 流式驱动画布热更新<br>3) 本地 `electron-builder` 解包运行冒烟测试 | 1) 一键导出 **10 秒 1080p 60fps 带音频无水印 MP4**，实测播放音画同步且内存平稳<br>2) AI 导演（支持 Mock 与真实 BYOK）输出合法 `ScenePatch` 实时热更新画布且可撤销<br>3) 解包后的独立 `.exe` 正常运行，FFmpeg 导出与 Agent 懒启动全部生效 |
+| 里程碑                         | 预计耗时 | 核心交付物                                                                                                                          | 验收标准（Definition of Done）                                                                                                                                                                                                           |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M0A：Monorepo 工程骨架**     | 0.5 天   | 根配置、`AGENTS.md`、`.rules/`、`scripts/`、`packages/shared`、`packages/preload`、`apps/main`（含 `src/agent/`）、`apps/renderer`  | `pnpm install`、`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm dev` 全部零报错跑通；Electron 暗黑窗口秒开无白屏，Rsbuild HMR 正常                                                                                                     |
+| **M0B：Step 0 双核心闭环 POC** | 2 天     | 1) 确定性渲染 + FFmpeg 管道导出闭环<br>2) Mastra `UtilityProcess` 流式驱动画布热更新<br>3) 本地 `electron-builder` 解包运行冒烟测试 | 1) 一键导出 **10 秒 1080p 60fps 带音频无水印 MP4**，实测播放音画同步且内存平稳<br>2) AI 导演（支持 Mock 与真实 BYOK）输出合法 `ScenePatch` 实时热更新画布且可撤销<br>3) 解包后的独立 `.exe` 正常运行，FFmpeg 导出与 Agent 懒启动全部生效 |
 
 ---
 
@@ -78,7 +78,6 @@ prism-reel/
 │   │   ├── tsconfig.json
 │   │   ├── electron-builder.base.yml      # extraResources 聚合 preload / renderer + asarUnpack ffmpeg-static
 │   │   ├── electron-builder.prod.yml
-│   │   ├── electron-builder.test.yml
 │   │   └── src/
 │   │       ├── main.ts                    # 单实例锁、暗黑主窗口生命周期、优雅退出回收子进程
 │   │       ├── constants/
@@ -217,6 +216,7 @@ sequenceDiagram
 ## 4. 分步执行计划（Step 0.1 → 0.6）
 
 ### Step 0.1 — 根仓库工程基建、脚本编排与规范落盘（M0A）
+
 - **动作**：
   1. 创建根 `package.json`、`pnpm-workspace.yaml`（含 `allowBuilds` 放行 `electron` / `esbuild` / `ffmpeg-static` 等必要构建脚本）、`tsconfig.base.json`、`.gitignore`、`.npmrc`、`.nvmrc`、`.prettierrc`、`.prettierignore`、`commitlint.config.mjs`。
   2. 配置根 `eslint.config.mjs`（ESLint 10 Flat Config + Vue 3 + TypeScript + Prettier，并专门增加边界校验规则：
@@ -227,6 +227,7 @@ sequenceDiagram
 - **验证**：在 Node.js 24+ 和 pnpm 12+ 环境执行 `pnpm install`，确认根级 lint / format 脚本就绪。
 
 ### Step 0.2 — 初始化 `packages/shared` 与 `packages/preload`（M0A）
+
 - **动作**：
   1. 搭建 `packages/shared`（`zod ^4` + `tsc` 输出 ESM/CJS 产物与类型），落地第一版最小核心契约：`SceneSpec`、`ScenePatch`、`ExportConfig`、`ByokProviderConfig`、IPC 通道常量、导出背压协议与 Agent 流式协议。
   2. 为 `packages/shared` 编写 `Rstest` 单元测试，覆盖合法场景、非法 AI Patch 拦截与默认值补全。
@@ -234,6 +235,7 @@ sequenceDiagram
 - **验证**：`pnpm --filter shared build && pnpm --filter shared test && pnpm --filter preload build` 全绿。
 
 ### Step 0.3 — 初始化 `apps/renderer`（Rsbuild 2 + Vue 3）与 `apps/main`（Electron）（M0A → M0B）
+
 - **动作**：
   1. 参考 `ly-rsbuild-spa` 搭建 `apps/renderer`（精简掉纯 Web SW 离线缓存与 gzip 插件，生产态设置 `output.assetPrefix: './'`，开发态 `server.open: false`；UI 暂以干净的纯 SCSS + CSS Variables 暗黑主题起手）。
   2. 参考 `electrolyte/apps/main` 搭建 `apps/main`（去掉登录窗与 auth 业务，保留单实例锁、暗黑防白屏窗口、`ready-to-show`、窗口状态记忆、模块化 `ipc/` 与统一 `paths.ts`）。
@@ -245,6 +247,7 @@ sequenceDiagram
 - **验证**：执行 `pnpm dev`，Rsbuild 极速就绪、Electron 暗黑窗口秒开无白屏，播放稳定 60fps，拖入 MP3 后拖动进度条与播放画面 100% 确定一致。
 
 ### Step 0.4 — 高风险闭环 #1：FFmpeg 帧精确导出管线（M0B 核心）
+
 - **动作**：
   1. 在 `apps/main` 引入 `ffmpeg-static`，在 `utils/modules/paths.ts` 实现 `getFfmpegPath()`（自动兼容开发期 `node_modules`、打包后 `app.asar.unpacked` 与用户自定义路径）。
   2. 实现 `core/ffmpeg-exporter.ts` + `ipc/export.ipc.ts`：
@@ -257,6 +260,7 @@ sequenceDiagram
   - 导出期间进程内存曲线平稳，取消导出不留僵尸 `ffmpeg` 进程。
 
 ### Step 0.5 — 高风险闭环 #2：`apps/main/src/agent/` Mastra UtilityProcess 编排（M0B 核心）
+
 - **动作**：
   1. 在 `apps/main` 引入 `@mastra/core` 与 `zod`，在 `apps/main/src/agent/` 落地 `model-router.ts`、`director-agent.ts` 与 `worker.ts`（随 `apps/main` `tsc` 统一编译，无需额外子包与打包器）。
   2. 在 `apps/main` 实现 `core/secret-store.ts`（`safeStorage` 加密存 BYOK Key），配合 `agent/bridge.ts`（首次打开 AI 面板才懒启动 `utilityProcess.fork(getAgentWorkerPath())` 并桥接 `MessagePort`）。
@@ -267,6 +271,7 @@ sequenceDiagram
   - 打开后懒启动成功，发送指令（Mock 与真实 BYOK 均测通），画布配色/文案/Shader 实时热更新且可撤销。
 
 ### Step 0.6 — `electron-builder` 解包运行冒烟与 CI 模板（M0B 收官）
+
 - **动作**：
   1. 通过 `apps/main/electron-builder.prod.yml` 继承 `electron-builder.base.yml` 的资源打包规则：
      - `extraResources` 聚合 `packages/preload/dist` → `preload`、`apps/renderer/dist` → `renderer`（`agent/worker.js` 随 `apps/main/dist` 一并入包）；

@@ -1,7 +1,7 @@
 <template>
   <header class="layout-header" :class="{ 'layout-header--desktop': electronAPI }">
     <strong class="layout-header__title">
-      <img class="layout-header__logo" :src="prismReelLogo" alt="" width="24" height="24" />
+      <img class="layout-header__logo" src="@/assets/images/prism-reel.svg" alt="" width="24" height="24" />
       PrismReel
     </strong>
     <div class="layout-header__actions">
@@ -63,33 +63,29 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import prismReelLogo from '@brand/prism-reel.svg';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
 import type { WindowState } from '@prism-reel/shared';
 
-const { mode, toggleTheme } = useTheme();
+const { mode, isPending: themePending, toggleTheme } = useTheme();
 
 const electronAPI = window.electronAPI;
 const windowState = ref<WindowState | null>(null);
-const themePending = ref(false);
 const actionError = ref('');
 let unsubscribeWindowState: (() => void) | undefined;
 
 const themeActionLabel = computed(() => (mode.value === 'dark' ? '切换到浅色主题' : '切换到深色主题'));
 
 /**
- * 主题写入期间禁用切换按钮，避免连续点击提交相互覆盖的偏好。
+ * 主题写入期间由 useTheme 全局锁定，避免标题栏与其他入口并发覆盖偏好。
  */
 const handleToggleTheme = async (): Promise<void> => {
-  themePending.value = true;
+  if (themePending.value) return;
   actionError.value = '';
   try {
     await toggleTheme();
   } catch {
     actionError.value = '主题切换失败，请重试';
-  } finally {
-    themePending.value = false;
   }
 };
 

@@ -26,14 +26,18 @@ import LayoutSide from '@/components/layouts/layout-side/index.vue';
   &__main {
     display: flex;
     flex: 1;
+    min-height: 0;
   }
 
   &__sidebar {
-    width: 200px;
+    flex: 0 0 212px;
+    min-height: 0;
   }
 
   &__content {
     flex: 1;
+    min-width: 0;
+    min-height: 0;
     padding: 0 12px 12px 0;
   }
 }

@@ -10,7 +10,7 @@ import type { RouteRecordRaw } from 'vue-router';
 const routes: RouteRecordRaw[] = [
   {
     path: '/',
-    name: 'AdminLayout',
+    name: 'WorkspaceLayout',
     component: () => import('@/layouts/index.vue'),
     redirect: '/dashboard',
     children: [dashboard],

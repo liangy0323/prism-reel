@@ -2,19 +2,19 @@
 
 ## 一、格式总览
 
-| 类型 | 格式 | 示例 |
-| --- | --- | --- |
-| 文件名 | kebab-case | `window-manager.ts`、`store-service.ts` |
-| Vue 组件（多文件） | kebab-case 目录 + `index.vue` | `stage-viewport/index.vue` |
-| Vue 组件（单文件） | `kebab-case.vue` | `transport-bar.vue` |
-| 类型 / 接口 | PascalCase（无 `I` 前缀） | `SceneSpec`、`IpcBridge` |
-| 常量 | UPPER_SNAKE_CASE | `APP_DARK_BG`、`IPC_CHANNELS` |
-| 函数 / 变量 | camelCase | `createMainWindow`、`registerIpcHandlers` |
-| 事件处理函数 | `handle` 前缀 | `handlePlayToggle`、`handleScrub` |
-| Store | `use<Domain>Store` | `useStudioStore` |
-| Composable | `use<Feature>` | `useAudioTrack`、`useDirector` |
-| CSS 变量 | `--<语义分类>-<属性>` | `--color-bg-page`、`--color-accent` |
-| CSS 类名 | BEM（kebab-case） | `studio-shell__topbar` |
+| 类型               | 格式                          | 示例                                      |
+| ------------------ | ----------------------------- | ----------------------------------------- |
+| 文件名             | kebab-case                    | `window-manager.ts`、`store-service.ts`   |
+| Vue 组件（多文件） | kebab-case 目录 + `index.vue` | `stage-viewport/index.vue`                |
+| Vue 组件（单文件） | `kebab-case.vue`              | `transport-bar.vue`                       |
+| 类型 / 接口        | PascalCase（无 `I` 前缀）     | `SceneSpec`、`IpcBridge`                  |
+| 常量               | UPPER_SNAKE_CASE              | `APP_DARK_BG`、`IPC_CHANNELS`             |
+| 函数 / 变量        | camelCase                     | `createMainWindow`、`registerIpcHandlers` |
+| 事件处理函数       | `handle` 前缀                 | `handlePlayToggle`、`handleScrub`         |
+| Store              | `use<Domain>Store`            | `useStudioStore`                          |
+| Composable         | `use<Feature>`                | `useAudioTrack`、`useDirector`            |
+| CSS 变量           | `--<语义分类>-<属性>`         | `--color-bg-page`、`--color-accent`       |
+| CSS 类名           | BEM（kebab-case）             | `studio-shell__topbar`                    |
 
 ---
 
