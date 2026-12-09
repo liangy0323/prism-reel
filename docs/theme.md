@@ -39,7 +39,7 @@ Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，深色
 工作区底卡和 Dashboard 卡片都使用 `--card-bg-color` 实色背景和 `--card-border-color` 的 `1px` 实线边框，通过背景与边框的配色区分卡片与页面底色。
 
 - 常规子页面可使用 `.workspace-page` 作为工作区底卡，宽高均为 `100%`，圆角为 `8px`。[全局样式](../apps/renderer/src/assets/styles/modules/global.scss)
-- Dashboard 在页面底色上直接布局 6 张独立卡片，圆角为 `18px`。宽布局上四下二，两张宽卡各跨两列。工作台容器宽度不超过 `820px` 时改为两列，宽卡各占一行。[Dashboard 样式](../apps/renderer/src/views/dashboard/index.scss)
+- Dashboard 在页面底色上布局 5 张实色圆角（`18px`）核心卡片：顶层通栏 WebGL 极光点阵动效 Banner（底色与 `--card-bg-color` 无缝融合），中层三列等宽创作工坊卡片，底层通栏 4 列「本机工作站」设备规格横条；窄容器下自动切换为单列/两列自适应布局。[Dashboard 样式](../apps/renderer/src/views/dashboard/index.scss)
 
 ## 验收
 
