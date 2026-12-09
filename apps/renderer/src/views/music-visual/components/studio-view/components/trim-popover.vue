@@ -283,7 +283,13 @@ const handlePointerDown = (event: PointerEvent): void => {
     emit('seek', ratio * safeDuration.value);
   }
 
-  box.setPointerCapture(event.pointerId);
+  if (typeof box.setPointerCapture === 'function') {
+    try {
+      box.setPointerCapture(event.pointerId);
+    } catch {
+      // 合成指针事件或设备指针已释放时静默降级，仍保持同容器内的拖拽追踪
+    }
+  }
 };
 
 /**

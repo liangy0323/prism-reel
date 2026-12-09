@@ -1003,6 +1003,73 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error(`杂志爆发歌词模式未持久化到 SQLite：${syncedKineticProject?.scene?.lyricStyle}`);
   }
 
+  // 导出前通过真实波形手柄拖拽裁剪出横跨第 1→2 分镜切景边界与逐字歌词（06.0s）的 3.6s 精华片段，
+  // 既补充验证了波形双柄拖拽落盘，也让无硬件 GPU 的 CI 软渲染环境稳定完成真实多段切景 MP4 编码。
+  trimDockBtn.click();
+  await waitUntil(
+    () => (document.querySelector('.trim-popover__wave-box')?.getBoundingClientRect().width ?? 0) > 80,
+    '重新打开波形裁剪弹层失败。'
+  );
+  const fullAudioDurationSec = syncedStoryboardProject.audio.durationSec;
+  const currentTrim = syncedStoryboardProject.audio.trim;
+  const storyboardBoundarySec = syncedStoryboardProject.scene.storyboard.sections[1]?.startSec ?? 6.0;
+  const exportTargetStartSec = Math.max(
+    0,
+    Math.min(fullAudioDurationSec - 3.6, Math.round((storyboardBoundarySec - 1.8) * 10) / 10)
+  );
+  const exportTargetEndSec = Math.min(fullAudioDurationSec, Math.round((exportTargetStartSec + 3.6) * 10) / 10);
+
+  const dragTrimHandle = async (handleSelector, fromSec, toSec) => {
+    const waveBox = document.querySelector('.trim-popover__wave-box');
+    const handleEl = document.querySelector(handleSelector);
+    if (!waveBox || !handleEl) {
+      throw new Error(`波形裁剪区缺少拖拽手柄：${handleSelector}`);
+    }
+    const rect = waveBox.getBoundingClientRect();
+    const startX = rect.left + (fromSec / fullAudioDurationSec) * rect.width;
+    const endX = rect.left + (toSec / fullAudioDurationSec) * rect.width;
+    handleEl.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: startX, pointerId: 1 })
+    );
+    waveBox.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: endX, pointerId: 1 })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    waveBox.dispatchEvent(
+      new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: endX, pointerId: 1 })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  };
+
+  await dragTrimHandle('.trim-popover__handle--start', currentTrim.startSec, exportTargetStartSec);
+  await dragTrimHandle('.trim-popover__handle--end', currentTrim.endSec, exportTargetEndSec);
+
+  let trimmedExportProject = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    trimmedExportProject = await api.musicVisual.getProject(audioProject.id);
+    const span =
+      (trimmedExportProject?.audio?.trim?.endSec ?? 0) - (trimmedExportProject?.audio?.trim?.startSec ?? 0);
+    if (span >= 3.1 && span <= 4.3) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const exportedTrimStart = trimmedExportProject?.audio?.trim?.startSec ?? 0;
+  const exportedTrimEnd = trimmedExportProject?.audio?.trim?.endSec ?? 0;
+  const exportedClipSpanSec = Number((exportedTrimEnd - exportedTrimStart).toFixed(2));
+  if (
+    exportedClipSpanSec < 3.1 ||
+    exportedClipSpanSec > 4.3 ||
+    exportedTrimStart >= storyboardBoundarySec ||
+    exportedTrimEnd <= storyboardBoundarySec
+  ) {
+    throw new Error(
+      `波形手柄拖拽裁剪未按预期横跨分镜边界（边界 ${storyboardBoundarySec}s，实测 [${exportedTrimStart}s, ${exportedTrimEnd}s]）。`
+    );
+  }
+  document.querySelector('.trim-popover__close')?.click();
+  await waitUntil(() => !document.querySelector('.trim-popover'), '关闭波形裁剪弹层失败。');
+
   // T5 + V2-1 实机验证：打开「导出 MP4」弹窗 → 校验 Slowed 慢放时长联动 → 720p 30fps 标准编码 → 本地 FFmpeg 生成真实 MP4。
   const exportTopBtn = [...document.querySelectorAll('.music-studio__topbar-right button')].find((el) =>
     el.textContent?.includes('导出 MP4')
@@ -1044,11 +1111,21 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!startExportBtn) throw new Error('导出弹窗缺少开始导出 MP4 按钮。');
   startExportBtn.click();
 
-  await waitUntil(
-    () => Boolean(document.querySelector('.export-dialog__done-title') || document.querySelector('.export-dialog__error')),
-    '本地 FFmpeg 零拷贝导出超时未完成。',
-    60_000
-  );
+  const exportDeadline = Date.now() + 270_000;
+  while (Date.now() < exportDeadline) {
+    if (document.querySelector('.export-dialog__done-title') || document.querySelector('.export-dialog__error')) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+  if (!document.querySelector('.export-dialog__done-title') && !document.querySelector('.export-dialog__error')) {
+    const phase = document.querySelector('.export-dialog__phase')?.textContent?.trim() ?? 'unknown';
+    const pct = document.querySelector('.export-dialog__percent')?.textContent?.trim() ?? 'unknown';
+    const metrics = [...document.querySelectorAll('.export-dialog__metric-value')]
+      .map((el) => el.textContent?.trim())
+      .join(' | ');
+    throw new Error(`本地 FFmpeg 导出超时未完成（阶段: ${phase}, 进度: ${pct}, 指标: ${metrics}）。`);
+  }
 
   const exportErrEl = document.querySelector('.export-dialog__error');
   if (exportErrEl) {
@@ -1094,6 +1171,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     modelHint: savedModel.apiKeyHint,
     t4ShaderStatus: persistedDirectorMessages[1].shaderStatus,
     exportedMp4Path,
+    exportedClipSpanSec,
     exportDirInfo,
   };
 }
@@ -1106,7 +1184,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
 async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
   assert.equal(new URL(url).hostname, '127.0.0.1');
   const socket = new WebSocket(url);
-  const signal = AbortSignal.timeout(95_000);
+  const signal = AbortSignal.timeout(360_000);
   try {
     await once(socket, 'open', { signal });
     const reply = once(socket, 'message', { signal });
@@ -1166,15 +1244,18 @@ await writeFile(
 const smokeEnv = { ...process.env, PRISM_REEL_EXPORT_DIR: profile };
 delete smokeEnv.ELECTRON_RUN_AS_NODE;
 
-const child = spawn(
-  executable,
-  ['--remote-debugging-port=0', '--enable-logging=stderr', `--user-data-dir=${profile}`],
-  {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-    env: smokeEnv,
-  }
-);
+const childArgs = ['--remote-debugging-port=0', '--enable-logging=stderr', `--user-data-dir=${profile}`];
+if (process.env.PRISM_REEL_SMOKE_FORCE_CPU === '1') {
+  childArgs.push('--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader');
+} else if (process.env.CI === 'true') {
+  childArgs.push('--enable-unsafe-swiftshader');
+}
+
+const child = spawn(executable, childArgs, {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  windowsHide: true,
+  env: smokeEnv,
+});
 
 let logs = '';
 let startupError;
@@ -1213,6 +1294,7 @@ try {
     modelHint,
     t4ShaderStatus,
     exportedMp4Path,
+    exportedClipSpanSec,
     exportDirInfo,
   } = await inspectPackagedPage(workspace.webSocketDebuggerUrl, testWavPath, mockLlm.baseUrl);
   assert.equal(info.platform, 'win32');
@@ -1249,7 +1331,10 @@ try {
   // 实机核验导出的 MP4 文件：体积（防 CQP 失控飙升）、ftyp/faststart(moov 在 mdat 之前)、解包 FFmpeg 全帧解码校验与 H.264/AAC 流参数。
   const mp4Info = await stat(exportedMp4Path);
   assert.ok(mp4Info.size > 30_000, `导出的 MP4 体积异常过小：${mp4Info.size} bytes`);
-  assert.ok(mp4Info.size < 25 * 1024 * 1024, `VBR 控码异常：17.4s 720p 标准导出体积超出 25 MB（实测 ${(mp4Info.size / 1024 / 1024).toFixed(2)} MB）`);
+  assert.ok(
+    mp4Info.size < 12 * 1024 * 1024,
+    `VBR 控码异常：720p 精华片段标准导出体积超出 12 MB（实测 ${(mp4Info.size / 1024 / 1024).toFixed(2)} MB）`
+  );
   const mp4Bytes = await readFile(exportedMp4Path);
   assert.equal(mp4Bytes.subarray(4, 8).toString('ascii'), 'ftyp', '导出文件缺少合法 MP4 ftyp 容器头。');
   const moovOffset = mp4Bytes.indexOf(Buffer.from('moov'));
@@ -1268,12 +1353,13 @@ try {
   assert.match(ffmpegProbe.stderr, /aac/i, '导出 MP4 缺少 AAC 音频轨。');
   assert.match(ffmpegProbe.stderr, /44100 Hz/, '导出 MP4 音频采样率应为 44100 Hz。');
   assert.match(ffmpegProbe.stderr, /stereo/i, '导出 MP4 音频应为立体声。');
-  // 15s 裁剪片段在 Slowed 0.86x 下成片时长应约 17.4s（> 16.5s），实证音画与 OfflineAudioContext 全链路同步拉伸。
+  // 裁剪片段在 Slowed 0.86x 下成片时长应约 exportedClipSpanSec / 0.86，实证音画与 OfflineAudioContext 全链路同步拉伸。
   const durMatch = /Duration:\s*00:00:(\d+(?:\.\d+)?)/.exec(ffmpegProbe.stderr);
   const actualDurationSec = durMatch ? Number(durMatch[1]) : 0;
+  const expectedSlowedSec = exportedClipSpanSec / 0.86;
   assert.ok(
-    actualDurationSec >= 16.5 && actualDurationSec <= 18.5,
-    `Slowed + Reverb (0.86x) 导出的 MP4 实际时长应约 17.4s，实测：${actualDurationSec}s`
+    actualDurationSec > exportedClipSpanSec + 0.35 && Math.abs(actualDurationSec - expectedSlowedSec) <= 0.65,
+    `Slowed + Reverb (0.86x) 导出的 MP4 实际时长应约 ${expectedSlowedSec.toFixed(2)}s（原裁剪片段 ${exportedClipSpanSec.toFixed(2)}s），实测：${actualDurationSec}s`
   );
 
   console.log(
