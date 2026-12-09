@@ -1,4 +1,11 @@
-export { AgentRequestError, cancelAgentRequest, ensureAgentPort, runAgentMusicRequest } from './modules/agent-client';
+export {
+  AgentRequestError,
+  cancelAgentRequest,
+  ensureAgentPort,
+  runAgentCoverAdvice,
+  runAgentMusicRequest,
+  runAgentStoryboardPlan,
+} from './modules/agent-client';
 export type { AgentMusicRequestHandlers, AgentMusicRequestOutcome } from './modules/agent-client';
 export { ExportCanceledError, runMusicVisualExport } from './modules/export-client';
 export type {

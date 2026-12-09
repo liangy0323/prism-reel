@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -113,6 +113,79 @@ async function startMockLlmServer() {
         authorization: req.headers.authorization ?? '',
         body: rawBody,
       });
+
+      if (rawBody.includes('离线切分出的情绪段落')) {
+        const idMatches = [...rawBody.matchAll(/id=([a-z0-9-]+)/gi)].map((m) => m[1]);
+        const secIds = idMatches.length >= 2 ? idMatches : ['section-1', 'section-2', 'section-3'];
+        const templates = [
+          {
+            label: '深海静谧起势',
+            shaderId: 'ocean-glow',
+            palette: { bg: '#081a24', c1: '#175761', c2: '#52d6a3', c3: '#0e353d', accent: '#6ee7b7' },
+            foregroundMode: 'minimal-cinema',
+            lyricStyle: 'cinema-line',
+            intensity: 0.85,
+            speed: 0.82,
+            postFxPreset: 'cinema',
+            transition: 'crossfade',
+            transitionSec: 0.65,
+          },
+          {
+            label: '副歌 Drop 声浪引爆',
+            shaderId: 'sonic-terrain',
+            palette: { bg: '#03060d', c1: '#2563eb', c2: '#38bdf8', c3: '#0b1830', accent: '#7dd3fc' },
+            foregroundMode: 'sound-rail',
+            lyricStyle: 'editorial-kinetic',
+            intensity: 1.45,
+            speed: 1.25,
+            postFxPreset: 'live-punch',
+            transition: 'beat-flash',
+            transitionSec: 0.6,
+          },
+          {
+            label: '尾奏余韵渐暗',
+            shaderId: 'prism-aurora',
+            palette: { bg: '#0a0f24', c1: '#24387a', c2: '#52d1b8', c3: '#14224a', accent: '#7dd3fc' },
+            foregroundMode: 'minimal-cinema',
+            lyricStyle: 'focus-depth',
+            intensity: 0.9,
+            speed: 0.88,
+            postFxPreset: 'cinema',
+            transition: 'zoom-cut',
+            transitionSec: 0.7,
+          },
+        ];
+        void sendSseChunks(res, [
+          {
+            content: JSON.stringify({
+              summary: '暗夜深海前奏 → 全息声浪副歌强拍闪切 → 流体极光余韵收束',
+              sections: secIds.map((id, idx) => ({
+                id,
+                ...templates[idx % templates.length],
+              })),
+            }),
+          },
+        ]);
+        return;
+      }
+
+      if (rawBody.includes('九宫格实测亮度')) {
+        // 第 3 次请求：V2-3 AI 封面构图智能择位（校验携带真实 Canvas/WebGL2 九宫格亮度分布）
+        void sendSseChunks(res, [
+          {
+            content: JSON.stringify({
+              style: 'floating-card',
+              anchor: 'top-left',
+              xRatio: 0.16,
+              yRatio: 0.25,
+              scale: 0.96,
+              moodQuery: 'midnight sakura stardust minimal',
+              reason: '已感知画布九宫格暗区与樱花星尘主体，落位于左上留白',
+            }),
+          },
+        ]);
+        return;
+      }
 
       if (reqIndex === 0) {
         const sceneJson = JSON.stringify({
@@ -483,8 +556,13 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     durationSec: 18,
     allowOnline: false,
   });
-  if (resolvedLyrics.source !== 'sibling-lrc' || resolvedLyrics.lyrics.length !== 3) {
-    throw new Error(`同名 .lrc 单语去重解析结果异常：${JSON.stringify(resolvedLyrics)}`);
+  if (
+    resolvedLyrics.source !== 'sibling-lrc' ||
+    resolvedLyrics.lyrics.length !== 3 ||
+    resolvedLyrics.lyrics[1]?.text !== '低音鼓点在深夜海面回荡' ||
+    (resolvedLyrics.lyrics[1]?.words?.length ?? 0) !== 3
+  ) {
+    throw new Error(`同名 .lrc 单语与增强逐字解析结果异常：${JSON.stringify(resolvedLyrics)}`);
   }
 
   // 创建携带真实本地 WAV 路径的项目并直接进入制作页，验证自动重载音频 + Web Worker 波形 + 裁剪预设落盘。
@@ -661,15 +739,225 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error('一键恢复版本后未恢复 custom 着色器场景。');
   }
 
-  // T5 实机验证：打开「导出 MP4」弹窗 → 720p 30fps 标准编码 → 真实 OfflineAudioContext 8D WAV + MessagePort 零拷贝背压 → 本地 FFmpeg 生成真实 MP4。
+  // V2-1 实机验证：底部已移除独立 8D 键并收口为右侧无遮罩「AI 增强」抽屉，切换 Slowed + Reverb 持久化落盘并与导出时长联动。
+  const dockButtons = [...document.querySelectorAll('.music-studio__dock-btn')];
+  if (dockButtons.some((el) => el.textContent?.trim().startsWith('8D'))) {
+    throw new Error('底部悬浮栏仍残留独立的 8D 按钮，未收口到「AI 增强」控制抽屉。');
+  }
+  const aiEnhanceDockBtn = dockButtons.find((el) => el.textContent?.includes('AI 增强'));
+  if (!aiEnhanceDockBtn) {
+    throw new Error('制作页底部缺少「AI 增强」控制抽屉入口按钮。');
+  }
+  aiEnhanceDockBtn.click();
+  await waitUntil(
+    () =>
+      Boolean(document.querySelector('.base-drawer--rtl')) &&
+      Boolean(document.querySelector('.base-drawer__overlay--modeless')) &&
+      Boolean(document.querySelector('.ai-enhance-drawer__body')),
+    '点击「AI 增强」未打开右侧无遮罩抽屉。'
+  );
+
+  const fxCards = [...document.querySelectorAll('.ai-enhance-drawer__fx-card')];
+  if (fxCards.length !== 7) {
+    throw new Error(`「AI 增强」声场预设数量异常：期望 7 个，实际 ${fxCards.length} 个。`);
+  }
+  const slowedCard = fxCards.find((el) => el.textContent?.includes('Slowed + Reverb'));
+  if (!slowedCard) throw new Error('「AI 增强」控制抽屉缺少 Slowed + Reverb 预设。');
+  slowedCard.click();
+  await waitUntil(
+    () =>
+      slowedCard.classList.contains('ai-enhance-drawer__fx-card--active') &&
+      Boolean(document.querySelector('.ai-enhance-drawer__sync-note')),
+    '切换 Slowed + Reverb 后未激活并显示慢放时长同步提示。'
+  );
+
+  let syncedFxProject = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    syncedFxProject = await api.musicVisual.getProject(audioProject.id);
+    if (
+      syncedFxProject?.audio?.fxPreset === 'slowed-reverb' &&
+      Math.abs((syncedFxProject.audio.playbackRate ?? 1) - 0.86) < 0.02
+    ) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (syncedFxProject?.audio?.fxPreset !== 'slowed-reverb') {
+    throw new Error(`Slowed + Reverb 声场设置未持久化到 SQLite：${JSON.stringify(syncedFxProject?.audio)}`);
+  }
+
+  // V2-2 实机验证：「AI 增强」控制抽屉点亮电影后期与虚拟镜头 3 档预设，切换「高能现场」并验证落盘后进入真实 2-Pass FBO MP4 导出。
+  const postFxCards = [...document.querySelectorAll('.ai-enhance-drawer__postfx-card')];
+  if (postFxCards.length !== 3) {
+    throw new Error(`电影后期预设数量异常：期望 3 个，实际 ${postFxCards.length} 个。`);
+  }
+  const livePunchCard = postFxCards.find((el) => el.textContent?.includes('高能现场'));
+  if (!livePunchCard) throw new Error('「AI 增强」控制抽屉缺少「高能现场」电影后期档位。');
+  livePunchCard.click();
+  await waitUntil(
+    () =>
+      livePunchCard.classList.contains('ai-enhance-drawer__postfx-card--active') &&
+      Boolean(document.querySelector('.ai-enhance-drawer__postfx-sliders')),
+    '切换「高能现场」电影后期后未激活或未展示四维光学滑块。'
+  );
+
+  let syncedPostFxProject = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    syncedPostFxProject = await api.musicVisual.getProject(audioProject.id);
+    if (syncedPostFxProject?.scene?.postFx?.preset === 'live-punch') {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (syncedPostFxProject?.scene?.postFx?.preset !== 'live-punch') {
+    throw new Error(`电影后期「高能现场」配置未持久化到 SQLite：${JSON.stringify(syncedPostFxProject?.scene?.postFx)}`);
+  }
+
+  // V2-3 实机验证：智能封面严格默认关闭；在首帧渲染 + 选歌就绪后按需点击开启，触发真实九宫格亮度感知 + AI 择位 + 第 1 级同目录封面萃取 + 3 种不破坏原背景前景形态切换落盘。
+  if (syncedPostFxProject?.scene?.cover?.enabled) {
+    throw new Error('产品红线违背：未点击开启按钮前智能封面不应默认开启。');
+  }
+  const enableCoverBtn = document.querySelector('.ai-enhance-drawer__cover-enable-btn');
+  if (!enableCoverBtn || enableCoverBtn.disabled) {
+    throw new Error('首帧渲染与音频就绪后，「开启智能封面 · AI 择位」按钮缺失或仍被禁用。');
+  }
+  enableCoverBtn.click();
+  await waitUntil(
+    () =>
+      Boolean(document.querySelector('.ai-enhance-drawer__cover-panel')) &&
+      Boolean(document.querySelector('.ai-enhance-drawer__cover-reason')?.textContent?.includes('九宫格')),
+    '点击开启智能封面后未完成找图与 AI 构图择位。',
+    12_000
+  );
+
+  const coverStyleCards = [...document.querySelectorAll('.ai-enhance-drawer__cover-style-card')];
+  if (coverStyleCards.length !== 3) {
+    throw new Error(`智能封面前景融合形态数量异常：期望 3 种，实际 ${coverStyleCards.length} 种。`);
+  }
+  const vinylSleeveCard = coverStyleCards.find((el) => el.textContent?.includes('黑胶封套'));
+  if (!vinylSleeveCard) throw new Error('智能封面面板缺少「黑胶封套」形态卡片。');
+  vinylSleeveCard.click();
+
+  let syncedCoverProject = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    syncedCoverProject = await api.musicVisual.getProject(audioProject.id);
+    if (
+      syncedCoverProject?.scene?.cover?.enabled === true &&
+      syncedCoverProject.scene.cover.source === 'sibling' &&
+      syncedCoverProject.scene.cover.style === 'vinyl-sleeve' &&
+      syncedCoverProject.scene.cover.dataUrl.startsWith('data:image/jpeg;base64,')
+    ) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (
+    syncedCoverProject?.scene?.cover?.enabled !== true ||
+    syncedCoverProject.scene.cover.source !== 'sibling' ||
+    syncedCoverProject.scene.cover.style !== 'vinyl-sleeve'
+  ) {
+    throw new Error(`智能封面与 AI 择位未正确持久化到 SQLite：${JSON.stringify(syncedCoverProject?.scene?.cover)}`);
+  }
+
+  // V2-5 实机验证：在「AI 增强」右侧抽屉一键生成 AI 整曲情绪分镜剧本，验证底部极简分镜条、段落直达跳转与 SQLite 落盘。
+  if (syncedCoverProject?.scene?.storyboard?.enabled) {
+    throw new Error('整曲分镜默认应为关闭态，需由用户按需触发编排。');
+  }
+  const genStoryboardBtn = document.querySelector('.ai-enhance-drawer__storyboard-btn');
+  if (!genStoryboardBtn || genStoryboardBtn.disabled) {
+    throw new Error('音频就绪后「一键生成整曲分镜剧本」按钮缺失或仍被禁用。');
+  }
+  genStoryboardBtn.click();
+  await waitUntil(
+    () =>
+      Boolean(document.querySelector('.storyboard-ribbon')) &&
+      document.querySelectorAll('.ai-enhance-drawer__storyboard-row').length >= 2,
+    '点击一键生成整曲分镜后未完成 AI 分镜编排或底部极简分镜条未渲染。',
+    15_000
+  );
+
+  const ribbonSegs = [...document.querySelectorAll('.storyboard-ribbon__seg')];
+  if (ribbonSegs.length < 2) {
+    throw new Error(`底部极简分镜条段落数异常：${ribbonSegs.length}`);
+  }
+  ribbonSegs[1].click();
+
+  let syncedStoryboardProject = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    syncedStoryboardProject = await api.musicVisual.getProject(audioProject.id);
+    if (
+      syncedStoryboardProject?.scene?.storyboard?.enabled === true &&
+      syncedStoryboardProject.scene.storyboard.advisor === 'ai-director' &&
+      syncedStoryboardProject.scene.storyboard.sections.length >= 2
+    ) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (
+    syncedStoryboardProject?.scene?.storyboard?.enabled !== true ||
+    syncedStoryboardProject.scene.storyboard.advisor !== 'ai-director' ||
+    syncedStoryboardProject.scene.storyboard.sections.length < 2
+  ) {
+    throw new Error(`AI 整曲情绪分镜未正确持久化到 SQLite：${JSON.stringify(syncedStoryboardProject?.scene?.storyboard)}`);
+  }
+
+  // V2-4 实机验证：打开「歌词与文案」弹层，确认 4 种动态歌词模式齐全并切换至「杂志爆发（editorial-kinetic）」持久化后参与真实 MP4 导出。
+  const studioLyricsBtn = [...document.querySelectorAll('.music-studio__dock-btn')].find((el) =>
+    el.textContent?.includes('歌词与文案')
+  );
+  if (!studioLyricsBtn) throw new Error('制作页底部缺少歌词与文案按钮。');
+  studioLyricsBtn.click();
+  await waitUntil(() => document.querySelector('.lyrics-popover'), 'V2-4 打开歌词弹层失败。');
+  const lyricSegBtns = [...document.querySelectorAll('.lyrics-popover__seg-btn')];
+  if (lyricSegBtns.length !== 4) {
+    throw new Error(`歌词排版模式数量异常：期望 4 种，实际 ${lyricSegBtns.length} 种。`);
+  }
+  const editorialBtn = lyricSegBtns.find((el) => el.textContent?.includes('杂志爆发'));
+  if (!editorialBtn) throw new Error('歌词弹层缺少「杂志爆发」排版选项。');
+  editorialBtn.click();
+  await waitUntil(
+    () => editorialBtn.classList.contains('lyrics-popover__seg-btn--active'),
+    '切换「杂志爆发」动态歌词模式失败。'
+  );
+
+  let syncedKineticProject = null;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    syncedKineticProject = await api.musicVisual.getProject(audioProject.id);
+    if (syncedKineticProject?.scene?.lyricStyle === 'editorial-kinetic') {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (syncedKineticProject?.scene?.lyricStyle !== 'editorial-kinetic') {
+    throw new Error(`杂志爆发歌词模式未持久化到 SQLite：${syncedKineticProject?.scene?.lyricStyle}`);
+  }
+
+  // T5 + V2-1 实机验证：打开「导出 MP4」弹窗 → 校验 Slowed 慢放时长联动 → 720p 30fps 标准编码 → 本地 FFmpeg 生成真实 MP4。
   const exportTopBtn = [...document.querySelectorAll('.music-studio__topbar-right button')].find((el) =>
     el.textContent?.includes('导出 MP4')
   );
   if (!exportTopBtn || exportTopBtn.disabled) {
     throw new Error('制作页顶栏「导出 MP4」按钮缺失或仍被禁用。');
   }
+  const exportCapabilities = await api.export.getCapabilities();
+  if (!exportCapabilities?.preferredEncoder?.encoder) {
+    throw new Error(`主进程导出能力探测返回异常：${JSON.stringify(exportCapabilities)}`);
+  }
+
   exportTopBtn.click();
   await waitUntil(() => document.querySelector('.export-dialog'), '点击导出 MP4 未打开导出弹窗。');
+  const exportSegBtns = [...document.querySelectorAll('.export-dialog__seg-btn')];
+  if (
+    !exportSegBtns.some((el) => el.textContent?.includes('30 fps')) ||
+    !exportSegBtns.some((el) => el.textContent?.includes('60 fps'))
+  ) {
+    throw new Error('导出弹窗必须同时保留 30 fps 与 60 fps 两个帧率档位。');
+  }
+  const exportSummaryText = document.querySelector('.export-dialog__summary')?.textContent ?? '';
+  if (!exportSummaryText.includes('Slowed + Reverb') || !exportSummaryText.includes('慢放')) {
+    throw new Error(`导出弹窗摘要未同步展示 Slowed + Reverb 与慢放时长：${exportSummaryText}`);
+  }
 
   const pickExportSeg = (label) => {
     const btn = [...document.querySelectorAll('.export-dialog__seg-btn')].find((el) => el.textContent?.includes(label));
@@ -776,7 +1064,8 @@ async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
 
 const executable = fileURLToPath(new URL('../../../../release/win-unpacked/PrismReel.exe', import.meta.url));
 await access(executable);
-await access(join(dirname(executable), 'resources', 'brand', 'prism-reel.png'));
+const brandPngPath = join(dirname(executable), 'resources', 'brand', 'prism-reel.png');
+await access(brandPngPath);
 const unpackedFfmpeg = join(
   dirname(executable),
   'resources',
@@ -790,13 +1079,15 @@ const mockLlm = await startMockLlmServer();
 const profile = await mkdtemp(join(tmpdir(), 'prismreel-smoke-'));
 const testWavPath = join(profile, 'ocean-echo.wav');
 const testLrcPath = join(profile, 'ocean-echo.lrc');
+const testCoverPngPath = join(profile, 'ocean-echo.png');
 await writeFile(testWavPath, createTestWavBuffer(18, 22_050));
+await copyFile(brandPngPath, testCoverPngPath);
 await writeFile(
   testLrcPath,
   [
     '[00:00.50]潮汐轻轻漫过海岸线',
     '[00:00.50]Tides wash gently across the shore',
-    '[00:06.00]低音鼓点在深夜海面回荡',
+    '[00:06.00]<00:06.00>低音<00:06.60>鼓点<00:07.30>在深夜海面回荡',
     '[00:12.00]耳机里浮现 8D 环绕星光',
   ].join('\n'),
   'utf8'
@@ -852,7 +1143,11 @@ try {
   assert.equal(hasUnrestrictedBridge, false);
   assert.equal(modelHint, 'sk-••••9876');
   assert.equal(t4ShaderStatus, 'custom-repaired');
-  assert.equal(mockLlm.recordedRequests.length, 2, '应依次收到 1 次初始生成请求与 1 次 GLSL 自动修复请求。');
+  assert.equal(
+    mockLlm.recordedRequests.length,
+    4,
+    '应依次收到 1 次初始生成请求、1 次 GLSL 自动修复请求、1 次智能封面 AI 择位请求与 1 次 AI 整曲情绪分镜编排请求。'
+  );
   assert.equal(
     mockLlm.recordedRequests[0].authorization,
     'Bearer sk-prismreel-mock-t4-key',
@@ -861,6 +1156,14 @@ try {
   assert.ok(
     mockLlm.recordedRequests[1].body.includes('WebGL2 编译错误日志'),
     '第 2 次自愈修复请求必须附带真实的 WebGL2 编译器诊断日志。'
+  );
+  assert.ok(
+    mockLlm.recordedRequests[2].body.includes('九宫格实测亮度'),
+    '第 3 次 AI 智能封面择位请求必须携带从实时 WebGL2/Canvas 舞台采样的九宫格亮度分布。'
+  );
+  assert.ok(
+    mockLlm.recordedRequests[3].body.includes('离线切分出的情绪段落'),
+    '第 4 次 AI 整曲分镜编排请求必须携带离线能量切分出的情绪段落清单。'
   );
 
   // 实机核验导出的 MP4 文件：体积、ftyp/faststart(moov 在 mdat 之前)、解包 FFmpeg 全帧解码校验与 H.264/AAC 流参数。
@@ -883,10 +1186,17 @@ try {
   assert.match(ffmpegProbe.stderr, /30 fps/, '导出 MP4 帧率与所选 30fps 不一致。');
   assert.match(ffmpegProbe.stderr, /aac/i, '导出 MP4 缺少 AAC 音频轨。');
   assert.match(ffmpegProbe.stderr, /44100 Hz/, '导出 MP4 音频采样率应为 44100 Hz。');
-  assert.match(ffmpegProbe.stderr, /stereo/i, '导出 MP4 音频应为立体声（承载 8D 声场）。');
+  assert.match(ffmpegProbe.stderr, /stereo/i, '导出 MP4 音频应为立体声。');
+  // 15s 裁剪片段在 Slowed 0.86x 下成片时长应约 17.4s（> 16.5s），实证音画与 OfflineAudioContext 全链路同步拉伸。
+  const durMatch = /Duration:\s*00:00:(\d+(?:\.\d+)?)/.exec(ffmpegProbe.stderr);
+  const actualDurationSec = durMatch ? Number(durMatch[1]) : 0;
+  assert.ok(
+    actualDurationSec >= 16.5 && actualDurationSec <= 18.5,
+    `Slowed + Reverb (0.86x) 导出的 MP4 实际时长应约 17.4s，实测：${actualDurationSec}s`
+  );
 
   console.log(
-    `PrismReel 启动成功，工作台、主题切换、SQLite v3、音乐视效 T1~T5 全链路（含本地 FFmpeg 零拷贝背压导出真实 MP4：${(mp4Info.size / 1024).toFixed(1)} KB）全部通过。`
+    `PrismReel 启动成功，工作台、主题、SQLite v3、T1~T5 与 V2-1~V2-5（7 态声场 + 2-Pass FBO + 智能封面 AI 择位 + AE 动态歌词 + AI 整曲情绪分镜，真实多段切景 MP4 ${actualDurationSec.toFixed(1)}s / ${(mp4Info.size / 1024).toFixed(1)} KB）全部通过。`
   );
 } catch (error) {
   if (logs) console.error(logs);

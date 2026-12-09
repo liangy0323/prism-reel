@@ -3,6 +3,7 @@ import type { ExportPickSavePathOptions, ExportStartOptions } from '@prism-reel/
 
 import {
   cancelActiveExport,
+  getExportCapabilities,
   pickExportSavePath,
   revealExportedFile,
   startExportSession,
@@ -14,6 +15,10 @@ import { handleRendererRequest } from '../renderer';
  * 注册本地 FFmpeg 零拷贝背压视频导出的全部 IPC 请求处理器
  */
 export const registerExportHandlers = (): void => {
+  handleRendererRequest(IPC_CHANNELS.EXPORT_CAPABILITIES, () => {
+    return getExportCapabilities();
+  });
+
   handleRendererRequest(IPC_CHANNELS.EXPORT_PICK_SAVE_PATH, (win, options?: ExportPickSavePathOptions) => {
     return pickExportSavePath(win, options);
   });

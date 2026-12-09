@@ -7,8 +7,10 @@ const {
   buildGlslRepairMessages,
   buildMusicDirectorSystemPrompt,
   buildMusicDirectorUserPrompt,
+  buildStoryboardPlanMessages,
   normalizeFragmentShaderSource,
   parseDirectorCompletion,
+  parseStoryboardPlanCompletion,
 } = require('../../dist/agent/modules/director-prompt.js');
 
 const SAMPLE_SCENE = {
@@ -148,5 +150,118 @@ describe('AI 视觉导演提示词与输出解析器（director-prompt）', () =
     assert.equal(repairMessages.length, 2);
     assert.ok(repairMessages[1].content.includes("ERROR: 0:2: '+' : wrong operand types"));
     assert.ok(repairMessages[1].content.includes('画一片樱花雨'));
+  });
+
+  it('AI 整曲情绪分镜提示词注入段落结构，解析器严格锁定起止时间戳并清洗非法着色器与隐藏歌词状态', () => {
+    const detectedSections = [
+      {
+        id: 'sec-1',
+        kind: 'intro',
+        label: '前奏 · 静谧起势',
+        startSec: 0,
+        endSec: 4,
+        avgEnergy: 0.18,
+        peakBass: 0.24,
+        lyricExcerpt: '夜色轻抚海面',
+      },
+      {
+        id: 'sec-2',
+        kind: 'chorus',
+        label: '副歌 Drop · 情绪爆发',
+        startSec: 4,
+        endSec: 8.5,
+        avgEnergy: 0.82,
+        peakBass: 0.94,
+        lyricExcerpt: '光浪瞬间点亮夜空',
+      },
+      {
+        id: 'sec-3',
+        kind: 'outro',
+        label: '尾奏 · 渐暗收束',
+        startSec: 8.5,
+        endSec: 12,
+        avgEnergy: 0.21,
+        peakBass: 0.28,
+      },
+    ];
+
+    const messages = buildStoryboardPlanMessages(
+      SAMPLE_SCENE,
+      {
+        trackTitle: '海浪回声',
+        artist: 'PrismReel',
+        durationSec: 12,
+        bpm: 126,
+        enable8D: true,
+      },
+      detectedSections
+    );
+    assert.equal(messages.length, 2);
+    assert.ok(messages[1].content.includes('离线切分出的情绪段落'));
+    assert.ok(messages[1].content.includes('光浪瞬间点亮夜空'));
+
+    const mockCompletion = JSON.stringify({
+      summary: '暗夜深海前奏 → 全息声浪副歌强拍闪切 → 深海余韵尾奏',
+      sections: [
+        {
+          id: 'sec-1',
+          startSec: 999, // 模型幻觉时间应被严格忽略
+          label: '深海静谧入场',
+          shaderId: 'ocean-glow',
+          lyricStyle: 'cinema-line',
+          postFxPreset: 'cinema',
+          intensity: 0.85,
+          speed: 0.8,
+          transition: 'crossfade',
+          transitionSec: 0.7,
+        },
+        {
+          id: 'sec-2',
+          label: '副歌声浪核爆',
+          transition: 'beat-flash',
+          transitionSec: 0.55,
+          scenePatch: {
+            shaderId: 'sonic-terrain',
+            palette: { c1: '#2563eb', c2: 'bad-hex', accent: '#38bdf8' },
+            lyricStyle: 'editorial-kinetic',
+            postFxPreset: 'live-punch',
+            intensity: 9.9,
+            speed: 1.3,
+          },
+        },
+        {
+          id: 'sec-3',
+          label: '余韵微光收束',
+          shaderId: 'non-existent-shader',
+          lyricStyle: 'focus-depth',
+          transition: 'invalid-transition',
+        },
+      ],
+    });
+
+    const parsed = parseStoryboardPlanCompletion(mockCompletion, detectedSections, false);
+    assert.ok(parsed);
+    assert.equal(parsed.enabled, true);
+    assert.equal(parsed.advisor, 'ai-director');
+    assert.equal(parsed.sections.length, 3);
+    // 严格锁定离线分析的时间戳
+    assert.equal(parsed.sections[0].startSec, 0);
+    assert.equal(parsed.sections[0].endSec, 4);
+    assert.equal(parsed.sections[0].scenePatch.shaderId, 'ocean-glow');
+    assert.equal(parsed.sections[1].startSec, 4);
+    assert.equal(parsed.sections[1].endSec, 8.5);
+    assert.equal(parsed.sections[1].transition, 'beat-flash');
+    assert.equal(parsed.sections[1].scenePatch.shaderId, 'sonic-terrain');
+    assert.equal(parsed.sections[1].scenePatch.lyricStyle, 'editorial-kinetic');
+    assert.equal(parsed.sections[1].scenePatch.intensity, 1.6);
+    assert.deepEqual(parsed.sections[1].scenePatch.palette, { c1: '#2563eb', accent: '#38bdf8' });
+    // 非法 shaderId 和转场被安全过滤/回退
+    assert.equal(parsed.sections[2].transition, 'crossfade');
+    assert.equal(parsed.sections[2].scenePatch.shaderId, undefined);
+
+    // 若基准场景歌词为 hidden，解析器强制所有段落保持 hidden
+    const hiddenParsed = parseStoryboardPlanCompletion(mockCompletion, detectedSections, true);
+    assert.ok(hiddenParsed);
+    assert.ok(hiddenParsed.sections.every((sec) => sec.scenePatch.lyricStyle === 'hidden'));
   });
 });

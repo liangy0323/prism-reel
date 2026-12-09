@@ -3,6 +3,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:pa
 import type {
   LocalAudioBinaryPayload,
   LyricLine,
+  LyricWordSpan,
   ResolvedMusicLyricsResult,
   ResolveMusicLyricsInput,
 } from '@prism-reel/shared';
@@ -33,9 +34,69 @@ const MAX_TAG_HEADER_BYTES = 512 * 1024;
 const LRCLIB_TIMEOUT_MS = 6_000;
 
 /**
- * 匹配标准 LRC 时间标签
+ * 匹配标准 LRC 行级时间标签
  */
 const LRC_TAG_REGEX = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
+
+/**
+ * 匹配增强型逐字 LRC 内联时间标签（如 `<00:12.35>`）
+ */
+const ENHANCED_WORD_TAG_REGEX = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g;
+
+/**
+ * 解析单行增强型逐字 LRC 片段，提取纯文本与有序逐字时间片
+ */
+const parseEnhancedWordSpans = (
+  rawContent: string,
+  lineStartSec: number
+): { text: string; words?: LyricWordSpan[] } => {
+  ENHANCED_WORD_TAG_REGEX.lastIndex = 0;
+  const tokens: { startSec: number; index: number; endIndex: number }[] = [];
+  let match = ENHANCED_WORD_TAG_REGEX.exec(rawContent);
+  while (match !== null) {
+    const minutes = Number(match[1] ?? 0);
+    const seconds = Number(match[2] ?? 0);
+    const fracRaw = match[3] ?? '';
+    const fracSec = fracRaw ? Number(fracRaw) / Math.pow(10, fracRaw.length) : 0;
+    const totalSec = Math.round((minutes * 60 + seconds + fracSec) * 1000) / 1000;
+    if (Number.isFinite(totalSec) && totalSec >= 0) {
+      tokens.push({ startSec: totalSec, index: match.index, endIndex: match.index + match[0].length });
+    }
+    match = ENHANCED_WORD_TAG_REGEX.exec(rawContent);
+  }
+
+  if (tokens.length === 0) {
+    return { text: rawContent.trim() };
+  }
+
+  const words: LyricWordSpan[] = [];
+  const prefix = rawContent.slice(0, tokens[0]!.index);
+  if (prefix) {
+    words.push({
+      startSec: Math.min(lineStartSec, tokens[0]!.startSec),
+      endSec: tokens[0]!.startSec,
+      text: prefix,
+    });
+  }
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const cur = tokens[i]!;
+    const next = tokens[i + 1];
+    const segText = rawContent.slice(cur.endIndex, next ? next.index : rawContent.length);
+    if (!segText) {
+      continue;
+    }
+    const endSec = next ? Math.max(cur.startSec + 0.05, next.startSec) : cur.startSec + 0.45;
+    words.push({
+      startSec: cur.startSec,
+      endSec: Math.round(endSec * 1000) / 1000,
+      text: segText,
+    });
+  }
+
+  const plainText = rawContent.replace(ENHANCED_WORD_TAG_REGEX, '').trim();
+  return words.length > 0 ? { text: plainText, words } : { text: plainText };
+};
 
 /**
  * 从音频头解析出的内嵌元信息与歌词结构
@@ -126,13 +187,21 @@ const parseSingleLanguageLrc = (raw: string): LyricLine[] => {
       continue;
     }
 
-    const text = trimmed.replace(LRC_TAG_REGEX, '').trim();
-    if (!text) {
+    const rawContent = trimmed.replace(LRC_TAG_REGEX, '').trim();
+    if (!rawContent) {
       continue;
     }
 
     for (const timeSec of stamps) {
-      parsed.push({ timeSec, text });
+      const enhanced = parseEnhancedWordSpans(rawContent, timeSec);
+      if (!enhanced.text) {
+        continue;
+      }
+      parsed.push({
+        timeSec,
+        text: enhanced.text,
+        ...(enhanced.words && stamps.length === 1 ? { words: enhanced.words } : {}),
+      });
     }
   }
 

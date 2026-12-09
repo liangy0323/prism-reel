@@ -1,8 +1,9 @@
 import type { MusicVisualScene } from '@prism-reel/shared';
 
-import { resolveLyricTimelineState } from '../lyrics/lrc-parser';
-import type { EngineAudioFrame, ForegroundOverlayContext } from '../types';
+import { resolveLyricTimelineState, splitEditorialPhrases } from '../lyrics/lrc-parser';
+import type { EngineAudioFrame, ForegroundOverlayContext, LyricTimelineState } from '../types';
 import { hexToRgb01 } from '../webgl/color';
+import { computeCameraTransform, resolvePostFxConfig } from '../webgl/post-fx';
 
 const SERIF_FONT_STACK = '"Noto Serif SC", "Songti SC", "STSong", "PingFang SC", Georgia, serif';
 const SANS_FONT_STACK = '"PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif';
@@ -25,6 +26,73 @@ const formatClockTime = (seconds: number): string => {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
+/**
+ * 绘制标准圆角矩形路径（兼容任意 Chromium Canvas 2D 环境）
+ */
+const traceRoundedRectPath = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+): void => {
+  const r = Math.min(radius, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+};
+
+/**
+ * 将封面图按等比居中裁切（cover-fit）填满目标矩形区域，杜绝拉伸变形
+ */
+const drawCoverImageFit = (
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void => {
+  const srcW =
+    image instanceof HTMLImageElement
+      ? image.naturalWidth || image.width
+      : 'width' in image && typeof image.width === 'number'
+        ? image.width
+        : w;
+  const srcH =
+    image instanceof HTMLImageElement
+      ? image.naturalHeight || image.height
+      : 'height' in image && typeof image.height === 'number'
+        ? image.height
+        : h;
+
+  if (srcW <= 0 || srcH <= 0) {
+    return;
+  }
+
+  const srcAspect = srcW / srcH;
+  const dstAspect = w / Math.max(1, h);
+  let sx = 0;
+  let sy = 0;
+  let sw = srcW;
+  let sh = srcH;
+
+  if (srcAspect > dstAspect) {
+    sw = srcH * dstAspect;
+    sx = (srcW - sw) * 0.5;
+  } else if (srcAspect < dstAspect) {
+    sh = srcW / dstAspect;
+    sy = (srcH - sh) * 0.5;
+  }
+
+  ctx.drawImage(image, sx, sy, sw, sh, x, y, w, h);
 };
 
 /**
@@ -151,6 +219,20 @@ export class ForegroundCanvasRenderer {
       this.drawSpatialPanRail(ctx, centerX, h, unit, audio, accent, isPortrait);
     }
 
+    // 虚拟电影镜头前景 3D 分层视差：与背景反向微移 + 强拍微呼吸，同时保持角标与底轨稳固锚定
+    const postFx = resolvePostFxConfig(scene.postFx);
+    const camera = computeCameraTransform(timeSec, audio, postFx);
+    const parallaxScale = unit / 720;
+    const hasFgParallax =
+      Math.abs(camera.fgShiftX) > 0.01 || Math.abs(camera.fgShiftY) > 0.01 || Math.abs(camera.fgScale - 1) > 0.0002;
+
+    if (hasFgParallax) {
+      ctx.save();
+      ctx.translate(w * 0.5 + camera.fgShiftX * parallaxScale, h * 0.5 + camera.fgShiftY * parallaxScale);
+      ctx.scale(camera.fgScale, camera.fgScale);
+      ctx.translate(-w * 0.5, -h * 0.5);
+    }
+
     const titleY = this.drawForegroundSubject(
       ctx,
       scene,
@@ -163,13 +245,22 @@ export class ForegroundCanvasRenderer {
       accent,
       isPortrait,
       isSquare,
-      hasVisibleLyrics
+      hasVisibleLyrics,
+      scene.cover?.enabled ? (overlay.coverImage ?? null) : null
     );
+
+    if (scene.cover?.enabled && overlay.coverImage) {
+      this.drawSmartCover(ctx, scene, overlay, timeSec, audio, w, h, unit, accent, isPortrait);
+    }
 
     this.drawTrackEditorial(ctx, overlay, centerX, titleY, w, unit, accent, isPortrait);
 
     if (hasVisibleLyrics) {
-      this.drawLyrics(ctx, scene, overlay, timeSec, centerX, w, h, unit, isPortrait);
+      this.drawLyrics(ctx, scene, overlay, timeSec, audio, centerX, w, h, unit, accent, isPortrait);
+    }
+
+    if (hasFgParallax) {
+      ctx.restore();
     }
 
     this.drawProgressTrack(ctx, timeSec, audio, centerX, w, h, unit, accent, isPortrait);
@@ -300,12 +391,13 @@ export class ForegroundCanvasRenderer {
     accent: string,
     isPortrait: boolean,
     isSquare: boolean,
-    hasVisibleLyrics: boolean
+    hasVisibleLyrics: boolean,
+    coverImage: CanvasImageSource | null
   ): number {
     if (scene.foregroundMode === 'vinyl-disc') {
       const discY = isPortrait ? h * 0.295 : isSquare ? h * 0.275 : hasVisibleLyrics ? h * 0.262 : h * 0.305;
       const radius = unit * (isPortrait ? 0.168 : hasVisibleLyrics ? 0.134 : 0.145);
-      this.drawVinylDisc(ctx, centerX, discY, radius, timeSec * scene.speed, audio, scene, accent);
+      this.drawVinylDisc(ctx, centerX, discY, radius, timeSec * scene.speed, audio, scene, accent, coverImage);
       return discY + radius + unit * (isPortrait ? 0.078 : 0.064);
     }
 
@@ -334,7 +426,8 @@ export class ForegroundCanvasRenderer {
     effectiveTime: number,
     audio: EngineAudioFrame,
     scene: MusicVisualScene,
-    accent: string
+    accent: string,
+    coverImage: CanvasImageSource | null = null
   ): void {
     ctx.save();
     ctx.translate(cx, cy);
@@ -411,28 +504,45 @@ export class ForegroundCanvasRenderer {
     ctx.arc(0, 0, radius * 0.68, Math.PI - 0.35, Math.PI + 0.35);
     ctx.stroke();
 
-    // 中央定制唱片厂牌圆标
-    const labelR = radius * 0.33 * (1 + audio.beat * 0.035);
-    const labelGrad = ctx.createLinearGradient(-labelR, -labelR, labelR, labelR);
-    labelGrad.addColorStop(0, accent);
-    labelGrad.addColorStop(0.55, scene.palette.c1 || '#175761');
-    labelGrad.addColorStop(1, '#101518');
-    ctx.fillStyle = labelGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, labelR, 0, Math.PI * 2);
-    ctx.fill();
+    // 中央定制唱片厂牌圆标（开启智能封面时直接印制真实专辑封面盘贴）
+    const labelR = radius * 0.34 * (1 + audio.beat * 0.035);
+    if (coverImage) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, labelR, 0, Math.PI * 2);
+      ctx.clip();
+      drawCoverImageFit(ctx, coverImage, -labelR, -labelR, labelR * 2, labelR * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+      ctx.fillRect(-labelR, -labelR, labelR * 2, labelR * 2);
+      ctx.restore();
 
-    // 厂牌装饰内环与方位标记点
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, labelR * 0.72, 0, Math.PI * 2);
-    ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, labelR, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const labelGrad = ctx.createLinearGradient(-labelR, -labelR, labelR, labelR);
+      labelGrad.addColorStop(0, accent);
+      labelGrad.addColorStop(0.55, scene.palette.c1 || '#175761');
+      labelGrad.addColorStop(1, '#101518');
+      ctx.fillStyle = labelGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, labelR, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.beginPath();
-    ctx.arc(labelR * 0.52, 0, Math.max(1.8, radius * 0.022), 0, Math.PI * 2);
-    ctx.fill();
+      // 厂牌装饰内环与方位标记点
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, labelR * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath();
+      ctx.arc(labelR * 0.52, 0, Math.max(1.8, radius * 0.022), 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // 中心金属轴孔
     ctx.fillStyle = '#090b0d';
@@ -506,6 +616,337 @@ export class ForegroundCanvasRenderer {
   }
 
   /**
+   * 按用户开启的智能封面配置与 AI 择位坐标，确定性绘制 4 种电影级封面融合形态
+   */
+  private drawSmartCover(
+    ctx: CanvasRenderingContext2D,
+    scene: MusicVisualScene,
+    overlay: ForegroundOverlayContext,
+    timeSec: number,
+    audio: EngineAudioFrame,
+    w: number,
+    h: number,
+    unit: number,
+    accent: string,
+    isPortrait: boolean
+  ): void {
+    const cover = scene.cover;
+    const coverImg = overlay.coverImage;
+    if (!cover?.enabled || !coverImg) {
+      return;
+    }
+
+    const scale = Math.min(1.35, Math.max(0.65, cover.placement.scale || 1));
+    const rawCx = w * Math.min(0.92, Math.max(0.08, cover.placement.xRatio));
+    const rawCy = h * Math.min(0.88, Math.max(0.1, cover.placement.yRatio));
+
+    if (cover.style === 'corner-badge') {
+      this.drawCoverCornerBadge(ctx, coverImg, overlay, audio, rawCx, rawCy, w, h, unit, accent, isPortrait, scale);
+      return;
+    }
+
+    if (cover.style === 'vinyl-sleeve') {
+      this.drawCoverVinylSleeve(
+        ctx,
+        coverImg,
+        scene,
+        timeSec,
+        audio,
+        rawCx,
+        rawCy,
+        w,
+        h,
+        unit,
+        accent,
+        isPortrait,
+        scale
+      );
+      return;
+    }
+
+    this.drawCoverFloatingCard(ctx, coverImg, timeSec, audio, rawCx, rawCy, w, h, unit, accent, isPortrait, scale);
+  }
+
+  /**
+   * 绘制 3D 悬浮玻璃封面卡（带 8D 微透视偏转、鼓点轻呼吸与光学描边高光）
+   */
+  private drawCoverFloatingCard(
+    ctx: CanvasRenderingContext2D,
+    coverImg: CanvasImageSource,
+    timeSec: number,
+    audio: EngineAudioFrame,
+    rawCx: number,
+    rawCy: number,
+    w: number,
+    h: number,
+    unit: number,
+    accent: string,
+    isPortrait: boolean,
+    scale: number
+  ): void {
+    const cardSize = unit * (isPortrait ? 0.245 : 0.27) * scale;
+    const half = cardSize * 0.5;
+    const pad = Math.max(16, unit * 0.045);
+    const cx = Math.min(w - half - pad, Math.max(half + pad, rawCx));
+    const cy = Math.min(h - half - pad, Math.max(half + pad, rawCy));
+    const radius = cardSize * 0.085;
+
+    ctx.save();
+    ctx.translate(cx, cy + Math.sin(timeSec * 1.15) * 2.4);
+
+    // 随 8D 方位与低频鼓点产生克制的 3D 悬浮透视偏转与呼吸缩放
+    const beatScale = 1 + audio.beat * 0.022;
+    const tiltX = audio.pan * 0.045 + Math.sin(timeSec * 0.7) * 0.012;
+    const tiltY = -audio.pan * 0.032 + Math.cos(timeSec * 0.55) * 0.01;
+    ctx.scale(beatScale, beatScale);
+    ctx.transform(1, tiltY, tiltX, 1, 0, 0);
+
+    // 背后氛围光晕
+    const halo = ctx.createRadialGradient(0, 0, half * 0.35, 0, 0, half * 1.55);
+    halo.addColorStop(0, hexToRgba(accent, 0.32 + audio.beat * 0.14));
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, half * 1.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 投影与裁切绘入高清封面
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.62)';
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 12;
+    traceRoundedRectPath(ctx, -half, -half, cardSize, cardSize, radius);
+    ctx.fillStyle = '#0c1017';
+    ctx.fill();
+
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.save();
+    traceRoundedRectPath(ctx, -half, -half, cardSize, cardSize, radius);
+    ctx.clip();
+    drawCoverImageFit(ctx, coverImg, -half, -half, cardSize, cardSize);
+
+    // 柔和斜向光学玻璃反光
+    const sheen = ctx.createLinearGradient(-half, -half, half * 0.8, half * 0.4);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+    sheen.addColorStop(0.32, 'rgba(255, 255, 255, 0.04)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(-half, -half, cardSize, cardSize);
+    ctx.restore();
+
+    // 光学玻璃细描边
+    traceRoundedRectPath(ctx, -half, -half, cardSize, cardSize, radius);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * 绘制真封面黑胶封套（方正实体唱片封套 + 右侧抽拉出的旋转黑胶圆盘与封面中心盘贴）
+   */
+  private drawCoverVinylSleeve(
+    ctx: CanvasRenderingContext2D,
+    coverImg: CanvasImageSource,
+    scene: MusicVisualScene,
+    timeSec: number,
+    audio: EngineAudioFrame,
+    rawCx: number,
+    rawCy: number,
+    w: number,
+    h: number,
+    unit: number,
+    accent: string,
+    isPortrait: boolean,
+    scale: number
+  ): void {
+    const sleeveSize = unit * (isPortrait ? 0.225 : 0.245) * scale;
+    const discR = sleeveSize * 0.46;
+    const totalHalfW = sleeveSize * 0.5 + discR * 0.65;
+    const halfH = sleeveSize * 0.5;
+    const pad = Math.max(16, unit * 0.042);
+    const cx = Math.min(w - totalHalfW - pad, Math.max(totalHalfW + pad, rawCx));
+    const cy = Math.min(h - halfH - pad, Math.max(halfH + pad, rawCy));
+
+    ctx.save();
+    ctx.translate(cx, cy + Math.sin(timeSec * 0.9) * 1.8);
+
+    // 1. 右侧抽拉旋转黑胶圆盘
+    const discX = sleeveSize * 0.36;
+    ctx.save();
+    ctx.translate(discX, 0);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 8;
+    const discGrad = ctx.createRadialGradient(-discR * 0.2, -discR * 0.2, discR * 0.1, 0, 0, discR);
+    discGrad.addColorStop(0, '#1c2026');
+    discGrad.addColorStop(0.6, '#0c0e12');
+    discGrad.addColorStop(1, '#050608');
+    ctx.fillStyle = discGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, discR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+
+    ctx.rotate(timeSec * scene.speed * 0.62);
+    for (let g = 0.46; g <= 0.92; g += 0.09) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.075)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, discR * g, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const labelR = discR * 0.36;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, labelR, 0, Math.PI * 2);
+    ctx.clip();
+    drawCoverImageFit(ctx, coverImg, -labelR, -labelR, labelR * 2, labelR * 2);
+    ctx.restore();
+
+    ctx.fillStyle = '#08090c';
+    ctx.beginPath();
+    ctx.arc(0, 0, discR * 0.085, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. 左侧实体唱片封套底卡
+    const sleeveX = -sleeveSize * 0.62;
+    const sleeveY = -sleeveSize * 0.5;
+    const radius = sleeveSize * 0.045;
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetX = 6;
+    ctx.shadowOffsetY = 10;
+    traceRoundedRectPath(ctx, sleeveX, sleeveY, sleeveSize, sleeveSize, radius);
+    ctx.fillStyle = '#0e1116';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.save();
+    traceRoundedRectPath(ctx, sleeveX, sleeveY, sleeveSize, sleeveSize, radius);
+    ctx.clip();
+    drawCoverImageFit(ctx, coverImg, sleeveX, sleeveY, sleeveSize, sleeveSize);
+
+    // 左侧书脊装帧折痕微光
+    const spine = ctx.createLinearGradient(sleeveX, 0, sleeveX + sleeveSize * 0.09, 0);
+    spine.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    spine.addColorStop(0.45, 'rgba(0, 0, 0, 0.22)');
+    spine.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = spine;
+    ctx.fillRect(sleeveX, sleeveY, sleeveSize * 0.1, sleeveSize);
+    ctx.restore();
+
+    traceRoundedRectPath(ctx, sleeveX, sleeveY, sleeveSize, sleeveSize, radius);
+    ctx.strokeStyle = hexToRgba(accent, 0.34);
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * 绘制极简电影唱片徽标（紧凑通透，天然避让星际黑洞或 3D 频谱柱阵等高密度中心主体）
+   */
+  private drawCoverCornerBadge(
+    ctx: CanvasRenderingContext2D,
+    coverImg: CanvasImageSource,
+    overlay: ForegroundOverlayContext,
+    audio: EngineAudioFrame,
+    rawCx: number,
+    rawCy: number,
+    w: number,
+    h: number,
+    unit: number,
+    accent: string,
+    isPortrait: boolean,
+    scale: number
+  ): void {
+    const badgeH = unit * (isPortrait ? 0.095 : 0.092) * scale;
+    const badgeW = unit * (isPortrait ? 0.44 : 0.345) * scale;
+    const halfW = badgeW * 0.5;
+    const halfH = badgeH * 0.5;
+    const pad = Math.max(14, unit * 0.036);
+    const cx = Math.min(w - halfW - pad, Math.max(halfW + pad, rawCx));
+    const cy = Math.min(h - halfH - pad, Math.max(halfH + pad, rawCy));
+    const x = cx - halfW;
+    const y = cy - halfH;
+    const radius = badgeH * 0.24;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    traceRoundedRectPath(ctx, x, y, badgeW, badgeH, radius);
+    ctx.fillStyle = 'rgba(10, 14, 22, 0.68)';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    traceRoundedRectPath(ctx, x, y, badgeW, badgeH, radius);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 左侧精致方形缩略封面
+    const innerPad = badgeH * 0.13;
+    const thumbSize = badgeH - innerPad * 2;
+    const thumbX = x + innerPad;
+    const thumbY = y + innerPad;
+
+    ctx.save();
+    traceRoundedRectPath(ctx, thumbX, thumbY, thumbSize, thumbSize, radius * 0.6);
+    ctx.clip();
+    drawCoverImageFit(ctx, coverImg, thumbX, thumbY, thumbSize, thumbSize);
+    ctx.restore();
+
+    // 中部紧凑曲目信息
+    const textX = thumbX + thumbSize + innerPad * 1.15;
+    const eqBlockW = badgeH * 0.55;
+    const maxTextW = Math.max(24, x + badgeW - textX - eqBlockW - innerPad);
+    const title = overlay.trackTitle.trim() || 'PrismReel';
+    const sub = overlay.artist.trim() || 'Now Playing';
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(248, 252, 250, 0.94)';
+    ctx.font = `600 ${Math.round(badgeH * 0.255)}px ${SANS_FONT_STACK}`;
+    ctx.fillText(title, textX, cy - badgeH * 0.145, maxTextW);
+
+    ctx.fillStyle = 'rgba(218, 232, 226, 0.66)';
+    ctx.font = `500 ${Math.round(badgeH * 0.19)}px ${SANS_FONT_STACK}`;
+    ctx.fillText(sub, textX, cy + badgeH * 0.165, maxTextW);
+
+    // 右侧 4 根微型实时频谱脉冲柱
+    const eqStartX = x + badgeW - innerPad - eqBlockW + 4;
+    const barCount = 4;
+    const barW = Math.max(2, badgeH * 0.052);
+    const barGap = barW * 0.9;
+    const maxBarH = badgeH * 0.44;
+
+    ctx.fillStyle = accent;
+    for (let i = 0; i < barCount; i += 1) {
+      const bin = audio.spectrum[Math.min(audio.spectrum.length - 1, i * 5 + 1)] ?? 0.35;
+      const barH = Math.max(badgeH * 0.1, maxBarH * Math.min(1, 0.25 + bin * 0.85 + audio.beat * 0.22));
+      const bx = eqStartX + i * (barW + barGap);
+      traceRoundedRectPath(ctx, bx, cy - barH * 0.5, barW, barH, barW * 0.5);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * 绘制电影级曲目主标题、歌手副标题与极细强调分割线
    */
   private drawTrackEditorial(
@@ -524,8 +965,10 @@ export class ForegroundCanvasRenderer {
     if (artist) {
       subParts.push(artist);
     }
-    if (overlay.enable8D) {
-      subParts.push('8D 环绕声场');
+    const fxTag =
+      overlay.audioFxLabel !== undefined ? overlay.audioFxLabel.trim() : overlay.enable8D ? '8D 环绕声场' : '';
+    if (fxTag) {
+      subParts.push(fxTag);
     }
     const subText = subParts.join('  ·  ');
     const maxTextWidth = w * (isPortrait ? 0.76 : 0.78);
@@ -563,17 +1006,19 @@ export class ForegroundCanvasRenderer {
   }
 
   /**
-   * 绘制单语同步歌词（三行景深弹簧滚动 / 底部电影单行字幕）
+   * 绘制单语同步动态歌词（升级景深离焦逐字流光 / 电影单行扫色 / AE 级杂志潮流爆发排版）
    */
   private drawLyrics(
     ctx: CanvasRenderingContext2D,
     scene: MusicVisualScene,
     overlay: ForegroundOverlayContext,
     timeSec: number,
+    audio: EngineAudioFrame,
     centerX: number,
     w: number,
     h: number,
     unit: number,
+    accent: string,
     isPortrait: boolean
   ): void {
     const timeline = resolveLyricTimelineState(overlay.lyrics, timeSec, scene.lyricOffsetSec);
@@ -589,51 +1034,309 @@ export class ForegroundCanvasRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
+    if (scene.lyricStyle === 'editorial-kinetic') {
+      this.drawEditorialKineticLyrics(ctx, scene, overlay, timeline, audio, centerX, w, h, unit, accent, isPortrait);
+      ctx.restore();
+      return;
+    }
+
     if (scene.lyricStyle === 'cinema-line') {
       const activeText = overlay.lyrics[timeline.activeIndex]?.text ?? '';
       if (activeText) {
         const entryAlpha = 0.25 + timeline.transitionProgress * 0.75;
-        const entryLift = (1 - timeline.transitionProgress) * 6;
-        ctx.font = `500 ${fontSize}px ${SERIF_FONT_STACK}`;
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-        ctx.shadowBlur = 14;
-        ctx.fillStyle = `rgba(255, 255, 255, ${entryAlpha.toFixed(3)})`;
-        ctx.fillText(activeText, centerX, baseY + entryLift, maxLineW);
+        const entryLift = (1 - timeline.transitionProgress) * 7;
+        const y = baseY + entryLift;
+        ctx.font = `600 ${fontSize}px ${SERIF_FONT_STACK}`;
+        const drawnW = this.drawLiquidGlowText(
+          ctx,
+          activeText,
+          centerX,
+          y,
+          maxLineW,
+          fontSize,
+          timeline.lineProgress,
+          accent,
+          audio,
+          entryAlpha
+        );
+
+        // 电影单行下方克制的流光进度细丝
+        const guideW = Math.min(maxLineW * 0.48, Math.max(unit * 0.14, drawnW * 0.42));
+        const guideY = y + fontSize * 0.88;
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.12 * entryAlpha).toFixed(3)})`;
+        ctx.fillRect(centerX - guideW * 0.5, guideY, guideW, 1.5);
+        ctx.fillStyle = hexToRgba(accent, 0.82 * entryAlpha);
+        ctx.fillRect(centerX - guideW * 0.5, guideY, guideW * timeline.lineProgress, 1.5);
       }
       ctx.restore();
       return;
     }
 
-    // focus-depth：确定性三行景深弹簧滚动
-    const lineStep = fontSize * 1.56;
+    // focus-depth：AE 级真实景深离焦虚化 + 当前句逐字/智能流光扫色
+    const lineStep = fontSize * 1.62;
     const startIdx = Math.max(0, timeline.activeIndex - 2);
     const endIdx = Math.min(overlay.lyrics.length - 1, timeline.activeIndex + 2);
 
     for (let i = startIdx; i <= endIdx; i += 1) {
       const delta = i - timeline.displayIndex;
       const absDelta = Math.abs(delta);
-      if (absDelta > 1.55) {
+      if (absDelta > 1.58) {
         continue;
       }
 
       const y = baseY + delta * lineStep;
       const depth = Math.min(1, absDelta);
-      const alpha = Math.max(0, (1 - depth * 0.72) * (1 - Math.max(0, absDelta - 1) * 1.8));
-      const scale = 1 - depth * 0.16;
-      const isFocused = absDelta < 0.32;
+      const isFocused = absDelta < 0.34;
+      const alpha = Math.max(0, (1 - depth * 0.68) * (1 - Math.max(0, absDelta - 1) * 1.8));
+      const beatPulse = isFocused ? 1 + audio.beat * 0.022 : 1;
+      const scale = (1 - depth * 0.17) * beatPulse;
+      const lineText = overlay.lyrics[i]!.text;
 
       ctx.save();
       ctx.translate(centerX, y);
       ctx.scale(scale, scale);
-      ctx.font = `${isFocused ? 600 : 400} ${fontSize}px ${SERIF_FONT_STACK}`;
-      ctx.shadowColor = isFocused ? 'rgba(0, 0, 0, 0.62)' : 'rgba(0, 0, 0, 0.3)';
-      ctx.shadowBlur = isFocused ? 16 : 6;
-      ctx.fillStyle = `rgba(248, 252, 250, ${alpha.toFixed(3)})`;
-      ctx.fillText(overlay.lyrics[i]!.text, 0, 0, maxLineW);
+
+      if (isFocused) {
+        ctx.font = `600 ${fontSize}px ${SERIF_FONT_STACK}`;
+        const sweep = i === timeline.activeIndex ? timeline.lineProgress : delta < 0 ? 1 : 0;
+        this.drawLiquidGlowText(ctx, lineText, 0, 0, maxLineW, fontSize, sweep, accent, audio, alpha);
+      } else {
+        // 上下非活跃句叠加真实光学景深离焦虚化（随距离平滑递进，上限 3.4px 保性能）
+        const blurPx = Math.min(3.4, Math.max(0, (absDelta - 0.3) * 2.15));
+        if (blurPx > 0.2) {
+          ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
+        }
+        ctx.font = `400 ${fontSize}px ${SERIF_FONT_STACK}`;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+        ctx.shadowBlur = 6;
+        const dimFactor = delta < 0 ? 0.82 : 0.94;
+        ctx.fillStyle = `rgba(232, 242, 238, ${(alpha * dimFactor).toFixed(3)})`;
+        ctx.fillText(lineText, 0, 0, maxLineW);
+        ctx.filter = 'none';
+      }
+
       ctx.restore();
     }
 
     ctx.restore();
+  }
+
+  /**
+   * 渲染逐字/智能流光扫色单行歌词（底层霜白未唱态 + 渐变裁切流光已唱层 + 主题色扫光前沿）
+   *
+   * @returns 实际绘制宽度（逻辑像素），供伴随装饰细线精确对齐
+   */
+  private drawLiquidGlowText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    maxWidth: number,
+    fontSize: number,
+    sweepProgress: number,
+    accent: string,
+    audio: EngineAudioFrame,
+    alpha: number
+  ): number {
+    const measuredW = ctx.measureText(text).width;
+    const drawnW = Math.max(1, Math.min(measuredW, maxWidth));
+    const clampedAlpha = Math.min(1, Math.max(0, alpha));
+    const progress = Math.min(1, Math.max(0, sweepProgress));
+
+    let textLeft = x - drawnW * 0.5;
+    if (ctx.textAlign === 'left' || ctx.textAlign === 'start') {
+      textLeft = x;
+    } else if (ctx.textAlign === 'right' || ctx.textAlign === 'end') {
+      textLeft = x - drawnW;
+    }
+
+    // 1. 未唱底层：通透霜白 + 电影压暗阴影，确保整句在扫色前就清晰可读
+    ctx.save();
+    ctx.shadowColor = `rgba(0, 0, 0, ${(0.64 * clampedAlpha).toFixed(3)})`;
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = `rgba(234, 244, 240, ${(0.38 * clampedAlpha).toFixed(3)})`;
+    ctx.fillText(text, x, y, maxWidth);
+    ctx.restore();
+
+    if (progress <= 0.002) {
+      return drawnW;
+    }
+
+    // 2. 流光已唱层：水平渐变羽化扫色 + 扫光前沿主题强调色辉光
+    ctx.save();
+    const feather = Math.min(0.16, Math.max(0.06, (fontSize * 0.95) / drawnW));
+    const grad = ctx.createLinearGradient(textLeft, 0, textLeft + drawnW, 0);
+    const solidEnd = Math.max(0, Math.min(1, progress - feather));
+    const tipPos = Math.max(solidEnd, Math.min(1, progress));
+    const fadeEnd = Math.min(1, progress + feather * 0.72);
+
+    grad.addColorStop(0, `rgba(255, 255, 255, ${clampedAlpha.toFixed(3)})`);
+    if (solidEnd > 0.001) {
+      grad.addColorStop(solidEnd, `rgba(255, 255, 255, ${clampedAlpha.toFixed(3)})`);
+    }
+    if (progress < 0.995) {
+      grad.addColorStop(tipPos, hexToRgba(accent, clampedAlpha));
+      if (fadeEnd > tipPos + 0.001) {
+        grad.addColorStop(fadeEnd, 'rgba(255, 255, 255, 0)');
+      }
+      if (fadeEnd < 0.999) {
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      }
+    } else {
+      grad.addColorStop(1, `rgba(255, 255, 255, ${clampedAlpha.toFixed(3)})`);
+    }
+
+    ctx.shadowColor = hexToRgba(accent, (0.62 + audio.beat * 0.25) * clampedAlpha);
+    ctx.shadowBlur = 14 + audio.beat * 9;
+    ctx.shadowOffsetY = 0;
+    ctx.fillStyle = grad;
+    ctx.fillText(text, x, y, maxWidth);
+    ctx.restore();
+
+    return drawnW;
+  }
+
+  /**
+   * 绘制 AE 级「杂志潮流爆发排版（editorial-kinetic）」：
+   * 上层细体节奏铺垫 + 编号微标 + 核心爆发衬线大字（强拍张力放大与流光扫色）+ 柔和下句预告
+   */
+  private drawEditorialKineticLyrics(
+    ctx: CanvasRenderingContext2D,
+    scene: MusicVisualScene,
+    overlay: ForegroundOverlayContext,
+    timeline: LyricTimelineState,
+    audio: EngineAudioFrame,
+    centerX: number,
+    w: number,
+    h: number,
+    unit: number,
+    accent: string,
+    isPortrait: boolean
+  ): void {
+    const activeLine = overlay.lyrics[timeline.activeIndex];
+    if (!activeLine?.text) {
+      return;
+    }
+
+    const phrases = splitEditorialPhrases(activeLine.text);
+    const hasLead = phrases.lead.length > 0;
+    const leadChars = [...phrases.lead].length;
+    const heroChars = Math.max(1, [...phrases.hero].length);
+    const leadWeight = hasLead ? leadChars / (leadChars + heroChars) : 0;
+
+    const leadSweep = hasLead ? Math.min(1, Math.max(0, timeline.lineProgress / Math.max(0.15, leadWeight))) : 1;
+    const heroSweep = hasLead
+      ? Math.min(1, Math.max(0, (timeline.lineProgress - leadWeight) / Math.max(0.15, 1 - leadWeight)))
+      : timeline.lineProgress;
+
+    const entry = timeline.transitionProgress;
+    const isEven = timeline.activeIndex % 2 === 0;
+    const maxLineW = w * (isPortrait ? 0.72 : 0.74);
+    const baseY = isPortrait ? h * 0.675 : h * 0.7;
+    const sideShift = isPortrait ? 0 : (isEven ? -1 : 1) * w * 0.032;
+    const entrySlideX = isPortrait ? 0 : (1 - entry) * (isEven ? -26 : 26);
+    const entryLiftY = (1 - entry) * 14;
+    const entryAlpha = Math.min(1, 0.18 + entry * 0.82);
+    const anchorX = centerX + sideShift;
+
+    // 1. 上层：杂志编号微标（01 //）与铺垫短语
+    const leadFontSize = Math.round(unit * (isPortrait ? 0.025 : 0.024));
+    const leadY = baseY - unit * (isPortrait ? 0.068 : 0.066) + entryLiftY * 0.65;
+    const indexTag = `${String(timeline.activeIndex + 1).padStart(2, '0')} //`;
+
+    ctx.save();
+    ctx.translate(anchorX - entrySlideX * 0.45, leadY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (hasLead) {
+      ctx.font = `500 ${leadFontSize}px ${SANS_FONT_STACK}`;
+      const leadDrawnW = this.drawLiquidGlowText(
+        ctx,
+        phrases.lead,
+        0,
+        0,
+        maxLineW * 0.86,
+        leadFontSize,
+        leadSweep,
+        accent,
+        audio,
+        entryAlpha * 0.92
+      );
+
+      // 左侧紧贴杂志序号角标
+      const tagSize = Math.round(unit * 0.017);
+      ctx.font = `600 ${tagSize}px ${MONO_FONT_STACK}`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = hexToRgba(accent, 0.88 * entryAlpha);
+      ctx.fillText(indexTag, -leadDrawnW * 0.5 - 10, 0);
+    } else {
+      const tagSize = Math.round(unit * 0.018);
+      ctx.font = `600 ${tagSize}px ${MONO_FONT_STACK}`;
+      ctx.fillStyle = hexToRgba(accent, 0.85 * entryAlpha);
+      ctx.fillText(`${indexTag} LYRIC`, 0, 0);
+    }
+    ctx.restore();
+
+    // 2. 主层：超大高对比衬线爆发大字（按实际宽度自适配字号，杜绝横压畸变与越界）
+    let heroFontSize = Math.round(unit * (isPortrait ? 0.056 : 0.055));
+    ctx.font = `700 ${heroFontSize}px ${SERIF_FONT_STACK}`;
+    const rawHeroW = ctx.measureText(phrases.hero).width;
+    if (rawHeroW > maxLineW) {
+      heroFontSize = Math.max(Math.round(unit * 0.032), Math.floor((heroFontSize * maxLineW) / rawHeroW));
+    }
+
+    const dropTension = 1 + audio.beat * 0.048 * Math.min(1.3, 0.6 + scene.intensity * 0.4);
+    const kineticSkew = (1 - entry) * (isEven ? -0.1 : 0.1);
+    const heroY = baseY + (hasLead ? unit * 0.008 : 0) + entryLiftY;
+
+    ctx.save();
+    ctx.translate(anchorX + entrySlideX, heroY);
+    ctx.scale(dropTension, dropTension);
+    if (Math.abs(kineticSkew) > 0.002) {
+      ctx.transform(1, 0, kineticSkew, 1, 0, 0);
+    }
+    ctx.font = `700 ${heroFontSize}px ${SERIF_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const heroDrawnW = this.drawLiquidGlowText(
+      ctx,
+      phrases.hero,
+      0,
+      0,
+      maxLineW,
+      heroFontSize,
+      heroSweep,
+      accent,
+      audio,
+      entryAlpha
+    );
+
+    // 核心大字下方潮流强调横杠（随流光进度与鼓点伸展）
+    const barY = heroFontSize * 0.72;
+    const barTotalW = Math.min(maxLineW * 0.75, Math.max(unit * 0.16, heroDrawnW * 0.64));
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.14 * entryAlpha).toFixed(3)})`;
+    ctx.fillRect(-barTotalW * 0.5, barY, barTotalW, 2.2);
+    ctx.fillStyle = hexToRgba(accent, 0.92 * entryAlpha);
+    ctx.fillRect(-barTotalW * 0.5, barY, barTotalW * Math.max(0.08, heroSweep), 2.2);
+    ctx.restore();
+
+    // 3. 底层：极克制的下一句虚化节奏预告，衔接整曲呼吸律动
+    const nextLine = overlay.lyrics[timeline.activeIndex + 1];
+    if (nextLine?.text) {
+      const nextY = baseY + unit * (isPortrait ? 0.078 : 0.082);
+      ctx.save();
+      ctx.filter = 'blur(1.2px)';
+      ctx.font = `400 ${Math.round(unit * (isPortrait ? 0.022 : 0.021))}px ${SANS_FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(226, 238, 234, ${(0.28 * entryAlpha).toFixed(3)})`;
+      ctx.fillText(nextLine.text, anchorX, nextY, maxLineW * 0.84);
+      ctx.filter = 'none';
+      ctx.restore();
+    }
   }
 
   /**

@@ -1,7 +1,12 @@
-import type { AudioTrimRange } from '@prism-reel/shared';
+import type { AudioTrimRange, MusicAudioFxPreset } from '@prism-reel/shared';
 
+import {
+  AudioFxProcessorChain,
+  computeAudioFxDspParameters,
+  resolveAudioFxState,
+  resolveExportedClipDurationSec,
+} from './audio-fx-graph';
 import { resolveEffectiveClipBounds } from './synthetic-audio';
-import { buildProceduralHallImpulse } from './web-audio-player';
 
 /**
  * 离线导出立体声 WAV 默认采样率（与 FFmpeg AAC 44.1kHz 输出匹配）
@@ -9,7 +14,7 @@ import { buildProceduralHallImpulse } from './web-audio-player';
 const OFFLINE_EXPORT_SAMPLE_RATE = 44_100;
 
 /**
- * 离线渲染 8D 音频轨时的配置参数
+ * 离线渲染多声场音轨时的配置参数
  */
 export interface OfflineAudioRenderOptions {
   /**
@@ -23,9 +28,24 @@ export interface OfflineAudioRenderOptions {
   trim: AudioTrimRange;
 
   /**
-   * 是否启用一键 8D 环绕声场与空间混响
+   * 是否启用一键 8D 环绕声场（旧版兼容字段，当 fxPreset 未指定时用于回退推导）
    */
-  enable8D: boolean;
+  enable8D?: boolean;
+
+  /**
+   * 当前生效的多维空间/氛围声场预设
+   */
+  fxPreset?: MusicAudioFxPreset;
+
+  /**
+   * 声场效果强度（0~1）
+   */
+  fxIntensity?: number;
+
+  /**
+   * 播放倍速（仅 slowed-reverb 模式下小于 1）
+   */
+  playbackRate?: number;
 
   /**
    * 8D 左右环绕旋转频率（Hz）
@@ -76,7 +96,7 @@ export const encodePcmChannelsToWav = (
   writeAscii(8, 'WAVE');
   writeAscii(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM 格式
+  view.setUint16(20, 1, true);
   view.setUint16(22, numChannels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * blockAlign, true);
@@ -107,25 +127,40 @@ export const encodeAudioBufferToWav = (audioBuffer: AudioBuffer): Uint8Array => 
 };
 
 /**
- * 使用 `OfflineAudioContext` 离线渲染与预览 100% 相位一致的裁剪、首尾淡入淡出及 8D 环绕混响立体声 WAV
+ * 使用 `OfflineAudioContext` 与实时同构 `AudioFxProcessorChain` 离线渲染多声场立体声 WAV
  *
- * 与 `WebAudioMusicPlayer` 共用同一套厅堂脉冲响应算法与 `sin(2π·f·t) * 0.86` 声像曲线，
- * 确保导出 MP4 中的左右耳机环绕与 WebGL2 画面光向精准锁相。
+ * 完整支持 7 态声场（含 Slowed + Reverb 降速时长重映射、Live 场馆、黑胶 Lo-Fi、隔壁房间闷响与超重低音），
+ * 确保导出 MP4 与实时预览 100% 听感一致、歌词与鼓点零漂移。
  *
  * @param options 离线音频渲染配置
  */
 export const renderOfflineMusicAudioWav = async (options: OfflineAudioRenderOptions): Promise<Uint8Array> => {
   const sampleRate = options.sampleRate ?? OFFLINE_EXPORT_SAMPLE_RATE;
+  const fxState = resolveAudioFxState({
+    preset: options.fxPreset,
+    enable8D: options.enable8D,
+    intensity: options.fxIntensity,
+    playbackRate: options.playbackRate,
+    panSpeedHz: options.panSpeedHz,
+    reverbMix: options.reverbMix,
+  });
+
   const bounds = resolveEffectiveClipBounds(options.sourceBuffer.duration, options.trim);
-  const clipDurationSec = Math.max(0.5, bounds.trimEndSec - bounds.trimStartSec);
-  const totalSamples = Math.max(1, Math.ceil(clipDurationSec * sampleRate));
+  const outputDurationSec = resolveExportedClipDurationSec(
+    bounds.trimStartSec,
+    bounds.trimEndSec,
+    fxState.preset,
+    fxState.playbackRate
+  );
+  const totalSamples = Math.max(1, Math.ceil(outputDurationSec * sampleRate));
 
   const offlineCtx = new OfflineAudioContext(2, totalSamples, sampleRate);
   const source = offlineCtx.createBufferSource();
   source.buffer = options.sourceBuffer;
+  source.playbackRate.setValueAtTime(fxState.playbackRate, 0);
 
   const fadeGain = offlineCtx.createGain();
-  const maxFade = clipDurationSec * 0.35;
+  const maxFade = outputDurationSec * 0.35;
   const fadeIn = Math.min(maxFade, Math.max(0, options.trim.fadeInSec));
   const fadeOut = Math.min(maxFade, Math.max(0, options.trim.fadeOutSec));
 
@@ -136,51 +171,40 @@ export const renderOfflineMusicAudioWav = async (options: OfflineAudioRenderOpti
     fadeGain.gain.setValueAtTime(1, 0);
   }
 
-  if (fadeOut > 0.05 && clipDurationSec > fadeOut) {
-    const fadeOutStart = Math.max(fadeIn, clipDurationSec - fadeOut);
+  if (fadeOut > 0.05 && outputDurationSec > fadeOut) {
+    const fadeOutStart = Math.max(fadeIn, outputDurationSec - fadeOut);
     fadeGain.gain.setValueAtTime(1, fadeOutStart);
-    fadeGain.gain.linearRampToValueAtTime(0.001, clipDurationSec);
+    fadeGain.gain.linearRampToValueAtTime(0.001, outputDurationSec);
   }
 
-  const reverbMix = Math.min(1, Math.max(0, options.reverbMix ?? 0.28));
-  const wet = options.enable8D ? reverbMix * 0.42 : 0;
-  const dry = options.enable8D ? 1 - wet * 0.35 : 1;
+  const fxChain = new AudioFxProcessorChain(offlineCtx);
+  const dspParams = computeAudioFxDspParameters(fxState);
+  fxChain.applyState(fxState, false);
 
-  const dryGain = offlineCtx.createGain();
-  dryGain.gain.value = dry;
-  const wetGain = offlineCtx.createGain();
-  wetGain.gain.value = wet;
-
-  const panner = offlineCtx.createStereoPanner();
-  if (options.enable8D) {
-    const panSpeedHz = options.panSpeedHz && options.panSpeedHz > 0 ? options.panSpeedHz : 0.16;
+  if (dspParams.spatialPanDepth > 0.001) {
     const stepSec = 1 / 30;
-    const initialPan = Math.sin(bounds.trimStartSec * Math.PI * 2 * panSpeedHz) * 0.86;
-    panner.pan.setValueAtTime(initialPan, 0);
-    for (let t = stepSec; t <= clipDurationSec; t += stepSec) {
-      const trackTime = bounds.trimStartSec + t;
-      const panVal = Math.sin(trackTime * Math.PI * 2 * panSpeedHz) * 0.86;
-      panner.pan.linearRampToValueAtTime(panVal, Math.min(clipDurationSec, t));
+    const initialPan = Math.sin(bounds.trimStartSec * Math.PI * 2 * fxState.panSpeedHz) * dspParams.spatialPanDepth;
+    fxChain.pannerNode.pan.setValueAtTime(initialPan, 0);
+    for (let t = stepSec; t <= outputDurationSec; t += stepSec) {
+      const songTime = bounds.trimStartSec + t * fxState.playbackRate;
+      const panVal = Math.sin(songTime * Math.PI * 2 * fxState.panSpeedHz) * dspParams.spatialPanDepth;
+      fxChain.pannerNode.pan.linearRampToValueAtTime(panVal, Math.min(outputDurationSec, t));
     }
-  } else {
-    panner.pan.setValueAtTime(0, 0);
+  }
+
+  if (dspParams.vinylNoiseGain > 0.001) {
+    fxChain.ensureVinylNoiseRunning(0);
   }
 
   source.connect(fadeGain);
-  fadeGain.connect(dryGain);
-  dryGain.connect(panner);
+  fadeGain.connect(fxChain.inputNode);
+  fxChain.outputNode.connect(offlineCtx.destination);
 
-  if (options.enable8D && wet > 0.001) {
-    const convolver = offlineCtx.createConvolver();
-    convolver.buffer = buildProceduralHallImpulse(offlineCtx);
-    fadeGain.connect(convolver);
-    convolver.connect(wetGain);
-    wetGain.connect(panner);
-  }
-
-  panner.connect(offlineCtx.destination);
-  source.start(0, bounds.trimStartSec, clipDurationSec);
+  // 注意：W3C Web Audio 规范中 AudioBufferSourceNode.start 的 duration 按上下文墙钟秒数计，
+  // 传 outputDurationSec（= sourceSpanSec / playbackRate）可确保 Slowed 模式完整播完裁剪区间，绝不提前截断。
+  source.start(0, bounds.trimStartSec, outputDurationSec);
 
   const rendered = await offlineCtx.startRendering();
+  fxChain.dispose();
   return encodeAudioBufferToWav(rendered);
 };

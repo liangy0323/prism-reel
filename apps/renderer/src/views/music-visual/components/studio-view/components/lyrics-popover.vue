@@ -3,7 +3,7 @@
     <div class="lyrics-popover__head">
       <div class="lyrics-popover__title-group">
         <span class="lyrics-popover__title">歌词与文案</span>
-        <span class="lyrics-popover__sub">单语纯净排版 · 实时同步前景画布</span>
+        <span class="lyrics-popover__sub">逐字流光扫色 · 真实景深离焦 · 杂志潮流排版</span>
       </div>
       <button type="button" class="lyrics-popover__close" aria-label="关闭歌词与文案面板" @click="emit('close')">
         <lucide-icon icon="X" :size="14" aria-hidden="true" />
@@ -95,9 +95,11 @@
             type="button"
             class="lyrics-popover__link-btn"
             :disabled="isResolvingLyrics"
+            :aria-busy="isResolvingLyrics"
             @click="emit('autoMatch')"
           >
-            {{ isResolvingLyrics ? '匹配中…' : '自动匹配' }}
+            <circle-loading v-if="isResolvingLyrics" :size="11" color="currentColor" />
+            <span>{{ isResolvingLyrics ? '匹配中…' : '自动匹配' }}</span>
           </button>
           <button type="button" class="lyrics-popover__link-btn" @click="handleTriggerLrcPick">导入 .lrc</button>
           <button type="button" class="lyrics-popover__link-btn" @click="handleFillDemoLyrics">填入示例</button>
@@ -112,14 +114,17 @@
         </div>
       </div>
 
-      <p v-if="lyricStatusMessage" class="lyrics-popover__status" role="status">{{ lyricStatusMessage }}</p>
+      <p v-if="isResolvingLyrics || lyricStatusMessage" class="lyrics-popover__status" role="status">
+        <circle-loading v-if="isResolvingLyrics" :size="12" />
+        <span>{{ lyricStatusMessage || '正在自动匹配同步歌词…' }}</span>
+      </p>
 
       <textarea
         id="studio-lrc-editor"
         v-model="rawLrcText"
         class="lyrics-popover__textarea"
         rows="5"
-        placeholder="[00:00.00]粘贴标准 LRC 时间轴或直接逐行输入单语歌词…"
+        placeholder="[00:00.00]粘贴标准 LRC 或 <00:00.50>逐字增强 LRC，或直接逐行输入单语歌词…"
         @input="handleLrcInput"
       />
 
@@ -132,6 +137,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import type { LyricLine, MusicVisualLyricStyle } from '@prism-reel/shared';
 
+import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { DEMO_MUSIC_LYRICS, formatLrcText, parseLrcText } from '@/engine';
 
@@ -198,9 +204,10 @@ const rawLrcText = ref('');
 let isEditingTextarea = false;
 
 const lyricStyleOptions: readonly LyricStyleOption[] = [
-  { value: 'focus-depth', label: '三行景深' },
+  { value: 'focus-depth', label: '景深流光' },
   { value: 'cinema-line', label: '电影单行' },
-  { value: 'hidden', label: '隐藏歌词' },
+  { value: 'editorial-kinetic', label: '杂志爆发' },
+  { value: 'hidden', label: '隐藏' },
 ] as const;
 
 const formattedOffset = computed<string>(() => {

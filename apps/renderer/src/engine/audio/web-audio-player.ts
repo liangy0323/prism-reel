@@ -1,7 +1,14 @@
-import type { AudioTrimRange } from '@prism-reel/shared';
+import type { AudioTrimRange, MusicAudioFxPreset } from '@prism-reel/shared';
 
 import type { EngineAudioFrame } from '../types';
 import { analyzeAudioBufferInWorker } from './audio-analyzer-client';
+import {
+  AudioFxProcessorChain,
+  buildSpatialImpulseBuffer,
+  computeAudioFxDspParameters,
+  resolveAudioFxState,
+} from './audio-fx-graph';
+import type { AudioFxState } from './audio-fx-graph';
 import {
   AUDIO_ANALYSIS_FPS,
   AUDIO_SPECTRUM_BANDS,
@@ -12,36 +19,22 @@ import type { AnalyzedAudioTrack } from './pcm-analyzer';
 import { resolveEffectiveClipBounds } from './synthetic-audio';
 
 /**
- * 生成确定性立体声厅堂脉冲响应（IR），供实时预览与 OfflineAudioContext 离线导出共享一致的 8D 混响空间
+ * 生成确定性立体声厅堂脉冲响应（IR），兼容既有引用并委托给共享多声场脉冲生成器
  */
-export const buildProceduralHallImpulse = (ctx: BaseAudioContext, durationSec = 1.35): AudioBuffer => {
-  const sampleRate = ctx.sampleRate;
-  const length = Math.max(1, Math.floor(sampleRate * durationSec));
-  const impulse = ctx.createBuffer(2, length, sampleRate);
+export const buildProceduralHallImpulse = (ctx: BaseAudioContext): AudioBuffer =>
+  buildSpatialImpulseBuffer(ctx, 'hall');
 
-  let seedL = 1337;
-  let seedR = 7331;
-  const nextRand = (channel: 0 | 1): number => {
-    if (channel === 0) {
-      seedL = (seedL * 16807) % 2147483647;
-      return (seedL / 2147483647) * 2 - 1;
-    }
-    seedR = (seedR * 16807) % 2147483647;
-    return (seedR / 2147483647) * 2 - 1;
-  };
-
-  const left = impulse.getChannelData(0);
-  const right = impulse.getChannelData(1);
-  for (let i = 0; i < length; i += 1) {
-    const t = i / length;
-    const decay = Math.pow(1 - t, 2.75);
-    const earlyGate = i < sampleRate * 0.014 ? i / (sampleRate * 0.014) : 1;
-    left[i] = nextRand(0) * decay * earlyGate * 0.55;
-    right[i] = nextRand(1) * decay * earlyGate * 0.55;
-  }
-
-  return impulse;
-};
+/**
+ * 实时多声场更新入参
+ */
+export interface UpdateAudioFxInput {
+  preset?: MusicAudioFxPreset;
+  enable8D?: boolean;
+  intensity?: number;
+  playbackRate?: number;
+  panSpeedHz?: number;
+  reverbMix?: number;
+}
 
 /**
  * 当极少数非标编码音频触发 `decodeAudioData` 失败并降级为 HTMLAudioElement 播放时，
@@ -81,13 +74,14 @@ const buildFallbackAnalyzedTrack = (durationSec: number): AnalyzedAudioTrack => 
 };
 
 /**
- * 纯 TS Web Audio 实时播放器 + 8D 环绕空间声场图谱
+ * 纯 TS Web Audio 实时播放器 + 7 态多维空间声场引擎
  *
- * 复用一次解码得到的 `AudioBuffer` 同时完成：
+ * 与离线导出器共用同一套 `AudioFxProcessorChain` DSP 拓扑：
  * 1. Web Worker 离线 PCM/FFT/节拍/波形分析；
  * 2. 裁剪区间精确循环（`[trimStartSec, trimEndSec]`）与首尾平滑淡入淡出（`fadeInSec / fadeOutSec`）；
- * 3. 一键 8D 环绕（`StereoPannerNode` 平滑左右环绕 + `ConvolverNode` 立体声空间混响）；
- * 4. 当特殊音频容器触发 `decodeAudioData` 失败时，自动降级为 `HTMLAudioElement` 接入同一套 8D 声场图谱，绝不静默失声。
+ * 3. 原声 / 8D 环绕 / Live 场馆 / 深夜黑胶 Lo-Fi / Slowed + Reverb / 隔壁房间闷响 / 超重低音实时无爆音切换；
+ * 4. Slowed 模式下自动按 `playbackRate` 映射播放头时钟，保证歌词、进度条与鼓点零漂移；
+ * 5. 特殊封装音频触发 `decodeAudioData` 失败时，自动降级为 `HTMLAudioElement` 接入同一声场图谱，绝不静默失声。
  */
 export class WebAudioMusicPlayer {
   private audioCtx: AudioContext | null = null;
@@ -100,18 +94,13 @@ export class WebAudioMusicPlayer {
   private fallbackBlobUrl: string | null = null;
 
   private fadeGain: GainNode | null = null;
-  private dryGain: GainNode | null = null;
-  private wetGain: GainNode | null = null;
+  private fxChain: AudioFxProcessorChain | null = null;
   private masterGain: GainNode | null = null;
-  private convolver: ConvolverNode | null = null;
-  private panner: StereoPannerNode | null = null;
   private analyser: AnalyserNode | null = null;
   private liveFreqBins: Uint8Array<ArrayBuffer> | null = null;
 
   private trim: AudioTrimRange = { startSec: 0, endSec: 0, fadeInSec: 2, fadeOutSec: 2 };
-  private enable8D = true;
-  private panSpeedHz = 0.16;
-  private reverbMix = 0.28;
+  private fxState: AudioFxState = resolveAudioFxState({ preset: '8d-orbit' });
   private volume = 1;
   private isMutedState = false;
 
@@ -151,15 +140,22 @@ export class WebAudioMusicPlayer {
   }
 
   /**
-   * 返回已解码的原始 AudioBuffer（供离线导出渲染与预览 100% 一致的 8D 与裁剪淡入淡出音轨）
+   * 返回已解码的原始 AudioBuffer（供离线导出渲染与预览 100% 一致的多声场音轨）
    */
   public get decodedBuffer(): AudioBuffer | null {
     return this.audioBuffer;
   }
 
   /**
+   * 返回当前生效的完整多声场配置快照
+   */
+  public get audioFxState(): AudioFxState {
+    return { ...this.fxState };
+  }
+
+  /**
    * 解码音频字节流并在独立 Web Worker 中提取真实波形、FFT 与鼓点时间轴；
-   * 若 `decodeAudioData` 无法解码特殊封装格式，自动降级为 `HTMLAudioElement` 接入 8D 图谱兜底出声。
+   * 若 `decodeAudioData` 无法解码特殊封装格式，自动降级为 `HTMLAudioElement` 接入多声场图谱兜底出声。
    *
    * @param rawBytes 原始音频文件二进制字节
    * @param mimeType 可选 MIME 类型（用于降级构造 Blob 播放源）
@@ -167,6 +163,7 @@ export class WebAudioMusicPlayer {
   public async loadAudioBytes(rawBytes: ArrayBuffer, mimeType = ''): Promise<AnalyzedAudioTrack> {
     const generation = ++this.loadGeneration;
     this.stopSourceNode();
+    this.fxChain?.stopVinylNoise();
     this.releaseFallbackMedia();
     this.isPlayingState = false;
 
@@ -186,12 +183,10 @@ export class WebAudioMusicPlayer {
       this.pausedOffsetSec = bounds.trimStartSec;
       return analyzed;
     } catch {
-      // 主解码器拒绝特殊 MP3/M4A 封装时，降级至 Chromium 原生媒体解码器接入同一 8D 音频图谱。
       if (generation !== this.loadGeneration || this.isDisposed) {
         throw new Error('音频加载已被新任务取代。');
       }
-      const fallbackTrack = await this.loadViaMediaElementFallback(rawBytes, mimeType, generation);
-      return fallbackTrack;
+      return await this.loadViaMediaElementFallback(rawBytes, mimeType, generation);
     }
   }
 
@@ -201,6 +196,7 @@ export class WebAudioMusicPlayer {
   public clearTrack(): void {
     this.loadGeneration += 1;
     this.stopSourceNode();
+    this.fxChain?.stopVinylNoise();
     this.releaseFallbackMedia();
     this.isPlayingState = false;
     this.audioBuffer = null;
@@ -258,38 +254,68 @@ export class WebAudioMusicPlayer {
   }
 
   /**
-   * 实时更新 8D 环绕开关、旋转频率与空间混响干湿比（无缝平滑过渡，零爆音）
+   * 实时切换或微调多维空间声场音效（平滑渐变无爆音；倍速变化时自动重锚时钟零跳变）
    *
-   * @param enable8D 是否启用 8D 环绕
-   * @param panSpeedHz 环绕旋转频率（Hz）
-   * @param reverbMix 空间混响干湿比（0~1）
+   * @param input 目标声场预设、强度与慢放倍速
    */
-  public setSpatial8D(enable8D: boolean, panSpeedHz = 0.16, reverbMix = 0.28): void {
-    this.enable8D = enable8D;
-    this.panSpeedHz = panSpeedHz > 0 ? panSpeedHz : 0.16;
-    this.reverbMix = Math.min(1, Math.max(0, reverbMix));
+  public setAudioFx(input: UpdateAudioFxInput): void {
+    const nextState = resolveAudioFxState({
+      preset:
+        input.preset ?? (input.enable8D !== undefined ? (input.enable8D ? '8d-orbit' : 'off') : this.fxState.preset),
+      intensity: input.intensity ?? this.fxState.intensity,
+      playbackRate: input.playbackRate ?? this.fxState.playbackRate,
+      panSpeedHz: input.panSpeedHz ?? this.fxState.panSpeedHz,
+      reverbMix: input.reverbMix ?? this.fxState.reverbMix,
+    });
 
     const ctx = this.audioCtx;
-    if (!ctx || !this.dryGain || !this.wetGain || !this.panner) {
-      return;
+    const rateChanged = Math.abs(nextState.playbackRate - this.fxState.playbackRate) > 0.0005;
+
+    // 播放中变更倍速（如切换 Slowed + Reverb 或拖动倍速滑块）前先锚定当前曲目时刻，避免播放头跳变。
+    if (rateChanged && this.isPlayingState && ctx && !this.fallbackMediaEl) {
+      const currentSongSec = this.getCurrentTime();
+      this.startedContextAt = ctx.currentTime;
+      this.startedOffsetSec = currentSongSec;
     }
-    const now = ctx.currentTime;
-    const wet = this.enable8D ? this.reverbMix * 0.42 : 0;
-    const dry = this.enable8D ? 1 - wet * 0.35 : 1;
-    this.dryGain.gain.cancelScheduledValues(now);
-    this.wetGain.gain.cancelScheduledValues(now);
-    this.dryGain.gain.setTargetAtTime(dry, now, 0.03);
-    this.wetGain.gain.setTargetAtTime(wet, now, 0.03);
-    if (!this.enable8D) {
-      this.panner.pan.cancelScheduledValues(now);
-      this.panner.pan.setTargetAtTime(0, now, 0.03);
+
+    this.fxState = nextState;
+
+    if (rateChanged) {
+      if (this.sourceNode && ctx) {
+        const now = ctx.currentTime;
+        this.sourceNode.playbackRate.cancelScheduledValues(now);
+        this.sourceNode.playbackRate.setTargetAtTime(nextState.playbackRate, now, 0.04);
+      }
+      if (this.fallbackMediaEl) {
+        this.applyFallbackPlaybackRate(this.fallbackMediaEl, nextState.playbackRate);
+      }
     }
+
+    if (this.fxChain) {
+      const dsp = this.fxChain.applyState(nextState, true);
+      if (this.isPlayingState && dsp.vinylNoiseGain > 0.001) {
+        this.fxChain.ensureVinylNoiseRunning(ctx?.currentTime ?? 0);
+      } else {
+        this.fxChain.stopVinylNoise();
+      }
+    }
+  }
+
+  /**
+   * 兼容旧版 8D 开关调用，内部委托给 `setAudioFx`
+   */
+  public setSpatial8D(enable8D: boolean, panSpeedHz = 0.16, reverbMix = 0.28): void {
+    this.setAudioFx({
+      preset: enable8D ? '8d-orbit' : 'off',
+      panSpeedHz,
+      reverbMix,
+    });
   }
 
   /**
    * 启动或恢复真实音频循环播放，并在返回前确认 `AudioContext` 处于 running 态
    *
-   * @param fromSec 可选指定起播时刻（秒）
+   * @param fromSec 可选指定起播时刻（原曲秒数）
    */
   public async play(fromSec?: number): Promise<boolean> {
     if (!this.hasLoadedTrack || !this.analyzedTrack || this.isDisposed) {
@@ -310,7 +336,6 @@ export class WebAudioMusicPlayer {
     const startSec =
       requested < bounds.trimStartSec || requested >= bounds.trimEndSec - 0.05 ? bounds.trimStartSec : requested;
 
-    // 起播前复位淡入淡出增益，防止上次在边缘暂停导致增益停留在极小值。
     if (this.fadeGain) {
       const now = ctx.currentTime;
       const fromStart = Math.max(0, startSec - bounds.trimStartSec);
@@ -320,7 +345,17 @@ export class WebAudioMusicPlayer {
     }
     this.applyMasterGain();
 
+    const dsp = this.fxChain ? this.fxChain.applyState(this.fxState, false) : computeAudioFxDspParameters(this.fxState);
+    if (this.fxChain) {
+      if (dsp.vinylNoiseGain > 0.001) {
+        this.fxChain.ensureVinylNoiseRunning(ctx.currentTime);
+      } else {
+        this.fxChain.stopVinylNoise();
+      }
+    }
+
     if (this.fallbackMediaEl) {
+      this.applyFallbackPlaybackRate(this.fallbackMediaEl, this.fxState.playbackRate);
       this.fallbackMediaEl.currentTime = startSec;
       try {
         await this.fallbackMediaEl.play();
@@ -328,6 +363,7 @@ export class WebAudioMusicPlayer {
         return true;
       } catch {
         this.isPlayingState = false;
+        this.fxChain?.stopVinylNoise();
         return false;
       }
     }
@@ -345,6 +381,7 @@ export class WebAudioMusicPlayer {
       return;
     }
     this.pausedOffsetSec = this.getCurrentTime();
+    this.fxChain?.stopVinylNoise();
     if (this.fallbackMediaEl) {
       this.fallbackMediaEl.pause();
     } else {
@@ -354,7 +391,7 @@ export class WebAudioMusicPlayer {
   }
 
   /**
-   * 精确跳转到裁剪区间内的任意时刻
+   * 精确跳转到裁剪区间内的任意时刻（原曲秒数）
    *
    * @param targetSec 目标时刻（秒）
    */
@@ -378,7 +415,7 @@ export class WebAudioMusicPlayer {
   }
 
   /**
-   * 获取当前播放头精确时刻（秒），自动按裁剪区间循环折叠
+   * 获取当前播放头对应的原曲精确时刻（秒），自动按播放倍速与裁剪区间循环折叠
    */
   public getCurrentTime(): number {
     if (!this.analyzedTrack) {
@@ -399,15 +436,15 @@ export class WebAudioMusicPlayer {
     }
 
     const clipLen = Math.max(0.1, bounds.trimEndSec - bounds.trimStartSec);
-    const elapsed = Math.max(0, this.audioCtx.currentTime - this.startedContextAt);
-    const relative = (this.startedOffsetSec - bounds.trimStartSec + elapsed) % clipLen;
+    const elapsedSongSec = Math.max(0, (this.audioCtx.currentTime - this.startedContextAt) * this.fxState.playbackRate);
+    const relative = (this.startedOffsetSec - bounds.trimStartSec + elapsedSongSec) % clipLen;
     return bounds.trimStartSec + relative;
   }
 
   /**
    * 更新实时 8D 方位与裁剪首尾平滑淡入淡出，并返回当前帧音画联动特征
    *
-   * @param timeSec 当前渲染时刻（秒）
+   * @param timeSec 当前原曲渲染时刻（秒）
    * @param animated 是否处于播放动态态
    */
   public sampleFrame(timeSec: number, animated: boolean): EngineAudioFrame | null {
@@ -416,37 +453,54 @@ export class WebAudioMusicPlayer {
       return null;
     }
 
+    const is8D = this.fxState.preset === '8d-orbit';
+    const dspParams = computeAudioFxDspParameters(this.fxState);
     const analyzedFrame = sampleAnalyzedAudioFrame(track, timeSec, {
-      enable8D: this.enable8D,
-      panSpeedHz: this.panSpeedHz,
+      enable8D: is8D,
+      panSpeedHz: this.fxState.panSpeedHz,
       trim: this.trim,
       animated,
     });
 
     const ctx = this.audioCtx;
-    if (this.isPlayingState && ctx && this.panner && this.fadeGain) {
+    if (this.isPlayingState && ctx && this.fxChain && this.fadeGain) {
       const now = ctx.currentTime;
-      this.panner.pan.setTargetAtTime(this.enable8D ? analyzedFrame.pan : 0, now, 0.04);
+      const panTarget =
+        dspParams.spatialPanDepth > 0.001
+          ? Math.sin(timeSec * Math.PI * 2 * this.fxState.panSpeedHz) * dspParams.spatialPanDepth
+          : 0;
+      this.fxChain.pannerNode.pan.setTargetAtTime(panTarget, now, 0.04);
 
-      // 计算裁剪首尾平滑淡入淡出增益包络
-      const clipLen = Math.max(0.5, analyzedFrame.trimEndSec - analyzedFrame.trimStartSec);
-      const maxFade = clipLen * 0.35;
+      const rate = Math.max(0.5, this.fxState.playbackRate);
+      const outputClipLen = Math.max(0.5, (analyzedFrame.trimEndSec - analyzedFrame.trimStartSec) / rate);
+      const maxFade = outputClipLen * 0.35;
       const fadeIn = Math.min(maxFade, Math.max(0, this.trim.fadeInSec));
       const fadeOut = Math.min(maxFade, Math.max(0, this.trim.fadeOutSec));
-      const fromStart = Math.max(0, timeSec - analyzedFrame.trimStartSec);
-      const toEnd = Math.max(0, analyzedFrame.trimEndSec - timeSec);
+      const fromStartWall = Math.max(0, (timeSec - analyzedFrame.trimStartSec) / rate);
+      const toEndWall = Math.max(0, (analyzedFrame.trimEndSec - timeSec) / rate);
 
       let gain = 1;
-      if (fadeIn > 0.05 && fromStart < fadeIn) {
-        gain = Math.min(gain, Math.max(0.12, fromStart / fadeIn));
+      if (fadeIn > 0.05 && fromStartWall < fadeIn) {
+        gain = Math.min(gain, Math.max(0.12, fromStartWall / fadeIn));
       }
-      if (fadeOut > 0.05 && toEnd < fadeOut) {
-        gain = Math.min(gain, Math.max(0.08, toEnd / fadeOut));
+      if (fadeOut > 0.05 && toEndWall < fadeOut) {
+        gain = Math.min(gain, Math.max(0.08, toEndWall / fadeOut));
       }
       this.fadeGain.gain.setTargetAtTime(gain, now, 0.03);
     }
 
-    // 播放中叠加实时 AnalyserNode 响应，让现场低频瞬态更跟手，同时兼顾降级态真实频谱驱动
+    const bassBoost = dspParams.visualBassBoost;
+    const applyVisualFx = (frame: EngineAudioFrame): EngineAudioFrame => {
+      if (bassBoost <= 1.001) {
+        return frame;
+      }
+      return {
+        ...frame,
+        bass: Math.min(1, frame.bass * bassBoost),
+        beat: Math.min(1, frame.beat * (1 + (bassBoost - 1) * 0.75)),
+      };
+    };
+
     if (this.isPlayingState && this.analyser && this.liveFreqBins) {
       this.analyser.getByteFrequencyData(this.liveFreqBins);
       const liveBass = (this.liveFreqBins[1]! + this.liveFreqBins[2]! + this.liveFreqBins[3]!) / (3 * 255);
@@ -467,17 +521,17 @@ export class WebAudioMusicPlayer {
         blendedSpectrum[i] = Math.max(0.05, analyzedFrame.spectrum[i]! * baseWeight + liveVal * liveWeight);
       }
 
-      return {
+      return applyVisualFx({
         ...analyzedFrame,
         bass: analyzedFrame.bass * baseWeight + liveBass * liveWeight,
         mid: analyzedFrame.mid * baseWeight + liveMid * liveWeight,
         high: analyzedFrame.high * baseWeight + liveHigh * liveWeight,
         beat: isFallbackMode ? Math.min(1, liveBass * 1.15) : analyzedFrame.beat,
         spectrum: blendedSpectrum,
-      };
+      });
     }
 
-    return analyzedFrame;
+    return applyVisualFx(analyzedFrame);
   }
 
   /**
@@ -490,6 +544,8 @@ export class WebAudioMusicPlayer {
     this.isDisposed = true;
     this.loadGeneration += 1;
     this.stopSourceNode();
+    this.fxChain?.dispose();
+    this.fxChain = null;
     this.releaseFallbackMedia();
     this.isPlayingState = false;
     this.audioBuffer = null;
@@ -502,17 +558,30 @@ export class WebAudioMusicPlayer {
       this.audioCtx = null;
     }
     this.fadeGain = null;
-    this.dryGain = null;
-    this.wetGain = null;
     this.masterGain = null;
-    this.convolver = null;
-    this.panner = null;
     this.analyser = null;
     this.liveFreqBins = null;
   }
 
   /**
-   * 当 `decodeAudioData` 不支持某些特殊封装时，降级通过 HTMLAudioElement 接入同一 8D 声场管线
+   * 降级 HTMLAudioElement 模式下同步播放速率并关闭音高保持，还原真实 Slowed 降调听感
+   */
+  private applyFallbackPlaybackRate(mediaEl: HTMLAudioElement, rate: number): void {
+    const extendedEl = mediaEl as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    if ('preservesPitch' in extendedEl) {
+      extendedEl.preservesPitch = false;
+    }
+    if ('webkitPreservesPitch' in extendedEl) {
+      extendedEl.webkitPreservesPitch = false;
+    }
+    mediaEl.playbackRate = rate;
+  }
+
+  /**
+   * 当 `decodeAudioData` 不支持某些特殊封装时，降级通过 HTMLAudioElement 接入同一多声场管线
    */
   private async loadViaMediaElementFallback(
     rawBytes: ArrayBuffer,
@@ -526,6 +595,7 @@ export class WebAudioMusicPlayer {
     mediaEl.preload = 'auto';
     mediaEl.loop = true;
     mediaEl.src = blobUrl;
+    this.applyFallbackPlaybackRate(mediaEl, this.fxState.playbackRate);
 
     await new Promise<void>((resolve, reject) => {
       const cleanup = (): void => {
@@ -608,7 +678,7 @@ export class WebAudioMusicPlayer {
   }
 
   /**
-   * 懒初始化 Web Audio 8D 空间声场与实时分析图谱
+   * 懒初始化 Web Audio 多声场处理链与实时分析图谱
    */
   private ensureAudioGraph(): AudioContext {
     if (this.audioCtx) {
@@ -623,48 +693,30 @@ export class WebAudioMusicPlayer {
     const fadeGain = ctx.createGain();
     fadeGain.gain.value = 1;
 
-    const wet = this.enable8D ? this.reverbMix * 0.42 : 0;
-    const dry = this.enable8D ? 1 - wet * 0.35 : 1;
-
-    const dryGain = ctx.createGain();
-    dryGain.gain.value = dry;
-    const wetGain = ctx.createGain();
-    wetGain.gain.value = wet;
-
-    const convolver = ctx.createConvolver();
-    convolver.buffer = buildProceduralHallImpulse(ctx);
-
-    const panner = ctx.createStereoPanner();
-    panner.pan.value = 0;
+    const fxChain = new AudioFxProcessorChain(ctx);
+    fxChain.applyState(this.fxState, false);
 
     const masterGain = ctx.createGain();
     masterGain.gain.value = this.isMutedState ? 0 : this.volume;
 
-    // 拓扑：source -> analyser -> fadeGain -> (dryGain + convolver -> wetGain) -> panner -> masterGain -> destination
+    // 拓扑：source -> analyser -> fadeGain -> fxChain (EQ + 混响 + 8D + 黑胶纹理 + 限幅) -> masterGain -> destination
     analyser.connect(fadeGain);
-    fadeGain.connect(dryGain);
-    fadeGain.connect(convolver);
-    convolver.connect(wetGain);
-    dryGain.connect(panner);
-    wetGain.connect(panner);
-    panner.connect(masterGain);
+    fadeGain.connect(fxChain.inputNode);
+    fxChain.outputNode.connect(masterGain);
     masterGain.connect(ctx.destination);
 
     this.audioCtx = ctx;
     this.analyser = analyser;
     this.fadeGain = fadeGain;
-    this.dryGain = dryGain;
-    this.wetGain = wetGain;
+    this.fxChain = fxChain;
     this.masterGain = masterGain;
-    this.convolver = convolver;
-    this.panner = panner;
     this.liveFreqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
 
     return ctx;
   }
 
   /**
-   * 从指定偏移时刻启动新的 `AudioBufferSourceNode` 并精确锁定裁剪循环区间
+   * 从指定偏移时刻启动新的 `AudioBufferSourceNode` 并精确锁定裁剪循环区间与当前倍速
    */
   private startBufferFrom(offsetSec: number): void {
     if (!this.audioBuffer || !this.analyzedTrack || !this.audioCtx || !this.analyser) {
@@ -675,6 +727,7 @@ export class WebAudioMusicPlayer {
     const bounds = resolveEffectiveClipBounds(this.analyzedTrack.durationSec, this.trim);
     const source = this.audioCtx.createBufferSource();
     source.buffer = this.audioBuffer;
+    source.playbackRate.value = this.fxState.playbackRate;
     source.loop = true;
     source.loopStart = bounds.trimStartSec;
     source.loopEnd = Math.min(this.audioBuffer.duration, bounds.trimEndSec);

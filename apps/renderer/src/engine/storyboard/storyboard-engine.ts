@@ -1,0 +1,304 @@
+import { DEFAULT_MUSIC_STORYBOARD, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
+import type {
+  DetectedAudioSection,
+  MusicStoryboardSection,
+  MusicStoryboardSectionPatch,
+  MusicVisualScene,
+  MusicVisualShaderId,
+  MusicVisualStoryboard,
+  ThemePalette,
+} from '@prism-reel/shared';
+
+import { createPostFxForPreset, resolvePostFxConfig } from '../webgl/post-fx';
+import type { ShaderTransitionSpec } from '../webgl/shader-renderer';
+
+type BuiltinShaderId = Exclude<MusicVisualShaderId, 'custom'>;
+
+/**
+ * 确定性分镜时间轴在任意时刻 `t` 的求值结果（同时驱动实时 60fps 舞台与 1080p60 离线导出）
+ */
+export interface EvaluatedStoryboardFrame {
+  /**
+   * 当前时刻生效的完整渲染场景（已叠加分镜段落覆写与保护字段）
+   */
+  activeScene: MusicVisualScene;
+
+  /**
+   * 处于跨段转场窗口时返回确定性双着色器转场描述符，否则为 null
+   */
+  transition: ShaderTransitionSpec | null;
+
+  /**
+   * 当前命中分镜段落（未启用分镜时为 null）
+   */
+  activeSection: MusicStoryboardSection | null;
+
+  /**
+   * 当前命中分镜段落索引（未启用时为 -1）
+   */
+  activeIndex: number;
+}
+
+const INSPIRATION_PALETTE_MAP = new Map<BuiltinShaderId, ThemePalette>(
+  MUSIC_VISUAL_INSPIRATIONS.map((item) => [item.scene.shaderId as BuiltinShaderId, item.scene.palette])
+);
+
+/**
+ * 规整整曲分镜配置，缺省或无效时返回严格关闭态
+ */
+export const resolveStoryboardConfig = (raw?: Partial<MusicVisualStoryboard> | null): MusicVisualStoryboard => {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.sections)) {
+    return { ...DEFAULT_MUSIC_STORYBOARD, sections: [] };
+  }
+
+  return {
+    enabled: raw.enabled === true && raw.sections.length > 0,
+    ...(raw.summary ? { summary: raw.summary } : {}),
+    advisor: raw.advisor === 'ai-director' ? 'ai-director' : 'energy-director',
+    sections: raw.sections.map((section) => ({
+      ...section,
+      scenePatch: {
+        ...section.scenePatch,
+        ...(section.scenePatch.palette ? { palette: { ...section.scenePatch.palette } } : {}),
+      },
+    })),
+  };
+};
+
+/**
+ * 将单个分镜段落的增量补丁安全合并到基础舞台场景上（保留用户画幅、安全区、水印、智能封面与歌词偏移）
+ *
+ * @param baseScene 项目基准场景配置
+ * @param patch 目标分镜段落的增量视觉覆写
+ */
+export const applySectionPatchToScene = (
+  baseScene: MusicVisualScene,
+  patch: MusicStoryboardSectionPatch
+): MusicVisualScene => {
+  const nextShaderId: MusicVisualShaderId = patch.shaderId ?? baseScene.shaderId;
+  const switchedAwayFromCustom = patch.shaderId !== undefined && baseScene.shaderId === 'custom';
+  const nextPostFx = patch.postFxPreset
+    ? createPostFxForPreset(patch.postFxPreset)
+    : resolvePostFxConfig(baseScene.postFx);
+
+  const merged: MusicVisualScene = {
+    ...baseScene,
+    shaderId: nextShaderId,
+    palette: {
+      ...baseScene.palette,
+      ...(patch.palette ?? {}),
+    },
+    foregroundMode: patch.foregroundMode ?? baseScene.foregroundMode,
+    lyricStyle: patch.lyricStyle ?? baseScene.lyricStyle,
+    intensity: patch.intensity ?? baseScene.intensity,
+    speed: patch.speed ?? baseScene.speed,
+    postFx: nextPostFx,
+  };
+
+  if (switchedAwayFromCustom) {
+    delete merged.customFragmentShader;
+  }
+
+  return merged;
+};
+
+/**
+ * 离线能量节拍导演：在未配置本地大模型或离线状态下，根据歌曲自动切分段落一键编排富有电影起承转合的整曲 MV 分镜剧本
+ *
+ * @param baseScene 项目当前基础场景
+ * @param detectedSections 由离线分析器切分出的歌曲情绪结构段
+ */
+export const buildRuleBasedStoryboard = (
+  baseScene: MusicVisualScene,
+  detectedSections: readonly DetectedAudioSection[]
+): MusicVisualStoryboard => {
+  const baseBuiltin: BuiltinShaderId = baseScene.shaderId === 'custom' ? 'ocean-glow' : baseScene.shaderId;
+  const pickPalette = (shaderId: BuiltinShaderId): Partial<ThemePalette> => {
+    const matched = INSPIRATION_PALETTE_MAP.get(shaderId);
+    return matched ? { ...matched } : { ...baseScene.palette };
+  };
+
+  const chorusShader: BuiltinShaderId =
+    baseBuiltin === 'sonic-terrain'
+      ? 'spectrum-matrix'
+      : baseBuiltin === 'spectrum-matrix'
+        ? 'sonic-terrain'
+        : 'sonic-terrain';
+  const verseShader: BuiltinShaderId =
+    baseBuiltin === 'prism-aurora' ? 'ocean-glow' : baseBuiltin === 'rain-glass' ? 'rain-glass' : 'prism-aurora';
+  const preChorusShader: BuiltinShaderId = baseBuiltin === 'vinyl-orbit' ? 'prism-aurora' : 'vinyl-orbit';
+  const bridgeShader: BuiltinShaderId = baseBuiltin === 'rain-glass' ? 'prism-aurora' : 'rain-glass';
+
+  const preserveHiddenLyrics = baseScene.lyricStyle === 'hidden';
+
+  const sections: MusicStoryboardSection[] = detectedSections.map((seg) => {
+    let patch: MusicStoryboardSectionPatch;
+    let transition: MusicStoryboardSection['transition'];
+    let transitionSec: number;
+
+    switch (seg.kind) {
+      case 'intro':
+        patch = {
+          shaderId: baseBuiltin,
+          palette: { ...baseScene.palette },
+          foregroundMode: baseScene.foregroundMode,
+          lyricStyle: preserveHiddenLyrics ? 'hidden' : 'cinema-line',
+          intensity: 0.78,
+          speed: 0.78,
+          postFxPreset: 'cinema',
+        };
+        transition = 'crossfade';
+        transitionSec = 0.7;
+        break;
+      case 'pre-chorus':
+        patch = {
+          shaderId: preChorusShader,
+          palette: pickPalette(preChorusShader),
+          foregroundMode: 'sound-rail',
+          lyricStyle: preserveHiddenLyrics ? 'hidden' : 'focus-depth',
+          intensity: 1.18,
+          speed: 1.12,
+          postFxPreset: 'cinema',
+        };
+        transition = 'zoom-cut';
+        transitionSec = 0.65;
+        break;
+      case 'chorus':
+        patch = {
+          shaderId: chorusShader,
+          palette: pickPalette(chorusShader),
+          foregroundMode: 'minimal-cinema',
+          lyricStyle: preserveHiddenLyrics ? 'hidden' : 'editorial-kinetic',
+          intensity: 1.45,
+          speed: 1.28,
+          postFxPreset: 'live-punch',
+        };
+        transition = 'beat-flash';
+        transitionSec = 0.6;
+        break;
+      case 'bridge':
+        patch = {
+          shaderId: bridgeShader,
+          palette: pickPalette(bridgeShader),
+          foregroundMode: 'vinyl-disc',
+          lyricStyle: preserveHiddenLyrics ? 'hidden' : 'focus-depth',
+          intensity: 0.88,
+          speed: 0.84,
+          postFxPreset: 'cinema',
+        };
+        transition = 'crossfade';
+        transitionSec = 0.85;
+        break;
+      case 'outro':
+        patch = {
+          shaderId: baseBuiltin,
+          palette: { ...baseScene.palette },
+          foregroundMode: baseScene.foregroundMode,
+          lyricStyle: preserveHiddenLyrics ? 'hidden' : 'cinema-line',
+          intensity: 0.72,
+          speed: 0.72,
+          postFxPreset: 'cinema',
+        };
+        transition = 'crossfade';
+        transitionSec = 0.9;
+        break;
+      default:
+        patch = {
+          shaderId: verseShader,
+          palette: pickPalette(verseShader),
+          foregroundMode: baseScene.foregroundMode,
+          lyricStyle: preserveHiddenLyrics ? 'hidden' : 'focus-depth',
+          intensity: 1.02,
+          speed: 0.96,
+          postFxPreset: 'cinema',
+        };
+        transition = 'crossfade';
+        transitionSec = 0.75;
+        break;
+    }
+
+    return {
+      id: seg.id,
+      kind: seg.kind,
+      label: seg.label,
+      startSec: seg.startSec,
+      endSec: seg.endSec,
+      avgEnergy: seg.avgEnergy,
+      transition,
+      transitionSec,
+      scenePatch: patch,
+    };
+  });
+
+  return {
+    enabled: sections.length > 0,
+    summary: `已依据能量曲线与鼓点自动编排 ${sections.length} 段整曲 MV 分镜，副歌 Drop 自动触发强拍闪切与杂志大字爆发`,
+    advisor: 'energy-director',
+    sections,
+  };
+};
+
+/**
+ * 确定性分镜时间轴求值器：给定任意曲目时刻 `timeSec`，零帧间状态推导当前段落场景与跨段双着色器转场参数
+ *
+ * 严格遵循 `renderAt(t)` 确定性原则，保证实时播放、任意拖动时间轴与离线 1080p60 导出逐帧 100% 一致。
+ *
+ * @param baseScene 项目基准场景配置（含可选 `storyboard`）
+ * @param timeSec 当前曲目时刻（秒）
+ */
+export const evaluateStoryboardAtTime = (baseScene: MusicVisualScene, timeSec: number): EvaluatedStoryboardFrame => {
+  const storyboard = baseScene.storyboard;
+  if (!storyboard?.enabled || storyboard.sections.length === 0) {
+    return {
+      activeScene: baseScene,
+      transition: null,
+      activeSection: null,
+      activeIndex: -1,
+    };
+  }
+
+  const sections = storyboard.sections;
+  const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
+
+  // 定位当前时刻命中的分镜段（边界外安全夹紧到首段或末段）
+  let activeIndex = 0;
+  for (let i = 0; i < sections.length; i += 1) {
+    if (safeTime >= sections[i]!.startSec - 0.0001) {
+      activeIndex = i;
+    } else {
+      break;
+    }
+  }
+
+  const activeSection = sections[activeIndex]!;
+  const activeScene = applySectionPatchToScene(baseScene, activeSection.scenePatch);
+
+  // 当处于新段落入段转场窗口内，驱动 2-Pass FBO 双着色器平滑溶解 / 强拍闪切 / 推拉穿梭转场
+  if (activeIndex > 0) {
+    const elapsedInSection = safeTime - activeSection.startSec;
+    const sectionSpan = Math.max(0.5, activeSection.endSec - activeSection.startSec);
+    const effectiveTransSec = Math.min(activeSection.transitionSec, sectionSpan * 0.45);
+    if (elapsedInSection >= 0 && elapsedInSection < effectiveTransSec && effectiveTransSec > 0.05) {
+      const prevSection = sections[activeIndex - 1]!;
+      const fromScene = applySectionPatchToScene(baseScene, prevSection.scenePatch);
+      const progress = Math.min(1, Math.max(0, elapsedInSection / effectiveTransSec));
+      return {
+        activeScene,
+        transition: {
+          fromScene,
+          progress,
+          style: activeSection.transition,
+        },
+        activeSection,
+        activeIndex,
+      };
+    }
+  }
+
+  return {
+    activeScene,
+    transition: null,
+    activeSection,
+    activeIndex,
+  };
+};

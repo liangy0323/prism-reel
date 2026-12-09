@@ -28,7 +28,7 @@
 
         <p class="export-dialog__hint">
           <lucide-icon icon="ShieldCheck" :size="13" aria-hidden="true" />
-          <span>本地 FFmpeg 零拷贝渲染（H.264 yuv420p + AAC），自动隐藏平台安全区参考线，无任何水印。</span>
+          <span>GPU 一步合成直出 YUV420p + 本地 FFmpeg 硬件编码（H.264 + AAC），自动隐藏平台安全区，零水印。</span>
         </p>
 
         <div class="export-dialog__group">
@@ -61,6 +61,7 @@
                 @click="selectedFps = fpsOpt.value"
               >
                 <span class="export-dialog__seg-title">{{ fpsOpt.label }}</span>
+                <span class="export-dialog__seg-sub">{{ fpsOpt.desc }}</span>
               </button>
             </div>
           </div>
@@ -80,6 +81,31 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <div class="export-dialog__accel-row">
+          <div class="export-dialog__accel-info">
+            <circle-loading v-if="isProbingCapabilities" :size="12" />
+            <lucide-icon
+              v-else
+              icon="Zap"
+              :size="13"
+              class="export-dialog__accel-icon"
+              :class="{ 'export-dialog__accel-icon--active': effectiveHardwareAccel }"
+              aria-hidden="true"
+            />
+            <span class="export-dialog__accel-text">{{ accelStatusLabel }}</span>
+          </div>
+          <button
+            v-if="hasHardwareEncoder"
+            type="button"
+            class="export-dialog__accel-toggle"
+            :class="{ 'export-dialog__accel-toggle--active': preferHardwareEncoder }"
+            :aria-pressed="preferHardwareEncoder"
+            @click="preferHardwareEncoder = !preferHardwareEncoder"
+          >
+            {{ preferHardwareEncoder ? '硬件加速已开启' : '改用 CPU 编码' }}
+          </button>
         </div>
 
         <div v-if="!hasAudioTrack" class="export-dialog__group">
@@ -155,7 +181,7 @@
         </div>
 
         <p class="export-dialog__sub-note">
-          采用 MessagePort Transferable 零拷贝与 3 帧 Credit Window 背压通道，保持内存平稳不卡顿。
+          {{ activePipelineSummary }}
         </p>
       </template>
 
@@ -169,6 +195,7 @@
             <p class="export-dialog__done-sub">
               {{ result.width }}×{{ result.height }} · {{ result.fps }}fps · {{ formatBytes(result.fileSizeBytes) }} ·
               用时 {{ (result.durationMs / 1000).toFixed(1) }}s
+              <template v-if="result.encoder"> · {{ result.encoder.label }}</template>
             </p>
           </div>
         </div>
@@ -225,15 +252,21 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { AspectRatio, ExportQualityPreset, ExportResolutionPreset } from '@prism-reel/shared';
+import type {
+  AspectRatio,
+  ExportCapabilities,
+  ExportQualityPreset,
+  ExportResolutionPreset,
+  MusicAudioFxPreset,
+} from '@prism-reel/shared';
 
 import BaseDialog from '@/components/base/base-dialog/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import { resolveExportDimensions } from '@/engine';
+import { resolveExportDimensions, resolveExportedClipDurationSec } from '@/engine';
 import type { ExportProgressSnapshot, ExportRunResult } from '@/utils';
 
-import { formatTimecode } from '../../../utils/format-helpers';
+import { formatTimecode, getAudioFxPresetMeta } from '../../../utils/format-helpers';
 
 /**
  * 导出弹窗发起导出时向上提交的用户参数选择
@@ -242,6 +275,7 @@ export interface ExportDialogStartPayload {
   resolution: ExportResolutionPreset;
   fps: 30 | 60;
   quality: ExportQualityPreset;
+  preferHardwareEncoder: boolean;
   outputPath?: string;
   noAudioDurationSec: number;
 }
@@ -252,7 +286,8 @@ const props = defineProps<{
   aspectRatio: AspectRatio;
   defaultFps: 30 | 60;
   hasAudioTrack: boolean;
-  enableSpatialAudio: boolean;
+  audioFxPreset: MusicAudioFxPreset;
+  playbackRate: number;
   trimStartSec: number;
   trimEndSec: number;
   fadeInSec: number;
@@ -272,8 +307,11 @@ const emit = defineEmits<{
 }>();
 
 const selectedResolution = ref<ExportResolutionPreset>('1080p');
-const selectedFps = ref<30 | 60>(props.defaultFps);
+const selectedFps = ref<30 | 60>(30);
 const selectedQuality = ref<ExportQualityPreset>('high');
+const preferHardwareEncoder = ref<boolean>(true);
+const exportCapabilities = ref<ExportCapabilities | null>(null);
+const isProbingCapabilities = ref<boolean>(false);
 const noAudioDurationSec = ref<number>(15);
 const selectedOutputPath = ref<string>('');
 const isPickingPath = ref(false);
@@ -283,9 +321,9 @@ const resolutionOptions: readonly { value: ExportResolutionPreset; label: string
   { value: '720p', label: '720p 极速', desc: '预览与轻量出片' },
 ];
 
-const fpsOptions: readonly { value: 30 | 60; label: string }[] = [
-  { value: 60, label: '60 fps' },
-  { value: 30, label: '30 fps' },
+const fpsOptions: readonly { value: 30 | 60; label: string; desc: string }[] = [
+  { value: 30, label: '30 fps', desc: '推荐 · 速度 2×' },
+  { value: 60, label: '60 fps', desc: '丝滑高刷' },
 ];
 
 const qualityOptions: readonly { value: ExportQualityPreset; label: string }[] = [
@@ -297,6 +335,30 @@ const qualityOptions: readonly { value: ExportQualityPreset; label: string }[] =
 const noAudioDurationOptions = [5, 15, 30] as const;
 
 const isExporting = computed<boolean>(() => props.status === 'exporting');
+
+const hasHardwareEncoder = computed<boolean>(() => Boolean(exportCapabilities.value?.preferredEncoder.isHardware));
+
+const effectiveHardwareAccel = computed<boolean>(() => hasHardwareEncoder.value && preferHardwareEncoder.value);
+
+const accelStatusLabel = computed<string>(() => {
+  if (isProbingCapabilities.value) {
+    return '正在探测本机 GPU 硬件编码器…';
+  }
+  const preferred = exportCapabilities.value?.preferredEncoder;
+  if (!preferred) {
+    return '自动匹配最佳本地 H.264 编码器（GPU 优先）';
+  }
+  if (!preferred.isHardware) {
+    return `${preferred.label}（已启用 GPU 直出 YUV420p 加速）`;
+  }
+  return preferHardwareEncoder.value ? `${preferred.label} · GPU 直出 YUV420p` : '已切换为 CPU 软件编码 · x264';
+});
+
+const activePipelineSummary = computed<string>(() => {
+  const encLabel = props.progress?.encoder?.label ?? '本地 FFmpeg H.264';
+  const fmtLabel = props.progress?.pixelFormat === 'yuv420p' ? 'GPU 一步合成直出 YUV420p' : 'RGBA 兼容通道';
+  return `${encLabel} · ${fmtLabel}（6 帧背压稳控内存）`;
+});
 
 const dialogTitle = computed<string>(() => {
   if (props.status === 'exporting') {
@@ -312,7 +374,12 @@ const resolvedDims = computed(() => resolveExportDimensions(props.aspectRatio, s
 
 const effectiveDurationSec = computed<number>(() => {
   if (props.hasAudioTrack) {
-    return Math.max(0.5, props.trimEndSec - props.trimStartSec);
+    return resolveExportedClipDurationSec(
+      props.trimStartSec,
+      props.trimEndSec,
+      props.audioFxPreset,
+      props.playbackRate
+    );
   }
   return noAudioDurationSec.value;
 });
@@ -325,19 +392,25 @@ const clipRangeLabel = computed<string>(() => {
   if (!props.hasAudioTrack) {
     return `00:00 - ${formatTimecode(noAudioDurationSec.value)}（共 ${noAudioDurationSec.value}s）`;
   }
-  const dur = Math.max(0.5, props.trimEndSec - props.trimStartSec);
-  return `${formatTimecode(props.trimStartSec)} - ${formatTimecode(props.trimEndSec)}（共 ${dur.toFixed(1)}s）`;
+  const sourceDur = Math.max(0.5, props.trimEndSec - props.trimStartSec);
+  const outputDur = effectiveDurationSec.value;
+  if (props.audioFxPreset === 'slowed-reverb' && Math.abs(outputDur - sourceDur) > 0.05) {
+    return `${formatTimecode(props.trimStartSec)} - ${formatTimecode(props.trimEndSec)}（原 ${sourceDur.toFixed(1)}s → 慢放 ${outputDur.toFixed(1)}s）`;
+  }
+  return `${formatTimecode(props.trimStartSec)} - ${formatTimecode(props.trimEndSec)}（共 ${sourceDur.toFixed(1)}s）`;
 });
 
 const audioSummaryLabel = computed<string>(() => {
   if (!props.hasAudioTrack) {
     return '无音频（纯动态画面）';
   }
+  const meta = getAudioFxPresetMeta(props.audioFxPreset);
+  const rateHint = props.audioFxPreset === 'slowed-reverb' ? ` (${props.playbackRate.toFixed(2)}x)` : '';
   const fadeHint =
     props.fadeInSec > 0.05 || props.fadeOutSec > 0.05
       ? ` · 首尾淡入淡出 ${props.fadeInSec.toFixed(0)}s/${props.fadeOutSec.toFixed(0)}s`
       : '';
-  return `${props.enableSpatialAudio ? '8D 环绕 + 空间混响（与预览一致）' : '原声立体声'}${fadeHint}`;
+  return `${meta.label}${rateHint}${fadeHint}`;
 });
 
 const progressPercent = computed<number>(() => props.progress?.percent ?? 0);
@@ -347,7 +420,10 @@ const formattedPercent = computed<string>(() => `${progressPercent.value.toFixed
 const phaseStatusText = computed<string>(() => {
   const phase = props.progress?.phase;
   if (phase === 'preparing-audio') {
-    return '正在离线渲染 8D 空间混响与淡入淡出音轨…';
+    const meta = getAudioFxPresetMeta(props.audioFxPreset);
+    return props.audioFxPreset === 'off'
+      ? '正在离线准备裁剪与淡入淡出立体声音轨…'
+      : `正在离线渲染「${meta.label}」与淡入淡出音轨…`;
   }
   if (phase === 'finalizing') {
     return '正在封装 MP4 与写入快启索引（faststart）…';
@@ -414,16 +490,38 @@ const handleConfirmStart = (): void => {
     resolution: selectedResolution.value,
     fps: selectedFps.value,
     quality: selectedQuality.value,
+    preferHardwareEncoder: preferHardwareEncoder.value,
     outputPath: targetPath || undefined,
     noAudioDurationSec: noAudioDurationSec.value,
   });
 };
 
+/**
+ * 首次打开导出弹窗时探测并缓存本机可用 GPU 硬件编码器（NVENC / AMD AMF / Intel QSV / MediaFoundation）
+ */
+const loadExportCapabilities = async (): Promise<void> => {
+  if (exportCapabilities.value || isProbingCapabilities.value) {
+    return;
+  }
+  const api = window.electronAPI?.export;
+  if (!api?.getCapabilities) {
+    return;
+  }
+  isProbingCapabilities.value = true;
+  try {
+    exportCapabilities.value = await api.getCapabilities();
+  } catch {
+    // 探测失败时静默回退默认编码策略。
+  } finally {
+    isProbingCapabilities.value = false;
+  }
+};
+
 watch(
   () => visible.value,
   (open) => {
-    if (open && props.status === 'idle') {
-      selectedFps.value = props.defaultFps;
+    if (open) {
+      void loadExportCapabilities();
     }
   }
 );

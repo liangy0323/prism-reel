@@ -11,26 +11,32 @@ import ffmpegStatic from 'ffmpeg-static';
 import { IPC_CHANNELS } from '@prism-reel/shared';
 import type {
   ExportAudioSourceMode,
+  ExportCapabilities,
   ExportMainMessage,
   ExportPickSavePathOptions,
   ExportPickSavePathResult,
+  ExportPixelFormat,
   ExportQualityPreset,
   ExportRendererMessage,
   ExportStartOptions,
   ExportStartResult,
+  ExportVideoEncoderInfo,
+  ExportVideoEncoderKind,
 } from '@prism-reel/shared';
 
 import {
   buildFfmpegExportArgs,
+  buildVideoEncoderArgs,
+  getVideoEncoderInfo,
   isAllowedExportAudioExtension,
   resolveUnpackedFfmpegPath,
   sanitizeExportFileName,
 } from './ffmpeg-args';
 
 /**
- * 默认背压信用窗口大小（同时允许在途传输的帧数，1080p 下稳控常驻帧内存 <= 25MB）
+ * 默认背压信用窗口大小（YUV420p 1080p 下 6 帧仅占 ~18.6MB，兼顾高吞吐流水线与低内存）
  */
-const EXPORT_CREDIT_WINDOW = 3;
+const EXPORT_CREDIT_WINDOW = 6;
 
 /**
  * 单个预渲染 WAV 字节流上限（160 MB），防止异常超大输入撑爆内存
@@ -61,6 +67,123 @@ interface ActiveExportSession {
 
 let activeSession: ActiveExportSession | null = null;
 let lastExportedFilePath: string | null = null;
+let cachedCapabilities: ExportCapabilities | null = null;
+let capabilitiesProbePromise: Promise<ExportCapabilities> | null = null;
+
+/**
+ * 获取当前操作系统优先探测的 GPU 硬件编码器候选顺序
+ */
+const getHardwareEncoderCandidatesForPlatform = (): ExportVideoEncoderKind[] => {
+  if (process.platform === 'win32') {
+    return ['h264_nvenc', 'h264_amf', 'h264_qsv', 'h264_mf'];
+  }
+  if (process.platform === 'darwin') {
+    return ['h264_videotoolbox'];
+  }
+  return ['h264_nvenc'];
+};
+
+/**
+ * 对单个候选硬件编码器执行轻量化真机编码探测（4 帧 640×360 yuv420p → null，复用正式导出同款参数）
+ */
+const probeSingleEncoder = (ffmpegPath: string, encoder: ExportVideoEncoderKind): Promise<boolean> => {
+  return new Promise<boolean>((resolve) => {
+    const args = [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=black:s=640x360:r=30:d=0.15',
+      '-frames:v',
+      '4',
+      ...buildVideoEncoderArgs(encoder, 'high'),
+      '-f',
+      'null',
+      '-',
+    ];
+
+    let settled = false;
+    const child = spawn(ffmpegPath, args, {
+      stdio: ['ignore', 'ignore', 'ignore'],
+      windowsHide: true,
+    });
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // 忽略已退出异常。
+        }
+        resolve(false);
+      }
+    }, 3_500);
+
+    child.once('error', () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(false);
+      }
+    });
+
+    child.once('close', (code) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(code === 0);
+      }
+    });
+  });
+};
+
+/**
+ * 探测并缓存本机可用的 FFmpeg GPU 硬件 H.264 编码器（单次并发去重，失败安全回退 CPU x264）
+ */
+export const getExportCapabilities = async (): Promise<ExportCapabilities> => {
+  if (cachedCapabilities) {
+    return cachedCapabilities;
+  }
+  if (capabilitiesProbePromise) {
+    return capabilitiesProbePromise;
+  }
+
+  capabilitiesProbePromise = (async (): Promise<ExportCapabilities> => {
+    const cpuFallback = getVideoEncoderInfo('libx264');
+    const ffmpegPath = resolveFfmpegBinaryPath();
+    if (!ffmpegPath) {
+      return { preferredEncoder: cpuFallback, availableHardwareEncoders: [] };
+    }
+
+    const candidates = getHardwareEncoderCandidatesForPlatform();
+    const available: ExportVideoEncoderInfo[] = [];
+
+    for (const candidate of candidates) {
+      const ok = await probeSingleEncoder(ffmpegPath, candidate);
+      if (ok) {
+        available.push(getVideoEncoderInfo(candidate));
+        // 命中第一档原生专有硬件编码器（NVENC/AMF/QSV/VideoToolbox）即可短路返回，缩短探测耗时
+        if (candidate !== 'h264_mf') {
+          break;
+        }
+      }
+    }
+
+    const result: ExportCapabilities = {
+      preferredEncoder: available[0] ?? cpuFallback,
+      availableHardwareEncoders: available,
+    };
+    cachedCapabilities = result;
+    return result;
+  })().finally(() => {
+    capabilitiesProbePromise = null;
+  });
+
+  return capabilitiesProbePromise;
+};
 
 /**
  * 解析当前平台可用的本地 FFmpeg 二进制路径（支持环境变量覆盖与 asarUnpack 路径替换）
@@ -255,6 +378,13 @@ export const startExportSession = async (
   const fps = Math.min(60, Math.max(15, Math.round(Number.isFinite(options.fps) ? options.fps : 60)));
   const quality: ExportQualityPreset =
     options.quality === 'standard' || options.quality === 'master' ? options.quality : 'high';
+  const pixelFormat: ExportPixelFormat = options.pixelFormat === 'yuv420p' ? 'yuv420p' : 'rgba';
+  const preferHw = options.preferHardwareEncoder !== false;
+  const capabilities = preferHw ? await getExportCapabilities() : null;
+  const activeEncoder: ExportVideoEncoderInfo =
+    preferHw && capabilities?.preferredEncoder.isHardware
+      ? capabilities.preferredEncoder
+      : getVideoEncoderInfo('libx264');
 
   let outputPath: string;
   if (options.outputPath?.trim()) {
@@ -316,6 +446,8 @@ export const startExportSession = async (
     height,
     fps,
     quality,
+    pixelFormat,
+    videoEncoder: activeEncoder.encoder,
     outputPath,
     audioMode,
     audioInputPath,
@@ -325,6 +457,9 @@ export const startExportSession = async (
     fadeOutSec: options.audio?.fadeOutSec,
     enable8D: options.audio?.enable8D,
     panSpeedHz: options.audio?.panSpeedHz,
+    fxPreset: options.audio?.fxPreset,
+    fxIntensity: options.audio?.fxIntensity,
+    playbackRate: options.audio?.playbackRate,
   });
 
   const child = spawn(ffmpegPath, ffmpegArgs, {
@@ -339,7 +474,7 @@ export const startExportSession = async (
   }
 
   const { port1, port2 } = new MessageChannelMain();
-  const expectedFrameBytes = width * height * 4;
+  const expectedFrameBytes = pixelFormat === 'yuv420p' ? (width * height * 3) / 2 : width * height * 4;
 
   const session: ActiveExportSession = {
     outputPath,
@@ -591,5 +726,6 @@ export const startExportSession = async (
   return {
     ok: true,
     outputPath,
+    encoder: activeEncoder,
   };
 };

@@ -3,12 +3,16 @@ import type {
   AppendMusicDirectorMessageInput,
   CreateMusicProjectInput,
   LocalAudioBinaryPayload,
+  MusicAudioFxPreset,
   MusicDirectorMessage,
   MusicVisualProject,
   MusicVisualTemplate,
+  ResolvedMusicCoverResult,
   ResolvedMusicLyricsResult,
+  ResolveMusicCoverInput,
   ResolveMusicLyricsInput,
   SaveMusicTemplateInput,
+  SearchMusicCoverInput,
   UpdateMusicProjectInput,
 } from './music-visual';
 import type { ThemeMode } from './theme';
@@ -36,9 +40,10 @@ export type AppChannel = 'app:get-info';
 export type ThemeChannel = 'theme:set-mode';
 
 /**
- * 视频导出 IPC 通道。pick-save-path 选择保存位置，start 启动导出，cancel 取消导出，reveal-file 定位成片，port 移交导出端口。
+ * 视频导出 IPC 通道。capabilities 探测硬件编码器，pick-save-path 选择保存位置，start 启动导出，cancel 取消导出，reveal-file 定位成片，port 移交导出端口。
  */
 export type ExportChannel =
+  | 'export:capabilities'
   | 'export:pick-save-path'
   | 'export:start'
   | 'export:cancel'
@@ -69,6 +74,8 @@ export type MusicVisualChannel =
   | 'music:templates:delete'
   | 'music:audio:read'
   | 'music:lyrics:resolve'
+  | 'music:cover:resolve'
+  | 'music:cover:search'
   | 'music:director:list-messages'
   | 'music:director:append-message'
   | 'music:director:clear-messages';
@@ -111,7 +118,7 @@ export interface AppRuntimeInfo {
 }
 
 /**
- * MP4 导出画质档位（映射 FFmpeg H.264 CRF 参数）
+ * MP4 导出画质档位（映射 FFmpeg H.264 编码质量参数）
  */
 export type ExportQualityPreset = 'standard' | 'high' | 'master';
 
@@ -119,6 +126,39 @@ export type ExportQualityPreset = 'standard' | 'high' | 'master';
  * MP4 导出分辨率档位
  */
 export type ExportResolutionPreset = '720p' | '1080p';
+
+/**
+ * 渲染端向 FFmpeg 投递原始视频帧时的像素格式（GPU 直出 yuv420p 较 rgba 节省 62.5% 带宽并跳过 CPU swscale）
+ */
+export type ExportPixelFormat = 'rgba' | 'yuv420p';
+
+/**
+ * 主进程支持的 H.264 视频编码器标识（优先本机 GPU 硬件加速，全不可用时无感回退 CPU libx264）
+ */
+export type ExportVideoEncoderKind =
+  | 'h264_nvenc'
+  | 'h264_amf'
+  | 'h264_qsv'
+  | 'h264_mf'
+  | 'h264_videotoolbox'
+  | 'libx264';
+
+/**
+ * 单个视频编码器的可读展示元数据
+ */
+export interface ExportVideoEncoderInfo {
+  encoder: ExportVideoEncoderKind;
+  label: string;
+  isHardware: boolean;
+}
+
+/**
+ * 当前设备本地 FFmpeg 视频导出硬件加速探测结果
+ */
+export interface ExportCapabilities {
+  preferredEncoder: ExportVideoEncoderInfo;
+  availableHardwareEncoders: ExportVideoEncoderInfo[];
+}
 
 /**
  * 导出音频混流来源模式
@@ -168,6 +208,21 @@ export interface ExportAudioOptions {
    * 8D 环绕旋转频率（Hz）
    */
   panSpeedHz?: number;
+
+  /**
+   * mode 为 source-file 时生效的多声场预设（降级态 FFmpeg 滤镜兜底）
+   */
+  fxPreset?: MusicAudioFxPreset;
+
+  /**
+   * 声场强度（0~1）
+   */
+  fxIntensity?: number;
+
+  /**
+   * 播放倍速（仅 slowed-reverb 模式下小于 1）
+   */
+  playbackRate?: number;
 
   /**
    * mode 为 rendered-wav 时的 16-bit PCM 立体声 WAV 字节流
@@ -225,9 +280,19 @@ export interface ExportStartOptions {
   durationSec: number;
 
   /**
-   * 视频编码画质档位，默认 high（CRF 18）
+   * 视频编码画质档位，默认 high
    */
   quality?: ExportQualityPreset;
+
+  /**
+   * 渲染端送入 FFmpeg 管道的原始像素格式，默认 rgba；GPU 合成直出时传 yuv420p
+   */
+  pixelFormat?: ExportPixelFormat;
+
+  /**
+   * 是否优先使用本机探测到的 GPU 硬件编码器（默认 true；关闭时强制走 CPU libx264 兜底）
+   */
+  preferHardwareEncoder?: boolean;
 
   /**
    * 可选的目标保存文件路径；缺省时落盘至系统视频目录
@@ -258,6 +323,11 @@ export interface ExportStartResult {
    * 本次导出实际写入的目标 MP4 绝对路径
    */
   outputPath?: string;
+
+  /**
+   * 本次实际启用的 H.264 视频编码器信息（GPU 硬件加速或 CPU 软编码）
+   */
+  encoder?: ExportVideoEncoderInfo;
 
   /**
    * 启动失败时的可读中文原因
@@ -349,6 +419,11 @@ export interface FileAPI {
  * 视频导出控制 API（渲染进程可用）
  */
 export interface ExportAPI {
+  /**
+   * 探测并返回当前设备可用的 GPU 硬件编码器与导出能力（主进程结果缓存）
+   */
+  getCapabilities: () => Promise<ExportCapabilities>;
+
   /**
    * 打开系统原生保存对话框选择导出 MP4 路径
    */
@@ -458,6 +533,16 @@ export interface MusicVisualAPI {
    * 按「内嵌标签 → 同名 .lrc → 免费 LRCLIB」瀑布流自动解析单语同步歌词与曲目元数据
    */
   resolveLyrics: (input: ResolveMusicLyricsInput) => Promise<ResolvedMusicLyricsResult>;
+
+  /**
+   * 按「内嵌封面 → 同目录图片 → 免 Key iTunes → 免 Key Openverse」4 级瀑布流解析候选封面
+   */
+  resolveCover: (input: ResolveMusicCoverInput) => Promise<ResolvedMusicCoverResult>;
+
+  /**
+   * 按中/英文意境关键词在 Openverse 免 Key CC 图库检索候选意境图
+   */
+  searchCover: (input: SearchMusicCoverInput) => Promise<ResolvedMusicCoverResult>;
 
   /**
    * 读取指定项目的 AI 导演历史对话与场景版本快照

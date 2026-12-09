@@ -1,8 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  DEFAULT_AUDIO_FX_INTENSITY,
   DEFAULT_AUDIO_TRIM_RANGE,
+  DEFAULT_MUSIC_COVER_ASSET,
+  DEFAULT_MUSIC_COVER_PLACEMENT,
+  DEFAULT_MUSIC_POST_FX,
   DEFAULT_MUSIC_VISUAL_SCENE,
+  DEFAULT_SLOWED_PLAYBACK_RATE,
+  MUSIC_AUDIO_FX_PRESET_IDS,
+  MUSIC_COVER_ANCHORS,
+  MUSIC_COVER_SOURCES,
+  MUSIC_COVER_STYLES,
+  MUSIC_POST_FX_PRESET_IDS,
+  MUSIC_SECTION_KINDS,
+  MUSIC_TRANSITION_STYLES,
   MUSIC_VISUAL_FOREGROUND_MODES,
   MUSIC_VISUAL_LYRIC_STYLES,
   MUSIC_VISUAL_SAFE_AREA_PRESETS,
@@ -12,15 +24,30 @@ import type {
   AspectRatio,
   AudioTrimRange,
   LyricLine,
+  LyricWordSpan,
+  MusicAudioFxPreset,
+  MusicCoverAnchor,
+  MusicCoverPlacement,
+  MusicCoverPlacementMode,
+  MusicCoverSource,
+  MusicCoverStyle,
   MusicDirectorMessage,
   MusicDirectorShaderStatus,
+  MusicPostFxConfig,
+  MusicPostFxPreset,
+  MusicSectionKind,
+  MusicStoryboardSection,
+  MusicStoryboardSectionPatch,
+  MusicTransitionStyle,
   MusicVisualAudioMeta,
+  MusicVisualCoverAsset,
   MusicVisualForegroundMode,
   MusicVisualLyricStyle,
   MusicVisualProject,
   MusicVisualSafeAreaPreset,
   MusicVisualScene,
   MusicVisualShaderId,
+  MusicVisualStoryboard,
   MusicVisualTemplate,
   ThemePalette,
 } from '@prism-reel/shared';
@@ -34,6 +61,14 @@ const SHADER_ID_SET = new Set<string>(MUSIC_VISUAL_SHADER_IDS);
 const FOREGROUND_SET = new Set<string>(MUSIC_VISUAL_FOREGROUND_MODES);
 const LYRIC_STYLE_SET = new Set<string>(MUSIC_VISUAL_LYRIC_STYLES);
 const SAFE_AREA_SET = new Set<string>(MUSIC_VISUAL_SAFE_AREA_PRESETS);
+const AUDIO_FX_PRESET_SET = new Set<string>(MUSIC_AUDIO_FX_PRESET_IDS);
+const POST_FX_PRESET_SET = new Set<string>(MUSIC_POST_FX_PRESET_IDS);
+const COVER_SOURCE_SET = new Set<string>(MUSIC_COVER_SOURCES);
+const COVER_STYLE_SET = new Set<string>(MUSIC_COVER_STYLES);
+const COVER_ANCHOR_SET = new Set<string>(MUSIC_COVER_ANCHORS);
+const SECTION_KIND_SET = new Set<string>(MUSIC_SECTION_KINDS);
+const TRANSITION_STYLE_SET = new Set<string>(MUSIC_TRANSITION_STYLES);
+const BUILTIN_SHADER_SET = new Set<string>(MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom'));
 const SHADER_STATUS_SET = new Set<MusicDirectorShaderStatus>([
   'none',
   'builtin',
@@ -43,9 +78,9 @@ const SHADER_STATUS_SET = new Set<MusicDirectorShaderStatus>([
 ]);
 
 /**
- * 封面截图 Data URL 最大允许长度（约 512KB，避免超大图片撑爆数据库）
+ * 封面截图 Data URL 最大允许长度（约 768KB，兼顾项目封面与智能专辑封面安全持久化）
  */
-const MAX_COVER_DATA_URL_LENGTH = 512 * 1024;
+const MAX_COVER_DATA_URL_LENGTH = 768 * 1024;
 
 /**
  * 将数值约束到指定闭区间，遇到非法数字时回退默认值
@@ -123,6 +158,177 @@ const sanitizePalette = (raw: unknown, base: ThemePalette): ThemePalette => {
 };
 
 /**
+ * 校验并规整 WebGL2 电影后期与虚拟镜头配置，缺省或非法字段安全回退基准配置
+ */
+const sanitizePostFx = (raw: unknown, base: MusicPostFxConfig = DEFAULT_MUSIC_POST_FX): MusicPostFxConfig => {
+  if (!raw || typeof raw !== 'object') {
+    return { ...base };
+  }
+  const candidate = raw as Record<string, unknown>;
+  const preset: MusicPostFxPreset =
+    typeof candidate.preset === 'string' && POST_FX_PRESET_SET.has(candidate.preset)
+      ? (candidate.preset as MusicPostFxPreset)
+      : base.preset;
+
+  return {
+    preset,
+    bloom: clampNumber(candidate.bloom, 0, 1, base.bloom),
+    grain: clampNumber(candidate.grain, 0, 1, base.grain),
+    chromaticOnBeat: clampNumber(candidate.chromaticOnBeat, 0, 1, base.chromaticOnBeat),
+    cameraPunch: clampNumber(candidate.cameraPunch, 0, 1, base.cameraPunch),
+  };
+};
+
+/**
+ * 校验并规整按需开启的智能封面资产与构图落点配置（未传入或未启用时安全保持关闭态）
+ */
+const sanitizeCoverAsset = (raw: unknown, basePalette: ThemePalette): MusicVisualCoverAsset | undefined => {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+
+  const candidate = raw as Record<string, unknown>;
+  const enabled = candidate.enabled === true;
+  const source: MusicCoverSource =
+    typeof candidate.source === 'string' && COVER_SOURCE_SET.has(candidate.source)
+      ? (candidate.source as MusicCoverSource)
+      : DEFAULT_MUSIC_COVER_ASSET.source;
+  const style: MusicCoverStyle =
+    typeof candidate.style === 'string' && COVER_STYLE_SET.has(candidate.style)
+      ? (candidate.style as MusicCoverStyle)
+      : DEFAULT_MUSIC_COVER_ASSET.style;
+  const placementMode: MusicCoverPlacementMode = candidate.placementMode === 'manual' ? 'manual' : 'auto-ai';
+
+  let safeDataUrl: string;
+  try {
+    safeDataUrl = sanitizeCoverDataUrl(candidate.dataUrl, '');
+  } catch {
+    safeDataUrl = '';
+  }
+
+  const rawPlacement =
+    candidate.placement && typeof candidate.placement === 'object'
+      ? (candidate.placement as Record<string, unknown>)
+      : {};
+  const anchor: MusicCoverAnchor =
+    typeof rawPlacement.anchor === 'string' && COVER_ANCHOR_SET.has(rawPlacement.anchor)
+      ? (rawPlacement.anchor as MusicCoverAnchor)
+      : DEFAULT_MUSIC_COVER_PLACEMENT.anchor;
+  const reason = sanitizeText(rawPlacement.reason, 160);
+  const placement: MusicCoverPlacement = {
+    anchor,
+    xRatio: clampNumber(rawPlacement.xRatio, 0.08, 0.92, DEFAULT_MUSIC_COVER_PLACEMENT.xRatio),
+    yRatio: clampNumber(rawPlacement.yRatio, 0.1, 0.88, DEFAULT_MUSIC_COVER_PLACEMENT.yRatio),
+    scale: clampNumber(rawPlacement.scale, 0.65, 1.35, DEFAULT_MUSIC_COVER_PLACEMENT.scale),
+    ...(reason ? { reason } : {}),
+  };
+
+  const attribution = sanitizeText(candidate.attribution, 200);
+  const extractedPalette =
+    candidate.extractedPalette && typeof candidate.extractedPalette === 'object'
+      ? sanitizePalette(candidate.extractedPalette, basePalette)
+      : undefined;
+
+  return {
+    enabled: enabled && Boolean(safeDataUrl),
+    source,
+    dataUrl: safeDataUrl,
+    style,
+    placementMode,
+    placement,
+    ...(attribution ? { attribution } : {}),
+    ...(extractedPalette ? { extractedPalette } : {}),
+  };
+};
+
+/**
+ * 校验并规整整曲情绪分镜剧本配置，确保所有时间边界、着色器 ID 与转场风格安全可控
+ */
+const sanitizeStoryboard = (raw: unknown): MusicVisualStoryboard | undefined => {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+
+  const candidate = raw as Record<string, unknown>;
+  const enabled = candidate.enabled === true;
+  const advisor = candidate.advisor === 'ai-director' ? 'ai-director' : 'energy-director';
+  const summary = sanitizeText(candidate.summary, 160);
+  const rawSections = Array.isArray(candidate.sections) ? candidate.sections : [];
+
+  const sections: MusicStoryboardSection[] = [];
+  for (let i = 0; i < rawSections.length && sections.length < 16; i += 1) {
+    const item = rawSections[i];
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const obj = item as Record<string, unknown>;
+    const startSec = clampNumber(obj.startSec, 0, 7200, 0);
+    const endSec = clampNumber(obj.endSec, startSec + 0.5, 7200, startSec + 4);
+    const kind: MusicSectionKind =
+      typeof obj.kind === 'string' && SECTION_KIND_SET.has(obj.kind) ? (obj.kind as MusicSectionKind) : 'verse';
+    const transition: MusicTransitionStyle =
+      typeof obj.transition === 'string' && TRANSITION_STYLE_SET.has(obj.transition)
+        ? (obj.transition as MusicTransitionStyle)
+        : 'crossfade';
+    const rawPatch =
+      obj.scenePatch && typeof obj.scenePatch === 'object' ? (obj.scenePatch as Record<string, unknown>) : {};
+    const scenePatch: MusicStoryboardSectionPatch = {};
+
+    if (typeof rawPatch.shaderId === 'string' && BUILTIN_SHADER_SET.has(rawPatch.shaderId)) {
+      scenePatch.shaderId = rawPatch.shaderId as Exclude<MusicVisualShaderId, 'custom'>;
+    }
+    if (rawPatch.palette && typeof rawPatch.palette === 'object') {
+      const pObj = rawPatch.palette as Record<string, unknown>;
+      const palPatch: Partial<ThemePalette> = {};
+      for (const key of ['bg', 'c1', 'c2', 'c3', 'accent'] as const) {
+        if (typeof pObj[key] === 'string' && /^#[0-9a-f]{3,8}$/i.test(pObj[key].trim())) {
+          palPatch[key] = pObj[key].trim();
+        }
+      }
+      if (Object.keys(palPatch).length > 0) {
+        scenePatch.palette = palPatch;
+      }
+    }
+    if (typeof rawPatch.foregroundMode === 'string' && FOREGROUND_SET.has(rawPatch.foregroundMode)) {
+      scenePatch.foregroundMode = rawPatch.foregroundMode as MusicVisualForegroundMode;
+    }
+    if (typeof rawPatch.lyricStyle === 'string' && LYRIC_STYLE_SET.has(rawPatch.lyricStyle)) {
+      scenePatch.lyricStyle = rawPatch.lyricStyle as MusicVisualLyricStyle;
+    }
+    if (typeof rawPatch.intensity === 'number' && Number.isFinite(rawPatch.intensity)) {
+      scenePatch.intensity = clampNumber(rawPatch.intensity, 0.2, 1.6, 1);
+    }
+    if (typeof rawPatch.speed === 'number' && Number.isFinite(rawPatch.speed)) {
+      scenePatch.speed = clampNumber(rawPatch.speed, 0.3, 2, 1);
+    }
+    if (typeof rawPatch.postFxPreset === 'string' && POST_FX_PRESET_SET.has(rawPatch.postFxPreset)) {
+      scenePatch.postFxPreset = rawPatch.postFxPreset as MusicPostFxPreset;
+    }
+
+    sections.push({
+      id: sanitizeText(obj.id, 48) || `sec-${i + 1}`,
+      kind,
+      label: sanitizeText(obj.label, 48) || `段落 ${i + 1}`,
+      startSec: Math.round(startSec * 100) / 100,
+      endSec: Math.round(endSec * 100) / 100,
+      avgEnergy: clampNumber(obj.avgEnergy, 0, 1, 0.5),
+      transition,
+      transitionSec: clampNumber(obj.transitionSec, 0.25, 2, 0.7),
+      scenePatch,
+    });
+  }
+
+  sections.sort((a, b) => a.startSec - b.startSec);
+
+  return {
+    enabled: enabled && sections.length > 0,
+    ...(summary ? { summary } : {}),
+    advisor,
+    sections,
+  };
+};
+
+/**
  * 校验并合并场景配置，缺失或越界字段均安全回退基准场景
  */
 const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISUAL_SCENE): MusicVisualScene => {
@@ -157,12 +363,16 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
       ? candidate.customFragmentShader.slice(0, 64 * 1024)
       : base.customFragmentShader;
 
+  const sanitizedPalette = sanitizePalette(candidate.palette, base.palette);
+  const sanitizedCover = sanitizeCoverAsset(candidate.cover ?? base.cover, sanitizedPalette);
+  const sanitizedStoryboard = sanitizeStoryboard(candidate.storyboard ?? base.storyboard);
+
   return {
     aspectRatio,
     fps: clampNumber(candidate.fps, 24, 60, base.fps),
     shaderId,
     ...(customFragmentShader ? { customFragmentShader } : {}),
-    palette: sanitizePalette(candidate.palette, base.palette),
+    palette: sanitizedPalette,
     intensity: clampNumber(candidate.intensity, 0.2, 1.6, base.intensity),
     speed: clampNumber(candidate.speed, 0.3, 2, base.speed),
     foregroundMode,
@@ -171,6 +381,9 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
     safeAreaPreset,
     channelWatermark: sanitizeText(candidate.channelWatermark, 40, base.channelWatermark),
     moodPrompt: sanitizeText(candidate.moodPrompt, 1200, base.moodPrompt),
+    postFx: sanitizePostFx(candidate.postFx, base.postFx ?? DEFAULT_MUSIC_POST_FX),
+    ...(sanitizedCover ? { cover: sanitizedCover } : {}),
+    ...(sanitizedStoryboard ? { storyboard: sanitizedStoryboard } : {}),
   };
 };
 
@@ -215,6 +428,17 @@ const sanitizeAudioMeta = (raw: unknown): MusicVisualAudioMeta | null => {
   const localPath =
     typeof candidate.localPath === 'string' && candidate.localPath.trim() ? candidate.localPath.trim() : null;
 
+  const enable8DFlag = candidate.enable8D === true;
+  const fxPreset: MusicAudioFxPreset =
+    typeof candidate.fxPreset === 'string' && AUDIO_FX_PRESET_SET.has(candidate.fxPreset)
+      ? (candidate.fxPreset as MusicAudioFxPreset)
+      : enable8DFlag
+        ? '8d-orbit'
+        : 'off';
+  const fxIntensity = clampNumber(candidate.fxIntensity, 0, 1, DEFAULT_AUDIO_FX_INTENSITY);
+  const playbackRate =
+    fxPreset === 'slowed-reverb' ? clampNumber(candidate.playbackRate, 0.78, 0.94, DEFAULT_SLOWED_PLAYBACK_RATE) : 1;
+
   return {
     fileName,
     localPath,
@@ -222,9 +446,12 @@ const sanitizeAudioMeta = (raw: unknown): MusicVisualAudioMeta | null => {
     trackTitle: sanitizeText(candidate.trackTitle, 120, fallbackTitle) || fallbackTitle,
     artist: sanitizeText(candidate.artist, 120, ''),
     trim: sanitizeTrimRange(candidate.trim),
-    enable8D: candidate.enable8D === true,
+    enable8D: fxPreset === '8d-orbit',
     panSpeedHz: clampNumber(candidate.panSpeedHz, 0.05, 1, 0.16),
     reverbMix: clampNumber(candidate.reverbMix, 0, 1, 0.28),
+    fxPreset,
+    fxIntensity,
+    playbackRate,
   };
 };
 
@@ -249,9 +476,34 @@ const sanitizeLyrics = (raw: unknown): LyricLine[] => {
     if (!text) {
       continue;
     }
+    const lineTimeSec = clampNumber(candidate.timeSec, 0, 7200, 0);
+    let sanitizedWords: LyricWordSpan[] | undefined;
+    if (Array.isArray(candidate.words) && candidate.words.length > 0) {
+      const parsedWords: LyricWordSpan[] = [];
+      for (const rawWord of candidate.words) {
+        if (parsedWords.length >= 120) {
+          break;
+        }
+        if (!rawWord || typeof rawWord !== 'object') {
+          continue;
+        }
+        const wObj = rawWord as Record<string, unknown>;
+        const wText = typeof wObj.text === 'string' ? wObj.text.slice(0, 64) : '';
+        if (!wText) {
+          continue;
+        }
+        const startSec = clampNumber(wObj.startSec, 0, 7200, lineTimeSec);
+        const endSec = Math.max(startSec, clampNumber(wObj.endSec, 0, 7200, startSec + 0.25));
+        parsedWords.push({ startSec, endSec, text: wText });
+      }
+      if (parsedWords.length > 0) {
+        sanitizedWords = parsedWords;
+      }
+    }
     result.push({
-      timeSec: clampNumber(candidate.timeSec, 0, 7200, 0),
+      timeSec: lineTimeSec,
       text,
+      ...(sanitizedWords ? { words: sanitizedWords } : {}),
     });
   }
 

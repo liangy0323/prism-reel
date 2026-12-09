@@ -1,5 +1,12 @@
 import type { PORT_BRIDGE_TAG } from '../../constants/modules/ipc';
-import type { MusicDirectorScenePatch, MusicVisualScene } from './music-visual';
+import type {
+  DetectedAudioSection,
+  MusicCoverPlacementAdvice,
+  MusicDirectorScenePatch,
+  MusicVisualScene,
+  MusicVisualStoryboard,
+  StageCompositionMetrics,
+} from './music-visual';
 import type { ScenePatch, SceneSpec } from './scene';
 
 /**
@@ -241,6 +248,29 @@ export type AgentClientMessage =
     }
   | {
       /**
+       * 请求 AI 导演结合当前 Canvas/WebGL2 实际渲染画面分布与曲目氛围决策封面最佳落位、形态与意境检索词
+       */
+      type: 'music-cover-advise';
+      requestId: string;
+      modelId: string | null;
+      currentScene: MusicVisualScene;
+      audioContext: AgentMusicAudioContext;
+      hasLyrics: boolean;
+      compositionMetrics?: StageCompositionMetrics;
+    }
+  | {
+      /**
+       * 请求 AI 导演结合离线切分的歌曲能量段落、歌词意境与 BPM 编排整曲多段视觉分镜剧本
+       */
+      type: 'music-storyboard-plan';
+      requestId: string;
+      modelId: string | null;
+      currentScene: MusicVisualScene;
+      audioContext: AgentMusicAudioContext;
+      detectedSections: DetectedAudioSection[];
+    }
+  | {
+      /**
        * 主动中止正在进行中的流式生成请求
        */
       type: 'cancel';
@@ -306,6 +336,24 @@ export type AgentServerMessage =
       /**
        * 实际执行的模型展示名
        */
+      modelName: string;
+    }
+  | {
+      /**
+       * AI 导演产出的智能封面构图择位与意境检索词建议
+       */
+      type: 'music-cover-advice';
+      requestId: string;
+      advice: MusicCoverPlacementAdvice;
+      modelName: string;
+    }
+  | {
+      /**
+       * AI 导演产出的整曲情绪分镜剧本
+       */
+      type: 'music-storyboard-result';
+      requestId: string;
+      storyboard: MusicVisualStoryboard;
       modelName: string;
     }
   | {

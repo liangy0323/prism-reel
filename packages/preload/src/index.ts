@@ -76,6 +76,7 @@ const bridge: IpcBridge = {
    * 视频导出控制
    */
   export: {
+    getCapabilities: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_CAPABILITIES),
     pickSavePath: (options) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PICK_SAVE_PATH, options),
     start: (options) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_START, options),
     cancel: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_CANCEL),
@@ -113,6 +114,8 @@ const bridge: IpcBridge = {
     deleteTemplate: (id) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_TEMPLATES_DELETE, id),
     readAudioFile: (localPath) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_AUDIO_READ, localPath),
     resolveLyrics: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_LYRICS_RESOLVE, input),
+    resolveCover: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_COVER_RESOLVE, input),
+    searchCover: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_COVER_SEARCH, input),
     listDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES, projectId),
     appendDirectorMessage: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE, input),
     clearDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES, projectId),

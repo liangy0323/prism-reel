@@ -3,6 +3,11 @@ import type { AspectRatio, ExportResolutionPreset, LyricLine } from '@prism-reel
 import type { ShaderAudioSample } from './webgl/shader-renderer';
 
 /**
+ * 同时兼容 Canvas 2D `drawImage` 与 WebGL2 `texImage2D` 的位图封面源类型
+ */
+export type CoverImageSource = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+
+/**
  * 确定性单帧音频特征，同时驱动 WebGL2 背景着色器与 HiDPI Canvas 2D 前景动效
  */
 export interface EngineAudioFrame extends ShaderAudioSample {
@@ -47,18 +52,28 @@ export interface ForegroundOverlayContext {
   channelWatermark: string;
 
   /**
-   * 是否开启 8D 环绕声场指示轨与副标题标注
+   * 是否开启 8D 环绕声场指示轨
    */
   enable8D: boolean;
+
+  /**
+   * 可选副标题声场标识文案（如 `8D 环绕声场` / `Slowed + Reverb` / `Live 场馆声场`，空串不显示）
+   */
+  audioFxLabel?: string;
 
   /**
    * 已按时间升序排列的单语同步歌词数组
    */
   lyrics: readonly LyricLine[];
+
+  /**
+   * 可选已解码的智能封面位图源（仅在用户开启智能封面融合后传入，供前景卡片与液态封面背景共用）
+   */
+  coverImage?: CoverImageSource | null;
 }
 
 /**
- * 某一确定时刻的同步歌词滚动状态（纯函数解析，零帧间累加状态）
+ * 某一确定时刻的同步歌词滚动与逐字流光扫色状态（纯函数解析，零帧间累加状态）
  */
 export interface LyricTimelineState {
   /**
@@ -72,9 +87,34 @@ export interface LyricTimelineState {
   displayIndex: number;
 
   /**
-   * 当前句进入后的归一化过渡进度（0~1）
+   * 当前句进入后的归一化入场过渡进度（0~1）
    */
   transitionProgress: number;
+
+  /**
+   * 当前句的逐字/智能流光扫色归一化进度（0~1），同时驱动真逐字 LRC 与普通逐行 LRC
+   */
+  lineProgress: number;
+
+  /**
+   * 当前句估算或真实演唱时长（秒）
+   */
+  lineDurationSec: number;
+}
+
+/**
+ * 杂志潮流爆发排版（editorial-kinetic）对单句歌词的语义层级拆分结果
+ */
+export interface EditorialLyricPhrases {
+  /**
+   * 上层铺垫短语（短句爆发时可为空串）
+   */
+  lead: string;
+
+  /**
+   * 主视觉高潮大字短语
+   */
+  hero: string;
 }
 
 /**

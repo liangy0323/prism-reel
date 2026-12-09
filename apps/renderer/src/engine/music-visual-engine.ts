@@ -1,10 +1,11 @@
-import type { MusicVisualScene } from '@prism-reel/shared';
+import type { MusicVisualScene, StageCompositionMetrics } from '@prism-reel/shared';
 
 import { ForegroundCanvasRenderer } from './canvas2d/foreground-renderer';
+import { sampleStageCompositionMetrics } from './cover/cover-composer';
 import { resolveStageResolution } from './types';
 import type { EngineAudioFrame, ForegroundOverlayContext } from './types';
 import { WebGLShaderRenderer } from './webgl/shader-renderer';
-import type { ShaderCompileResult } from './webgl/shader-renderer';
+import type { ShaderCompileResult, ShaderTransitionSpec } from './webgl/shader-renderer';
 
 /**
  * 音乐视效统一确定性双层渲染内核
@@ -15,6 +16,8 @@ import type { ShaderCompileResult } from './webgl/shader-renderer';
  * - 100% 纯 TypeScript，零 Vue / Pinia / Electron 依赖，可直接服务实时 60fps 舞台与未来离线导出。
  */
 export class MusicVisualEngine {
+  private readonly bgCanvas: HTMLCanvasElement;
+  private readonly fgCanvas: HTMLCanvasElement;
   private readonly bgRenderer: WebGLShaderRenderer;
   private readonly fgRenderer: ForegroundCanvasRenderer;
   private isDisposed = false;
@@ -27,6 +30,8 @@ export class MusicVisualEngine {
    * @param preserveDrawingBuffer 若需同步对背景画布执行像素读取/截帧，可传 true
    */
   public constructor(bgCanvas: HTMLCanvasElement, fgCanvas: HTMLCanvasElement, preserveDrawingBuffer = false) {
+    this.bgCanvas = bgCanvas;
+    this.fgCanvas = fgCanvas;
     this.bgRenderer = new WebGLShaderRenderer(bgCanvas, preserveDrawingBuffer);
     this.fgRenderer = new ForegroundCanvasRenderer(fgCanvas);
   }
@@ -61,14 +66,23 @@ export class MusicVisualEngine {
     audioFrame: EngineAudioFrame,
     scene: MusicVisualScene,
     overlay: ForegroundOverlayContext,
-    devicePixelRatio = 2
+    devicePixelRatio = 2,
+    transition?: ShaderTransitionSpec | null
   ): boolean {
     if (this.isDisposed) {
       return false;
     }
 
     const size = resolveStageResolution(scene.aspectRatio, devicePixelRatio);
-    const bgRendered = this.bgRenderer.renderFrame(scene, timeSec, audioFrame, size.bgWidth, size.bgHeight);
+    const bgRendered = this.bgRenderer.renderFrame(
+      scene,
+      timeSec,
+      audioFrame,
+      size.bgWidth,
+      size.bgHeight,
+      transition,
+      overlay.coverImage
+    );
     const fgRendered = this.fgRenderer.renderFrame(
       timeSec,
       audioFrame,
@@ -80,6 +94,33 @@ export class MusicVisualEngine {
     );
 
     return bgRendered || fgRendered;
+  }
+
+  /**
+   * 同步绘制一帧不带封面的纯背景+前景画面并即刻采样 3×3 九宫格亮度分布，供 AI 智能择位精准感知画布真实暗区
+   *
+   * @param timeSec 当前采样时刻（秒）
+   * @param audioFrame 当前音频帧特征
+   * @param scene 当前场景配置
+   * @param overlay 前景文案与歌词上下文
+   * @param devicePixelRatio 像素倍率
+   */
+  public sampleCompositionMetrics(
+    timeSec: number,
+    audioFrame: EngineAudioFrame,
+    scene: MusicVisualScene,
+    overlay: ForegroundOverlayContext,
+    devicePixelRatio = 1
+  ): StageCompositionMetrics | null {
+    if (this.isDisposed) {
+      return null;
+    }
+
+    // 采样前临时剥离旧封面，确保测量的是真实背景着色器与排版构图
+    const probeScene: MusicVisualScene = scene.cover ? { ...scene, cover: { ...scene.cover, enabled: false } } : scene;
+    const probeOverlay: ForegroundOverlayContext = { ...overlay, coverImage: null };
+    this.renderAt(timeSec, audioFrame, probeScene, probeOverlay, Math.min(1, devicePixelRatio));
+    return sampleStageCompositionMetrics(this.bgCanvas, this.fgCanvas);
   }
 
   /**

@@ -15,7 +15,7 @@ let agentProcess: UtilityProcess | null = null;
 /**
  * 处理来自 UtilityProcess 的内部凭据解析请求（明文密钥仅经主进程与工作进程私有父端口在内存流转）
  */
-const handleWorkerInternalMessage = (child: UtilityProcess, rawMessage: unknown): void => {
+const handleWorkerInternalMessage = async (child: UtilityProcess, rawMessage: unknown): Promise<void> => {
   if (!rawMessage || typeof rawMessage !== 'object') {
     return;
   }
@@ -25,11 +25,15 @@ const handleWorkerInternalMessage = (child: UtilityProcess, rawMessage: unknown)
     return;
   }
 
-  let credentials: ReturnType<typeof getDecryptedModelCredentials>;
+  let credentials: Awaited<ReturnType<typeof getDecryptedModelCredentials>>;
   try {
-    credentials = getDecryptedModelCredentials(typeof message.modelId === 'string' ? message.modelId : null);
+    credentials = await getDecryptedModelCredentials(typeof message.modelId === 'string' ? message.modelId : null);
   } catch {
     credentials = null;
+  }
+
+  if (agentProcess !== child) {
+    return;
   }
 
   const reply: AgentMainToWorkerMessage = {
@@ -37,7 +41,11 @@ const handleWorkerInternalMessage = (child: UtilityProcess, rawMessage: unknown)
     lookupId: message.lookupId,
     credentials,
   };
-  child.postMessage(reply);
+  try {
+    child.postMessage(reply);
+  } catch {
+    // 忽略子进程在异步解密期间已退出的尾包发送异常。
+  }
 };
 
 /**
@@ -55,7 +63,7 @@ const ensureAgentProcess = (): UtilityProcess => {
   });
 
   child.on('message', (message) => {
-    handleWorkerInternalMessage(child, message);
+    void handleWorkerInternalMessage(child, message);
   });
 
   child.on('exit', () => {

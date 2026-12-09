@@ -2,7 +2,9 @@ import { IPC_CHANNELS, PORT_BRIDGE_TAG } from '@prism-reel/shared';
 import type {
   AgentClientMessage,
   AgentServerMessage,
+  MusicCoverPlacementAdvice,
   MusicDirectorScenePatch,
+  MusicVisualStoryboard,
   PortBridgeWindowMessage,
 } from '@prism-reel/shared';
 
@@ -81,9 +83,23 @@ interface ActiveRequestEntry {
   reject: (error: Error) => void;
 }
 
+interface ActiveCoverAdviceEntry {
+  advice: MusicCoverPlacementAdvice | null;
+  resolve: (advice: MusicCoverPlacementAdvice | null) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+interface ActiveStoryboardPlanEntry {
+  storyboard: MusicVisualStoryboard | null;
+  resolve: (storyboard: MusicVisualStoryboard | null) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 let activePort: MessagePort | null = null;
 let connectPromise: Promise<MessagePort> | null = null;
 const activeRequests = new Map<string, ActiveRequestEntry>();
+const activeCoverAdviceRequests = new Map<string, ActiveCoverAdviceEntry>();
+const activeStoryboardPlanRequests = new Map<string, ActiveStoryboardPlanEntry>();
 
 /**
  * 将工作进程推送的消息按 `requestId` 路由到对应活跃请求
@@ -96,6 +112,34 @@ const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
 
   const requestId = message.requestId;
   if (!requestId) {
+    return;
+  }
+
+  const coverEntry = activeCoverAdviceRequests.get(requestId);
+  if (coverEntry) {
+    if (message.type === 'music-cover-advice') {
+      coverEntry.advice = message.advice;
+      return;
+    }
+    if (message.type === 'done' || message.type === 'error') {
+      clearTimeout(coverEntry.timer);
+      activeCoverAdviceRequests.delete(requestId);
+      coverEntry.resolve(message.type === 'done' && !message.aborted ? coverEntry.advice : null);
+    }
+    return;
+  }
+
+  const storyboardEntry = activeStoryboardPlanRequests.get(requestId);
+  if (storyboardEntry) {
+    if (message.type === 'music-storyboard-result') {
+      storyboardEntry.storyboard = message.storyboard;
+      return;
+    }
+    if (message.type === 'done' || message.type === 'error') {
+      clearTimeout(storyboardEntry.timer);
+      activeStoryboardPlanRequests.delete(requestId);
+      storyboardEntry.resolve(message.type === 'done' && !message.aborted ? storyboardEntry.storyboard : null);
+    }
     return;
   }
 
@@ -230,6 +274,82 @@ export const runAgentMusicRequest = async (
       reject(new AgentRequestError(error instanceof Error ? error.message : '向 AI 导演发送指令失败。', 'UNKNOWN'));
     }
   });
+};
+
+/**
+ * 请求 AI 导演进程基于当前 Canvas/WebGL2 实拍亮度分布执行一次轻量化封面择位（未配置模型或超时静默返回 null）
+ *
+ * @param payload 构图采样与曲目上下文
+ * @param timeoutMs 超时毫秒数（默认 9000ms）
+ */
+export const runAgentCoverAdvice = async (
+  payload: Extract<AgentClientMessage, { type: 'music-cover-advise' }>,
+  timeoutMs = 9_000
+): Promise<MusicCoverPlacementAdvice | null> => {
+  try {
+    const port = await ensureAgentPort();
+    return await new Promise<MusicCoverPlacementAdvice | null>((resolve) => {
+      const timer = setTimeout(() => {
+        activeCoverAdviceRequests.delete(payload.requestId);
+        cancelAgentRequest(payload.requestId);
+        resolve(null);
+      }, timeoutMs);
+
+      activeCoverAdviceRequests.set(payload.requestId, {
+        advice: null,
+        resolve,
+        timer,
+      });
+
+      try {
+        port.postMessage(toIpcPayload(payload));
+      } catch {
+        clearTimeout(timer);
+        activeCoverAdviceRequests.delete(payload.requestId);
+        resolve(null);
+      }
+    });
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * 请求 AI 导演进程基于离线切分出的歌曲能量段落编排整曲多段 MV 分镜剧本（未配置模型或超时静默返回 null）
+ *
+ * @param payload 曲目氛围与切分段落数组
+ * @param timeoutMs 超时毫秒数（默认 14000ms）
+ */
+export const runAgentStoryboardPlan = async (
+  payload: Extract<AgentClientMessage, { type: 'music-storyboard-plan' }>,
+  timeoutMs = 14_000
+): Promise<MusicVisualStoryboard | null> => {
+  try {
+    const port = await ensureAgentPort();
+    return await new Promise<MusicVisualStoryboard | null>((resolve) => {
+      const timer = setTimeout(() => {
+        activeStoryboardPlanRequests.delete(payload.requestId);
+        cancelAgentRequest(payload.requestId);
+        resolve(null);
+      }, timeoutMs);
+
+      activeStoryboardPlanRequests.set(payload.requestId, {
+        storyboard: null,
+        resolve,
+        timer,
+      });
+
+      try {
+        port.postMessage(toIpcPayload(payload));
+      } catch {
+        clearTimeout(timer);
+        activeStoryboardPlanRequests.delete(payload.requestId);
+        resolve(null);
+      }
+    });
+  } catch {
+    return null;
+  }
 };
 
 /**

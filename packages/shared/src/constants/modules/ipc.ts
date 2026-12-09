@@ -45,6 +45,11 @@ export const IPC_CHANNELS = {
   WINDOW_CLOSE: 'window:close',
 
   /**
+   * 探测并返回当前主进程可用的 GPU 硬件编码器与导出能力
+   */
+  EXPORT_CAPABILITIES: 'export:capabilities',
+
+  /**
    * 弹出系统保存对话框选择 MP4 成片输出路径
    */
   EXPORT_PICK_SAVE_PATH: 'export:pick-save-path',
@@ -148,6 +153,16 @@ export const IPC_CHANNELS = {
    * 触发三级单语歌词与音频元数据自动解析（音频内嵌标签 / 同名 .lrc / 免费 LRCLIB）
    */
   MUSIC_LYRICS_RESOLVE: 'music:lyrics:resolve',
+
+  /**
+   * 触发 4 级零 Key 封面自动解析瀑布流（内嵌 APIC/FLAC/M4A / 同目录图片 / iTunes / Openverse CC）
+   */
+  MUSIC_COVER_RESOLVE: 'music:cover:resolve',
+
+  /**
+   * 根据用户输入或 AI 提炼的意境关键词检索 Openverse 免 Key 候选封面图
+   */
+  MUSIC_COVER_SEARCH: 'music:cover:search',
 
   /**
    * 读取指定音乐视效项目的 AI 导演历史对话与版本记录

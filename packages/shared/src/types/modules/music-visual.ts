@@ -32,11 +32,12 @@ export type MusicVisualForegroundMode = 'minimal-cinema' | 'vinyl-disc' | 'sound
 /**
  * 单语同步歌词排版模式
  *
- * - `focus-depth`：三行景深弹簧滚动
- * - `cinema-line`：底部电影单行字幕
+ * - `focus-depth`：三行景深离焦 + 逐字流光扫色
+ * - `cinema-line`：底部电影单行流光字幕
+ * - `editorial-kinetic`：AE 级杂志潮流大字爆发排版
  * - `hidden`：隐藏歌词（纯音乐氛围模式）
  */
-export type MusicVisualLyricStyle = 'focus-depth' | 'cinema-line' | 'hidden';
+export type MusicVisualLyricStyle = 'focus-depth' | 'cinema-line' | 'editorial-kinetic' | 'hidden';
 
 /**
  * 平台安全区预览参考线预设（仅预览显示，导出自动隐藏）
@@ -74,7 +75,27 @@ export interface AudioTrimRange {
 }
 
 /**
- * 单条时间戳歌词记录（单语纯净模式）
+ * 增强型逐字 LRC（如 `<00:12.35>潮<00:12.70>汐`）解析出的单字/词组时间片
+ */
+export interface LyricWordSpan {
+  /**
+   * 该词组高亮扫色起始时间（秒）
+   */
+  startSec: number;
+
+  /**
+   * 该词组高亮扫色结束时间（秒）
+   */
+  endSec: number;
+
+  /**
+   * 词组文本内容
+   */
+  text: string;
+}
+
+/**
+ * 单条时间戳歌词记录（单语纯净模式，可选携带逐字时间片）
  */
 export interface LyricLine {
   /**
@@ -86,10 +107,75 @@ export interface LyricLine {
    * 单语歌词文本
    */
   text: string;
+
+  /**
+   * 可选增强型逐字 LRC 精确时间片（存在时流光扫色严格按真实逐字时刻驱动）
+   */
+  words?: LyricWordSpan[];
 }
 
 /**
- * 项目绑定的本地音频元信息与 8D 声场设置
+ * 音乐视效多维空间与氛围声场预设标识
+ *
+ * - `off`：原声高保真（零染色直出）
+ * - `8d-orbit`：8D 环绕声场（平滑左右环绕 + 轻厅堂混响）
+ * - `concert-hall`：Live 万人场馆（宽声场大型厅堂脉冲混响）
+ * - `lofi-vinyl`：深夜黑胶 Lo-Fi（温暖复古滤波 + 确定性黑胶底噪纹理）
+ * - `slowed-reverb`：Slowed + Reverb（丝滑降速降调 + 梦幻深邃混响，歌词与导出时长自动同步）
+ * - `muffled-room`：隔壁房间 / 雨夜车内（温暖低通闷响 + 近场反射 + 低频共振）
+ * - `bass-boost`：超重低音（80Hz 动态增强 + 软限幅防破音）
+ */
+export type MusicAudioFxPreset =
+  | 'off'
+  | '8d-orbit'
+  | 'concert-hall'
+  | 'lofi-vinyl'
+  | 'slowed-reverb'
+  | 'muffled-room'
+  | 'bass-boost';
+
+/**
+ * 单套声场音效预设元数据（供「AI 增强」面板与导出摘要统一渲染）
+ */
+export interface MusicAudioFxPresetMeta {
+  /**
+   * 声场预设唯一标识
+   */
+  id: MusicAudioFxPreset;
+
+  /**
+   * 面板主标题
+   */
+  label: string;
+
+  /**
+   * 底部按钮或徽标展示的紧凑简称
+   */
+  shortLabel: string;
+
+  /**
+   * 一句话听感与适用赛道说明
+   */
+  subtitle: string;
+
+  /**
+   * 前景副标题展示文案（原声为纯空字符串）
+   */
+  overlayTag: string;
+
+  /**
+   * 推荐默认声场强度（0~1）
+   */
+  defaultIntensity: number;
+
+  /**
+   * 推荐默认播放倍速（仅 slowed-reverb 小于 1）
+   */
+  defaultPlaybackRate: number;
+}
+
+/**
+ * 项目绑定的本地音频元信息与多声场设置
  */
 export interface MusicVisualAudioMeta {
   /**
@@ -123,7 +209,7 @@ export interface MusicVisualAudioMeta {
   trim: AudioTrimRange;
 
   /**
-   * 是否开启一键 8D 环绕声场
+   * 是否开启一键 8D 环绕声场（v1.0 兼容字段；当 fxPreset 未指定时用于向后推导）
    */
   enable8D: boolean;
 
@@ -136,6 +222,497 @@ export interface MusicVisualAudioMeta {
    * 8D 空间混响干湿比（0~1）
    */
   reverbMix: number;
+
+  /**
+   * 当前生效的多维空间/氛围声场预设（v2.0 增量字段，缺省时按 enable8D 自动回退）
+   */
+  fxPreset?: MusicAudioFxPreset;
+
+  /**
+   * 声场效果强度（0~1，默认 0.7）
+   */
+  fxIntensity?: number;
+
+  /**
+   * 播放倍速（仅 slowed-reverb 模式下生效，范围 0.78~0.94，默认 0.86）
+   */
+  playbackRate?: number;
+}
+
+/**
+ * WebGL2 电影级后期与虚拟镜头档位
+ *
+ * - `clean`：纯净原画（跳过离屏后期 Pass，零额外开销）
+ * - `cinema`：电影胶片（柔光 HDR Bloom + 确定性 35mm 颗粒 + 柔和镜头呼吸与 8D 视差）
+ * - `live-punch`：高能现场（强化泛光、强拍 RGB 色散与底鼓镜头推拉爆发）
+ */
+export type MusicPostFxPreset = 'clean' | 'cinema' | 'live-punch';
+
+/**
+ * 双着色器段落/切景转场风格（供实时切景与 V2-5 整曲分镜复用）
+ *
+ * - `crossfade`：平滑交叉溶解
+ * - `beat-flash`：高潮强拍柔光闪切
+ * - `zoom-cut`：镜头推拉穿梭转场
+ */
+export type MusicTransitionStyle = 'crossfade' | 'beat-flash' | 'zoom-cut';
+
+/**
+ * WebGL2 电影级后期与虚拟镜头参数配置
+ */
+export interface MusicPostFxConfig {
+  /**
+   * 当前激活的后期风格档位
+   */
+  preset: MusicPostFxPreset;
+
+  /**
+   * 轻量化 HDR 光学泛光强度（0~1）
+   */
+  bloom: number;
+
+  /**
+   * 确定性 24fps 35mm 电影胶片颗粒强度（0~1）
+   */
+  grain: number;
+
+  /**
+   * 底鼓强拍径向 RGB 色散脉冲强度（0~1）
+   */
+  chromaticOnBeat: number;
+
+  /**
+   * 强拍虚拟镜头微推进与 8D 视差强度（0~1）
+   */
+  cameraPunch: number;
+}
+
+/**
+ * 电影后期档位元数据（供「AI 增强」控制面板展示）
+ */
+export interface MusicPostFxPresetMeta {
+  /**
+   * 档位标识
+   */
+  id: MusicPostFxPreset;
+
+  /**
+   * 展示名称
+   */
+  label: string;
+
+  /**
+   * 一句话效果说明
+   */
+  subtitle: string;
+
+  /**
+   * 该档位对应的默认参数值
+   */
+  defaults: Omit<MusicPostFxConfig, 'preset'>;
+}
+
+/**
+ * 智能封面资产来源标识
+ *
+ * - `embedded`：音频文件内嵌封面（MP3 APIC / FLAC PICTURE / M4A covr）
+ * - `sibling`：同目录同名图片或常见 `cover.*` 离线封面
+ * - `itunes`：正规歌曲免 Key iTunes 曲库封面
+ * - `openverse`：免 Key CC 协议 Openverse 意境摄影图
+ * - `custom`：用户手动拖入或选择的本地图片
+ * - `procedural`：彻底离线无图时的纯 TS 程序艺术封套兜底
+ */
+export type MusicCoverSource = 'embedded' | 'sibling' | 'itunes' | 'openverse' | 'custom' | 'procedural';
+
+/**
+ * 智能封面在舞台画布上的 3 种电影级前景融合形态（严格保留用户原 WebGL2 背景光影，绝不替换或破坏原背景）
+ *
+ * - `floating-card`：3D 悬浮玻璃封面卡（随 8D 方位与低频微幅透视偏转）
+ * - `vinyl-sleeve`：真封面黑胶封套（专辑方封套 + 抽拉出的旋转黑胶与封面盘贴）
+ * - `corner-badge`：极简电影唱片徽标（克制紧凑，避让高密度中心视觉主体）
+ */
+export type MusicCoverStyle = 'floating-card' | 'vinyl-sleeve' | 'corner-badge';
+
+/**
+ * 智能封面在画幅中的语义锚点区域
+ */
+export type MusicCoverAnchor = 'top-left' | 'top-right' | 'center-top' | 'center-left' | 'bottom-left';
+
+/**
+ * 智能封面定位方式（AI 构图自动择位 / 用户手动微调）
+ */
+export type MusicCoverPlacementMode = 'auto-ai' | 'manual';
+
+/**
+ * 智能封面在舞台中的归一化构图位置与比例描述
+ */
+export interface MusicCoverPlacement {
+  /**
+   * 选定的语义构图锚点
+   */
+  anchor: MusicCoverAnchor;
+
+  /**
+   * 封面中心 X 坐标归一化比例（0.08 ~ 0.92）
+   */
+  xRatio: number;
+
+  /**
+   * 封面中心 Y 坐标归一化比例（0.10 ~ 0.88）
+   */
+  yRatio: number;
+
+  /**
+   * 封面相对基准尺寸的缩放倍率（0.65 ~ 1.35）
+   */
+  scale: number;
+
+  /**
+   * AI 或构图引擎给出的简短中文择位理由
+   */
+  reason?: string;
+}
+
+/**
+ * 项目按需开启的智能封面与 AI 择位配置（默认 enabled=false，保持纯光影舞台）
+ */
+export interface MusicVisualCoverAsset {
+  /**
+   * 是否开启智能封面融合（默认 false，仅用户主动点击后激活）
+   */
+  enabled: boolean;
+
+  /**
+   * 当前生效封面的数据来源
+   */
+  source: MusicCoverSource;
+
+  /**
+   * 压缩后的本地位图 Data URL，保障离线打开与 1080p 导出零网络依赖
+   */
+  dataUrl: string;
+
+  /**
+   * 当前选用的电影融合呈现形态
+   */
+  style: MusicCoverStyle;
+
+  /**
+   * 择位模式（AI 智能择位或用户手动调整）
+   */
+  placementMode: MusicCoverPlacementMode;
+
+  /**
+   * 当前生效的舞台构图落点与缩放参数
+   */
+  placement: MusicCoverPlacement;
+
+  /**
+   * 可选 CC 署名信息（来自 Openverse 等开源图库时透出）
+   */
+  attribution?: string;
+
+  /**
+   * 从封面离线萃取的五色协调色板（供用户按需一键同步舞台配色）
+   */
+  extractedPalette?: ThemePalette;
+}
+
+/**
+ * 封面融合形态元数据（供「AI 增强」控制面板展示）
+ */
+export interface MusicCoverStyleMeta {
+  /**
+   * 形态唯一标识
+   */
+  id: MusicCoverStyle;
+
+  /**
+   * 展示名称
+   */
+  label: string;
+
+  /**
+   * 简短视觉说明
+   */
+  subtitle: string;
+}
+
+/**
+ * 4 级零 Key 封面瀑布流返回的单条候选图条目
+ */
+export interface MusicCoverCandidate {
+  /**
+   * 候选条目唯一标识
+   */
+  id: string;
+
+  /**
+   * 候选来源（embedded / sibling / itunes / openverse）
+   */
+  source: Exclude<MusicCoverSource, 'custom' | 'procedural'>;
+
+  /**
+   * 已由主进程安全校验并下载转码的本地位图 Data URL
+   */
+  dataUrl: string;
+
+  /**
+   * 候选图片简短标题
+   */
+  title: string;
+
+  /**
+   * 可选开源 CC 署名说明
+   */
+  attribution?: string;
+}
+
+/**
+ * 发起主进程 4 级零 Key 封面解析的入参
+ */
+export interface ResolveMusicCoverInput {
+  /**
+   * 本地音频绝对路径（优先提取内嵌 APIC/FLAC/M4A 封面与同目录图片）
+   */
+  localPath?: string | null;
+
+  /**
+   * 歌曲主标题
+   */
+  trackTitle?: string;
+
+  /**
+   * 歌手或创作者名
+   */
+  artist?: string;
+
+  /**
+   * 音频精确时长（秒，用于 iTunes 防串歌校验）
+   */
+  durationSec?: number;
+
+  /**
+   * 可选由 AI 或歌词提炼的英文摄影意境关键词（供 Openverse 检索）
+   */
+  moodKeywords?: string;
+
+  /**
+   * 是否允许在线查询免 Key iTunes 与 Openverse（默认 true；离线单测可传 false）
+   */
+  allowOnline?: boolean;
+}
+
+/**
+ * 用户手动输入意境词重新检索 Openverse 免 Key 候选图的入参
+ */
+export interface SearchMusicCoverInput {
+  /**
+   * 用户输入的中/英文意境检索词
+   */
+  query: string;
+
+  /**
+   * 可选歌名与歌手，供中文空词兜底
+   */
+  trackTitle?: string;
+  artist?: string;
+
+  /**
+   * 返回候选图数量上限（默认 4，最多 6）
+   */
+  limit?: number;
+}
+
+/**
+ * 主进程封面解析与意境搜图统一返回结构
+ */
+export interface ResolvedMusicCoverResult {
+  /**
+   * 推荐首选封面（未命中时为 null，渲染端可无感降级至程序艺术封面）
+   */
+  primary: MusicCoverCandidate | null;
+
+  /**
+   * 全部可用候选图列表（供面板内一键切换）
+   */
+  candidates: MusicCoverCandidate[];
+
+  /**
+   * 主封面命中的层级来源
+   */
+  source: MusicCoverSource | 'none';
+
+  /**
+   * 实际使用的 Openverse 意境检索词（便于用户二次微调搜索）
+   */
+  searchQuery: string;
+
+  /**
+   * 面向用户的简明中文状态提示
+   */
+  message: string;
+}
+
+/**
+ * 实时采样自当前 WebGL2 + Canvas 2D 舞台的低分辨率构图亮度网格（供 AI 与构图引擎避让高光焦区）
+ */
+export interface StageCompositionMetrics {
+  /**
+   * 3×3 九宫格（行主序：左上→右下）各区域平均感知亮度（0~1）
+   */
+  lumaGrid: readonly number[];
+
+  /**
+   * 3×3 九宫格各区域视觉复杂度/对比度活跃度（0~1）
+   */
+  busyGrid: readonly number[];
+
+  /**
+   * 整帧平均亮度（0~1）
+   */
+  averageLuma: number;
+}
+
+/**
+ * AI 视觉导演或离线构图引擎产出的智能封面择位与搜图建议
+ */
+export interface MusicCoverPlacementAdvice {
+  /**
+   * 推荐的封面融合形态
+   */
+  style: MusicCoverStyle;
+
+  /**
+   * 推荐的舞台构图落点与缩放
+   */
+  placement: MusicCoverPlacement;
+
+  /**
+   * 可选英文摄影意境关键词（适用于 Demo 小样 Openverse 搜图）
+   */
+  moodQuery?: string;
+
+  /**
+   * 决策来源（大模型导演或离线构图引擎）
+   */
+  advisor: 'ai-director' | 'composition-engine';
+}
+
+/**
+ * 离线音频分析自动识别的歌曲情绪段落类型
+ *
+ * - `intro`：前奏 · 静谧起势
+ * - `verse`：主歌 · 叙事推进
+ * - `pre-chorus`：预副歌 · 张力爬升
+ * - `chorus`：副歌 Drop · 情绪爆发
+ * - `bridge`：间奏 · 呼吸过渡
+ * - `outro`：尾奏 · 渐暗收束
+ */
+export type MusicSectionKind = 'intro' | 'verse' | 'pre-chorus' | 'chorus' | 'bridge' | 'outro';
+
+/**
+ * 歌曲段落类型展示元数据（供极简分镜条与「AI 增强」面板复用）
+ */
+export interface MusicSectionKindMeta {
+  id: MusicSectionKind;
+  label: string;
+  shortLabel: string;
+  color: string;
+}
+
+/**
+ * 离线音频分析切分出的原始歌曲能量段落（供 AI 整曲分镜导演与离线规则导演共用）
+ */
+export interface DetectedAudioSection {
+  id: string;
+  kind: MusicSectionKind;
+  label: string;
+  startSec: number;
+  endSec: number;
+  avgEnergy: number;
+  peakBass: number;
+  lyricExcerpt?: string;
+}
+
+/**
+ * 单个分镜段落对基础舞台场景的增量视觉覆写参数
+ */
+export interface MusicStoryboardSectionPatch {
+  /**
+   * 本段切换使用的内置 WebGL2 电影级着色器（省略时沿用项目底色场景）
+   */
+  shaderId?: Exclude<MusicVisualShaderId, 'custom'>;
+
+  /**
+   * 本段情绪色板微调
+   */
+  palette?: Partial<ThemePalette>;
+
+  /**
+   * 本段前景主体形态
+   */
+  foregroundMode?: MusicVisualForegroundMode;
+
+  /**
+   * 本段动态歌词排版风格（如副歌 Drop 切入 editorial-kinetic 杂志爆发）
+   */
+  lyricStyle?: MusicVisualLyricStyle;
+
+  /**
+   * 本段音频律动响应强度（0.2~1.6）
+   */
+  intensity?: number;
+
+  /**
+   * 本段背景光影流速（0.3~2.0）
+   */
+  speed?: number;
+
+  /**
+   * 本段 2-Pass FBO 电影后期爆发档位
+   */
+  postFxPreset?: MusicPostFxPreset;
+}
+
+/**
+ * 整曲情绪分镜剧本中的单个时间段落节点
+ */
+export interface MusicStoryboardSection {
+  id: string;
+  kind: MusicSectionKind;
+  label: string;
+  startSec: number;
+  endSec: number;
+  avgEnergy: number;
+  transition: MusicTransitionStyle;
+  transitionSec: number;
+  scenePatch: MusicStoryboardSectionPatch;
+}
+
+/**
+ * 项目级整曲多段视觉分镜剧本（默认关闭，用户点击「一键生成整曲分镜」后激活）
+ */
+export interface MusicVisualStoryboard {
+  /**
+   * 是否启用整曲多段分镜播放与导出
+   */
+  enabled: boolean;
+
+  /**
+   * 整曲 MV 视觉剧本一句话总览
+   */
+  summary?: string;
+
+  /**
+   * 剧本编排来源（AI 导演或离线能量节拍导演）
+   */
+  advisor: 'ai-director' | 'energy-director';
+
+  /**
+   * 按时间升序排列的分镜段落集合
+   */
+  sections: MusicStoryboardSection[];
 }
 
 /**
@@ -206,6 +783,21 @@ export interface MusicVisualScene {
    * 最近一次驱动场景生成的自然语言氛围描述
    */
   moodPrompt: string;
+
+  /**
+   * 可选 WebGL2 电影级后期与虚拟镜头配置（v2.2 增量字段，缺省时按电影胶片默认值兜底）
+   */
+  postFx?: MusicPostFxConfig;
+
+  /**
+   * 可选按需开启的智能封面与 AI 构图择位配置（v2.3 增量字段，默认关闭）
+   */
+  cover?: MusicVisualCoverAsset;
+
+  /**
+   * 可选整曲情绪分镜多段剧本（v2.5 增量字段，默认关闭）
+   */
+  storyboard?: MusicVisualStoryboard;
 }
 
 /**

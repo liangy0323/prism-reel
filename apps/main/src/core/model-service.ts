@@ -171,14 +171,18 @@ export const listModelProfiles = (): ModelProfile[] => {
 };
 
 /**
- * 新增或更新单条模型配置，API Key 经系统安全存储加密后写入 SQLite
+ * 新增或更新单条模型配置，API Key 经系统异步安全存储加密后写入 SQLite
  *
  * @param rawInput 来自 IPC 的模型配置入参
  */
-export const saveModelProfile = (rawInput: unknown): ModelProfile => {
+export const saveModelProfile = async (rawInput: unknown): Promise<ModelProfile> => {
   const input = parseSaveInput(rawInput);
   const db = getDatabase();
   const now = Date.now();
+
+  // 先在事务外完成异步安全存储加密，确保 SQLite 事务保持同步原子且不跨 await 持锁。
+  const nextEncryptedKey = input.apiKey ? await encryptSecret(input.apiKey) : null;
+  const nextKeyHint = input.apiKey ? maskApiKey(input.apiKey) : null;
 
   const savedRow = runInTransaction(db, () => {
     const existing = input.id ? findModelRowById(db, input.id) : null;
@@ -189,9 +193,9 @@ export const saveModelProfile = (rawInput: unknown): ModelProfile => {
     let encryptedKey = existing?.api_key_encrypted ?? '';
     let keyHint = existing?.api_key_hint ?? '';
 
-    if (input.apiKey) {
-      encryptedKey = encryptSecret(input.apiKey);
-      keyHint = maskApiKey(input.apiKey);
+    if (nextEncryptedKey !== null && nextKeyHint !== null) {
+      encryptedKey = nextEncryptedKey;
+      keyHint = nextKeyHint;
     } else if (input.clearApiKey) {
       encryptedKey = '';
       keyHint = '';
@@ -304,11 +308,13 @@ export const setDefaultModelProfile = (rawId: unknown): ModelProfile[] => {
 };
 
 /**
- * 读取指定模型的解密凭据，仅供主进程向 AI 导演 UtilityProcess 注入内存使用
+ * 异步读取指定模型的解密凭据，仅供主进程向 AI 导演 UtilityProcess 注入内存使用
+ *
+ * 当系统安全存储提示 `shouldReEncrypt` 时，自动在后台平滑升级落盘密文。
  *
  * @param id 模型配置唯一 ID；传入空值或未命中时自动回退当前默认模型
  */
-export const getDecryptedModelCredentials = (id?: string | null): ResolvedModelCredentials | null => {
+export const getDecryptedModelCredentials = async (id?: string | null): Promise<ResolvedModelCredentials | null> => {
   const db = getDatabase();
   let row = typeof id === 'string' && id.trim() ? findModelRowById(db, id.trim()) : null;
 
@@ -323,12 +329,26 @@ export const getDecryptedModelCredentials = (id?: string | null): ResolvedModelC
     return null;
   }
 
+  const decrypted = await decryptSecret(row.api_key_encrypted);
+  if (decrypted.shouldReEncrypt && decrypted.plaintext) {
+    try {
+      const upgraded = await encryptSecret(decrypted.plaintext);
+      db.prepare('UPDATE ai_models SET api_key_encrypted = ?, updated_at = ? WHERE id = ?').run(
+        upgraded,
+        Date.now(),
+        row.id
+      );
+    } catch {
+      // 密钥轮换重加密失败不阻断本次已成功的解密调用。
+    }
+  }
+
   return {
     id: row.id,
     name: row.name,
     provider: row.provider,
     baseUrl: row.base_url,
     modelId: row.model_id,
-    apiKey: decryptSecret(row.api_key_encrypted),
+    apiKey: decrypted.plaintext,
   };
 };

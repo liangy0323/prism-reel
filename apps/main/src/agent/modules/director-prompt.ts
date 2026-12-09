@@ -1,11 +1,29 @@
-import { MUSIC_VISUAL_FOREGROUND_MODES, MUSIC_VISUAL_LYRIC_STYLES, MUSIC_VISUAL_SHADER_IDS } from '@prism-reel/shared';
+import {
+  MUSIC_COVER_ANCHORS,
+  MUSIC_COVER_STYLES,
+  MUSIC_POST_FX_PRESET_IDS,
+  MUSIC_TRANSITION_STYLES,
+  MUSIC_VISUAL_FOREGROUND_MODES,
+  MUSIC_VISUAL_LYRIC_STYLES,
+  MUSIC_VISUAL_SHADER_IDS,
+} from '@prism-reel/shared';
 import type {
   AgentMusicAudioContext,
+  DetectedAudioSection,
+  MusicCoverAnchor,
+  MusicCoverPlacementAdvice,
+  MusicCoverStyle,
   MusicDirectorScenePatch,
+  MusicPostFxPreset,
+  MusicStoryboardSection,
+  MusicStoryboardSectionPatch,
+  MusicTransitionStyle,
   MusicVisualForegroundMode,
   MusicVisualLyricStyle,
   MusicVisualScene,
   MusicVisualShaderId,
+  MusicVisualStoryboard,
+  StageCompositionMetrics,
   ThemePalette,
 } from '@prism-reel/shared';
 
@@ -33,8 +51,13 @@ export interface ParsedDirectorOutput {
 }
 
 const VALID_SHADER_IDS = new Set<string>(MUSIC_VISUAL_SHADER_IDS);
+const VALID_BUILTIN_SHADER_IDS = new Set<string>(MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom'));
 const VALID_FOREGROUND_MODES = new Set<string>(MUSIC_VISUAL_FOREGROUND_MODES);
 const VALID_LYRIC_STYLES = new Set<string>(MUSIC_VISUAL_LYRIC_STYLES);
+const VALID_COVER_STYLES = new Set<string>(MUSIC_COVER_STYLES);
+const VALID_COVER_ANCHORS = new Set<string>(MUSIC_COVER_ANCHORS);
+const VALID_POST_FX_PRESETS = new Set<string>(MUSIC_POST_FX_PRESET_IDS);
+const VALID_TRANSITION_STYLES = new Set<string>(MUSIC_TRANSITION_STYLES);
 
 /**
  * 构造 PrismReel 音乐视效 AI 视觉导演的中文系统提示词与严格 GLSL 300 es 契约
@@ -53,7 +76,7 @@ export const buildMusicDirectorSystemPrompt =
 
 ## 前景主体（foregroundMode）与歌词模式（lyricStyle）
 - \`foregroundMode\`：\`minimal-cinema\`（纯净电影） | \`vinyl-disc\`（拟物黑胶） | \`sound-rail\`（声场光轨）
-- \`lyricStyle\`：\`focus-depth\`（三行景深） | \`cinema-line\`（电影单行） | \`hidden\`（隐藏歌词）
+- \`lyricStyle\`：\`focus-depth\`（景深离焦 + 流光扫色） | \`cinema-line\`（电影单行流光） | \`editorial-kinetic\`（杂志潮流大字爆发排版） | \`hidden\`（隐藏歌词）
 
 ## 视觉审美红线
 - 保持高级深暗场对比度（\`bg\` 始终为极暗底色，如 \`#05080f\`），确保白色前景标题与歌词在任何画面上都通透清晰，绝不过曝刺眼。
@@ -279,5 +302,305 @@ export const parseDirectorCompletion = (rawText: string): ParsedDirectorOutput =
         ? '已为你编写并编译全新的自定义 WebGL2 动态场景。'
         : '已根据你的描述更新舞台光影、色板与律动参数。'),
     patch: hasPatchFields ? patch : null,
+  };
+};
+
+/**
+ * 构造 AI 封面构图智能择位与意境词提炼消息（结合当前 WebGL2/Canvas 实拍九宫格亮度分布与安全区）
+ */
+export const buildCoverPlacementMessages = (
+  currentScene: MusicVisualScene,
+  audioContext: AgentMusicAudioContext,
+  hasLyrics: boolean,
+  metrics?: StageCompositionMetrics
+): LlmChatMessage[] => {
+  const gridText =
+    metrics && metrics.lumaGrid.length === 9
+      ? `九宫格实测亮度(0暗~1亮，左上→右下)：[${metrics.lumaGrid.map((v) => v.toFixed(2)).join(', ')}]，平均亮度：${metrics.averageLuma.toFixed(2)}`
+      : '未提供亮度采样，请依据着色器构图先验决策';
+
+  return [
+    {
+      role: 'system',
+      content: `你是 PrismReel 视觉构图导演。用户刚在「画布首次渲染 + 选歌完成」后按需点击开启了智能封面，请根据当前 WebGL2/Canvas 实际渲染画面分布、画幅比例、安全区与歌词位置，为封面选出最不遮挡主视觉、最具电影海报呼吸感的摆放形态与位置，并顺带提炼一组 4~6 词的英文摄影意境搜索词（用于 Demo 小样搜图）。
+
+只输出单个严格 JSON 对象，禁止任何多余解释文字：
+{
+  "style": "floating-card" | "vinyl-sleeve" | "corner-badge",
+  "anchor": "top-left" | "top-right" | "center-top" | "center-left" | "bottom-left",
+  "xRatio": 0.16,
+  "yRatio": 0.28,
+  "scale": 0.96,
+  "moodQuery": "midnight neon rain reflection minimal",
+  "reason": "一句不超过28字的中文择位理由"
+}
+
+硬性构图法则：
+1. \`vinyl-orbit\`（星际黑洞中心有强奇点）：绝不放在画幅正中，优先 \`top-left\` + \`corner-badge\` 或 \`floating-card\`；
+2. \`sonic-terrain\` / \`spectrum-matrix\`（中下部为声浪与柱阵）：优先 \`top-left\` / \`top-right\` 或 \`center-top\`；
+3. \`9:16\` 竖屏 + \`douyin\` 安全区：严禁落于右侧（xRatio <= 0.72）与底部（yRatio <= 0.68），优先偏左上或中上黄金留白；
+4. 若有歌词显示，避免覆盖下部 0.60~0.82 中央区域；
+5. 优先选择九宫格实测亮度较暗的留白象限放置封面，确保对比度通透。`,
+    },
+    {
+      role: 'user',
+      content: [
+        `【当前画幅与安全区】aspectRatio=${currentScene.aspectRatio}，safeAreaPreset=${currentScene.safeAreaPreset}`,
+        `【当前舞台视觉】shaderId=${currentScene.shaderId}，foregroundMode=${currentScene.foregroundMode}，hasLyrics=${hasLyrics ? '是' : '否'}，lyricStyle=${currentScene.lyricStyle}`,
+        `【当前 Canvas/WebGL2 实拍亮度】${gridText}`,
+        `【曲目与歌词氛围】曲名=${audioContext.trackTitle || '未命名'}，歌手=${audioContext.artist || '未知'}，BPM=${audioContext.bpm || 120}${audioContext.lyricSnippet ? `，歌词摘录=${audioContext.lyricSnippet}` : ''}`,
+      ].join('\n'),
+    },
+  ];
+};
+
+/**
+ * 解析并校验 AI 封面构图导演返回的择位建议 JSON
+ */
+export const parseCoverPlacementAdvice = (rawText: string): MusicCoverPlacementAdvice | null => {
+  const normalized = rawText.trim();
+  if (!normalized) {
+    return null;
+  }
+
+  const blockMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(normalized) ?? /(\{[\s\S]*\})/.exec(normalized);
+  const rawJson = blockMatch?.[1]?.trim();
+  if (!rawJson) {
+    return null;
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    const obj = JSON.parse(rawJson) as unknown;
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      return null;
+    }
+    parsed = obj as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+
+  const style: MusicCoverStyle =
+    typeof parsed.style === 'string' && VALID_COVER_STYLES.has(parsed.style)
+      ? (parsed.style as MusicCoverStyle)
+      : 'floating-card';
+  const anchor: MusicCoverAnchor =
+    typeof parsed.anchor === 'string' && VALID_COVER_ANCHORS.has(parsed.anchor)
+      ? (parsed.anchor as MusicCoverAnchor)
+      : 'top-left';
+
+  const xRatio = pickClampedNumber(parsed.xRatio, 0.1, 0.9) ?? 0.18;
+  const yRatio = pickClampedNumber(parsed.yRatio, 0.12, 0.84) ?? 0.28;
+  const scale = pickClampedNumber(parsed.scale, 0.72, 1.25) ?? 1;
+  const reason = typeof parsed.reason === 'string' ? parsed.reason.trim().slice(0, 64) : '';
+  const moodQuery = typeof parsed.moodQuery === 'string' ? parsed.moodQuery.trim().slice(0, 80) : '';
+
+  return {
+    style,
+    placement: {
+      anchor,
+      xRatio,
+      yRatio,
+      scale,
+      ...(reason ? { reason } : {}),
+    },
+    ...(moodQuery ? { moodQuery } : {}),
+    advisor: 'ai-director',
+  };
+};
+
+/**
+ * 构造 AI 整曲情绪分镜导演消息：输入自动切分出的能量段落、歌词摘录与曲目 BPM，输出完整 MV 分镜剧本 JSON
+ */
+export const buildStoryboardPlanMessages = (
+  currentScene: MusicVisualScene,
+  audioContext: AgentMusicAudioContext,
+  detectedSections: readonly DetectedAudioSection[]
+): LlmChatMessage[] => {
+  const sectionLines = detectedSections.map(
+    (s, idx) =>
+      `${idx + 1}. id=${s.id} | kind=${s.kind} | ${s.startSec.toFixed(1)}s~${s.endSec.toFixed(1)}s | 能量=${Math.round(s.avgEnergy * 100)}% | 低频峰值=${Math.round(s.peakBass * 100)}%${s.lyricExcerpt ? ` | 歌词：「${s.lyricExcerpt}」` : ''}`
+  );
+
+  return [
+    {
+      role: 'system',
+      content: `你是 PrismReel 顶级音乐 MV 分镜导演。请基于系统离线切分好的歌曲情绪段落、能量高低与歌词意境，为每个段落量身编排递进起伏的视觉场景、电影后期档位、动态歌词排版与入段转场动效，让整支视频具备真实 MV 镜头语言。
+
+可用内置着色器（shaderId）：\`ocean-glow\`（暗夜海面波光）、\`prism-aurora\`（流体丝绸极光）、\`rain-glass\`（雨夜窗景焦外）、\`vinyl-orbit\`（星际黑洞星环）、\`sonic-terrain\`（全息声浪拓扑）、\`spectrum-matrix\`（全息频谱矩阵）。
+可用前景主体（foregroundMode）：\`minimal-cinema\` | \`vinyl-disc\` | \`sound-rail\`。
+可用动态歌词（lyricStyle）：\`focus-depth\`（景深离焦流光） | \`cinema-line\`（电影单行） | \`editorial-kinetic\`（杂志潮流大字爆发） | \`hidden\`。
+可用电影后期（postFxPreset）：\`clean\` | \`cinema\` | \`live-punch\`。
+可用入段转场（transition）：\`crossfade\`（交叉溶解） | \`beat-flash\`（高潮强拍闪切） | \`zoom-cut\`（镜头推拉穿梭）。
+
+只输出严格合法 JSON 对象，禁止任何解释文字：
+{
+  "summary": "一句不超过36字的整曲 MV 视觉剧本总览",
+  "sections": [
+    {
+      "id": "section-1",
+      "label": "前奏 · 静谧起势",
+      "shaderId": "ocean-glow",
+      "palette": { "bg": "#06151e", "c1": "#175761", "c2": "#52d6a3", "c3": "#0c2b33", "accent": "#6ee7b7" },
+      "foregroundMode": "minimal-cinema",
+      "lyricStyle": "cinema-line",
+      "intensity": 0.8,
+      "speed": 0.8,
+      "postFxPreset": "cinema",
+      "transition": "crossfade",
+      "transitionSec": 0.75
+    }
+  ]
+}
+
+导演编排法则：
+1. \`sections\` 长度必须与输入段落一一对应且保持原 \`id\`；
+2. \`intro\` / \`outro\` 克制深邃（低流速、\`cinema\` 后期、\`crossfade\`）；
+3. \`chorus\`（副歌 Drop）大胆拉满戏剧张力（如 \`sonic-terrain\` / \`spectrum-matrix\` + \`live-punch\` 高能后期 + \`editorial-kinetic\` 杂志大字爆发 + \`beat-flash\` 闪切）；
+4. \`pre-chorus\` 适合用 \`zoom-cut\` 推进蓄势；所有 \`bg\` 保持深暗底色以护航白字歌词通透可读。`,
+    },
+    {
+      role: 'user',
+      content: [
+        `【曲目信息】曲名=${audioContext.trackTitle || '未命名'}，歌手=${audioContext.artist || '未知'}，BPM=${audioContext.bpm || 120}，8D=${audioContext.enable8D ? '开启' : '关闭'}`,
+        `【基准场景】画幅=${currentScene.aspectRatio}，底色着色器=${currentScene.shaderId}，歌词显示=${currentScene.lyricStyle}`,
+        `【离线切分出的情绪段落】\n${sectionLines.join('\n')}`,
+      ].join('\n\n'),
+    },
+  ];
+};
+
+/**
+ * 解析并严格校验 AI 整曲分镜导演返回的 JSON 剧本，时间戳严格锁死在真实音频检测边界上
+ */
+export const parseStoryboardPlanCompletion = (
+  rawText: string,
+  detectedSections: readonly DetectedAudioSection[],
+  preserveHiddenLyrics = false
+): MusicVisualStoryboard | null => {
+  const normalized = rawText.trim();
+  if (!normalized || detectedSections.length === 0) {
+    return null;
+  }
+
+  const blockMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(normalized) ?? /(\{[\s\S]*\})/.exec(normalized);
+  const rawJson = blockMatch?.[1]?.trim();
+  if (!rawJson) {
+    return null;
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    const obj = JSON.parse(rawJson) as unknown;
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      return null;
+    }
+    parsed = obj as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+
+  const rawList = Array.isArray(parsed.sections) ? parsed.sections : [];
+  if (rawList.length === 0) {
+    return null;
+  }
+
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of rawList) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.id === 'string' && rec.id.trim()) {
+        byId.set(rec.id.trim(), rec);
+      }
+    }
+  }
+
+  const sections: MusicStoryboardSection[] = detectedSections.map((baseSeg, idx) => {
+    const rawItem =
+      byId.get(baseSeg.id) ??
+      (rawList[idx] && typeof rawList[idx] === 'object' ? (rawList[idx] as Record<string, unknown>) : {});
+
+    const rawPatchObj =
+      rawItem.scenePatch && typeof rawItem.scenePatch === 'object' && !Array.isArray(rawItem.scenePatch)
+        ? (rawItem.scenePatch as Record<string, unknown>)
+        : {};
+    const patchSource: Record<string, unknown> = { ...rawPatchObj, ...rawItem };
+
+    const scenePatch: MusicStoryboardSectionPatch = {};
+    if (typeof patchSource.shaderId === 'string' && VALID_BUILTIN_SHADER_IDS.has(patchSource.shaderId)) {
+      scenePatch.shaderId = patchSource.shaderId as Exclude<MusicVisualShaderId, 'custom'>;
+    }
+    if (patchSource.palette && typeof patchSource.palette === 'object') {
+      const rawPal = patchSource.palette as Record<string, unknown>;
+      const nextPal: Partial<ThemePalette> = {};
+      const bg = pickValidHex(rawPal.bg);
+      const c1 = pickValidHex(rawPal.c1);
+      const c2 = pickValidHex(rawPal.c2);
+      const c3 = pickValidHex(rawPal.c3);
+      const accent = pickValidHex(rawPal.accent);
+      if (bg) nextPal.bg = bg;
+      if (c1) nextPal.c1 = c1;
+      if (c2) nextPal.c2 = c2;
+      if (c3) nextPal.c3 = c3;
+      if (accent) nextPal.accent = accent;
+      if (Object.keys(nextPal).length > 0) {
+        scenePatch.palette = nextPal;
+      }
+    }
+    if (typeof patchSource.foregroundMode === 'string' && VALID_FOREGROUND_MODES.has(patchSource.foregroundMode)) {
+      scenePatch.foregroundMode = patchSource.foregroundMode as MusicVisualForegroundMode;
+    }
+    if (preserveHiddenLyrics) {
+      scenePatch.lyricStyle = 'hidden';
+    } else if (typeof patchSource.lyricStyle === 'string' && VALID_LYRIC_STYLES.has(patchSource.lyricStyle)) {
+      scenePatch.lyricStyle = patchSource.lyricStyle as MusicVisualLyricStyle;
+    }
+    const intensity = pickClampedNumber(patchSource.intensity, 0.2, 1.6);
+    if (intensity !== undefined) {
+      scenePatch.intensity = intensity;
+    }
+    const speed = pickClampedNumber(patchSource.speed, 0.3, 2.0);
+    if (speed !== undefined) {
+      scenePatch.speed = speed;
+    }
+    if (typeof patchSource.postFxPreset === 'string' && VALID_POST_FX_PRESETS.has(patchSource.postFxPreset)) {
+      scenePatch.postFxPreset = patchSource.postFxPreset as MusicPostFxPreset;
+    }
+
+    const transition: MusicTransitionStyle =
+      typeof rawItem.transition === 'string' && VALID_TRANSITION_STYLES.has(rawItem.transition)
+        ? (rawItem.transition as MusicTransitionStyle)
+        : baseSeg.kind === 'chorus'
+          ? 'beat-flash'
+          : baseSeg.kind === 'pre-chorus'
+            ? 'zoom-cut'
+            : 'crossfade';
+    const transitionSec = pickClampedNumber(rawItem.transitionSec, 0.3, 1.6) ?? 0.7;
+    const label =
+      typeof rawItem.label === 'string' && rawItem.label.trim() ? rawItem.label.trim().slice(0, 32) : baseSeg.label;
+
+    return {
+      id: baseSeg.id,
+      kind: baseSeg.kind,
+      label,
+      startSec: baseSeg.startSec,
+      endSec: baseSeg.endSec,
+      avgEnergy: baseSeg.avgEnergy,
+      transition,
+      transitionSec,
+      scenePatch,
+    };
+  });
+
+  const summary =
+    typeof parsed.summary === 'string' && parsed.summary.trim()
+      ? parsed.summary.trim().slice(0, 120)
+      : `AI 导演已完成 ${sections.length} 段整曲情绪分镜编排`;
+
+  return {
+    enabled: true,
+    summary,
+    advisor: 'ai-director',
+    sections,
   };
 };

@@ -3,18 +3,26 @@ import type {
   AudioTrimRange,
   ExportAudioOptions,
   ExportMainMessage,
+  ExportPixelFormat,
   ExportQualityPreset,
   ExportRendererMessage,
   ExportResolutionPreset,
   ExportStartOptions,
+  ExportVideoEncoderInfo,
+  MusicAudioFxPreset,
   MusicVisualScene,
   PortBridgeWindowMessage,
 } from '@prism-reel/shared';
 
 import {
+  computeAudioFxDspParameters,
+  evaluateStoryboardAtTime,
+  loadImageFromDataUrl,
   OffscreenMusicCompositor,
   renderOfflineMusicAudioWav,
+  resolveAudioFxState,
   resolveExportDimensions,
+  resolveExportedClipDurationSec,
   sampleAnalyzedAudioFrame,
   sampleSyntheticAudioFrame,
 } from '@/engine';
@@ -47,6 +55,8 @@ export interface ExportProgressSnapshot {
   elapsedSec: number;
   etaSec: number | null;
   fpsAchieved: number;
+  encoder?: ExportVideoEncoderInfo;
+  pixelFormat?: ExportPixelFormat;
 }
 
 /**
@@ -60,6 +70,8 @@ export interface ExportRunResult {
   width: number;
   height: number;
   fps: number;
+  encoder?: ExportVideoEncoderInfo;
+  pixelFormat?: ExportPixelFormat;
 }
 
 /**
@@ -92,6 +104,11 @@ export interface RunMusicVisualExportOptions {
   quality: ExportQualityPreset;
 
   /**
+   * 是否优先使用本机探测到的 GPU 硬件编码器（默认 true）
+   */
+  preferHardwareEncoder?: boolean;
+
+  /**
    * 裁剪与淡入淡出区间
    */
   trim: AudioTrimRange;
@@ -122,9 +139,12 @@ export interface RunMusicVisualExportOptions {
   audioDurationSec: number;
 
   /**
-   * 8D 环绕旋转频率与混响强度
+   * 多维空间与氛围声场配置（兼容旧版 enable8D 字段）
    */
   enable8D: boolean;
+  fxPreset?: MusicAudioFxPreset;
+  fxIntensity?: number;
+  playbackRate?: number;
   panSpeedHz: number;
   reverbMix: number;
 
@@ -247,11 +267,29 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
     }
 
     const dims = resolveExportDimensions(options.scene.aspectRatio, options.resolution);
-    const clipDurationSec = Math.max(0.5, options.trimEndSec - options.trimStartSec);
-    const totalFrames = Math.max(1, Math.round(clipDurationSec * options.fps));
+    const fxState = resolveAudioFxState({
+      preset: options.fxPreset,
+      enable8D: options.enable8D,
+      intensity: options.fxIntensity,
+      playbackRate: options.playbackRate,
+      panSpeedHz: options.panSpeedHz,
+      reverbMix: options.reverbMix,
+    });
+    const dspParams = computeAudioFxDspParameters(fxState);
+    const sourceClipSpanSec = Math.max(0.5, options.trimEndSec - options.trimStartSec);
+    const outputDurationSec = resolveExportedClipDurationSec(
+      options.trimStartSec,
+      options.trimEndSec,
+      fxState.preset,
+      fxState.playbackRate
+    );
+    const totalFrames = Math.max(1, Math.round(outputDurationSec * options.fps));
 
     let lastProgressAt = 0;
     const startedAt = performance.now();
+    let activeEncoderInfo: ExportVideoEncoderInfo | undefined;
+    let activePixelFormat: ExportPixelFormat | undefined;
+
     const emitProgress = (
       phase: ExportRunPhase,
       renderedFrames: number,
@@ -289,19 +327,24 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
         elapsedSec,
         etaSec,
         fpsAchieved: Math.round(fpsAchieved * 10) / 10,
+        ...(activeEncoderInfo ? { encoder: activeEncoderInfo } : {}),
+        ...(activePixelFormat ? { pixelFormat: activePixelFormat } : {}),
       });
     };
 
-    // 阶段 1：准备与实时预览一致的音频流（优先 OfflineAudioContext 预渲染 8D + 裁剪淡入淡出 WAV）
+    // 阶段 1：准备与实时预览 100% 同构的音频流（优先 OfflineAudioContext 预渲染多声场 + 裁剪淡入淡出 WAV）
     let audioOptions: ExportAudioOptions = { mode: 'none' };
     if (options.decodedAudioBuffer) {
       emitProgress('preparing-audio', 0, 0, true);
       const wavBytes = await renderOfflineMusicAudioWav({
         sourceBuffer: options.decodedAudioBuffer,
         trim: options.trim,
-        enable8D: options.enable8D,
-        panSpeedHz: options.panSpeedHz,
-        reverbMix: options.reverbMix,
+        enable8D: fxState.preset === '8d-orbit',
+        fxPreset: fxState.preset,
+        fxIntensity: fxState.intensity,
+        playbackRate: fxState.playbackRate,
+        panSpeedHz: fxState.panSpeedHz,
+        reverbMix: fxState.reverbMix,
       });
       if (canceled) {
         throw new ExportCanceledError();
@@ -315,11 +358,14 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
         mode: 'source-file',
         sourcePath: options.localAudioPath.trim(),
         trimStartSec: options.trimStartSec,
-        clipDurationSec,
+        clipDurationSec: sourceClipSpanSec,
         fadeInSec: options.trim.fadeInSec,
         fadeOutSec: options.trim.fadeOutSec,
-        enable8D: options.enable8D,
-        panSpeedHz: options.panSpeedHz,
+        enable8D: fxState.preset === '8d-orbit',
+        fxPreset: fxState.preset,
+        fxIntensity: fxState.intensity,
+        playbackRate: fxState.playbackRate,
+        panSpeedHz: fxState.panSpeedHz,
       };
     }
 
@@ -364,13 +410,18 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
         throw new Error('浏览器 WebGL2 或 2D 离屏画布初始化失败，无法执行高清帧渲染。');
       }
 
+      const pixelFormat = compositor.resolvePixelFormat(dims);
+      activePixelFormat = pixelFormat;
+
       // 手动组装纯普通对象，确保 wavBytes(Uint8Array) 以二进制结构化克隆直达主进程（禁止经 JSON.stringify）。
       const startPayload: ExportStartOptions = {
         width: dims.width,
         height: dims.height,
         fps: options.fps,
-        durationSec: clipDurationSec,
+        durationSec: outputDurationSec,
         quality: options.quality,
+        pixelFormat,
+        preferHardwareEncoder: options.preferHardwareEncoder !== false,
         outputPath: options.outputPath,
         suggestedFileName: options.suggestedFileName,
         audio: audioOptions,
@@ -381,6 +432,7 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
         window.removeEventListener('message', handlePortTransfer);
         throw new Error(startResult.reason || '无法启动本地 FFmpeg 导出任务。');
       }
+      activeEncoderInfo = startResult.encoder;
 
       const port = await portPromise;
       activePort = port;
@@ -449,6 +501,8 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
             width: dims.width,
             height: dims.height,
             fps: options.fps,
+            ...(activeEncoderInfo ? { encoder: activeEncoderInfo } : {}),
+            ...(activePixelFormat ? { pixelFormat: activePixelFormat } : {}),
           });
           resolveCompletion = null;
           rejectCompletion = null;
@@ -474,28 +528,44 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
       port.start();
       await readyPromise;
 
+      const is8D = fxState.preset === '8d-orbit';
       const sampleFrame = (timeSec: number): EngineAudioFrame => {
-        if (options.analyzedTrack) {
-          return sampleAnalyzedAudioFrame(options.analyzedTrack, timeSec, {
-            enable8D: options.enable8D,
-            panSpeedHz: options.panSpeedHz,
-            trim: options.trim,
-            animated: true,
-          });
+        const rawFrame = options.analyzedTrack
+          ? sampleAnalyzedAudioFrame(options.analyzedTrack, timeSec, {
+              enable8D: is8D,
+              panSpeedHz: fxState.panSpeedHz,
+              trim: options.trim,
+              animated: true,
+            })
+          : sampleSyntheticAudioFrame(timeSec, {
+              enable8D: is8D,
+              panSpeedHz: fxState.panSpeedHz,
+              durationSec: options.audioDurationSec,
+              trim: options.trim,
+              animated: true,
+            });
+        if (dspParams.visualBassBoost <= 1.001) {
+          return rawFrame;
         }
-        return sampleSyntheticAudioFrame(timeSec, {
-          enable8D: options.enable8D,
-          panSpeedHz: options.panSpeedHz,
-          durationSec: options.audioDurationSec,
-          trim: options.trim,
-          animated: true,
-        });
+        return {
+          ...rawFrame,
+          bass: Math.min(1, rawFrame.bass * dspParams.visualBassBoost),
+          beat: Math.min(1, rawFrame.beat * (1 + (dspParams.visualBassBoost - 1) * 0.75)),
+        };
+      };
+
+      const resolvedCoverImage = options.scene.cover?.enabled
+        ? (options.overlay.coverImage ??
+          (options.scene.cover.dataUrl ? await loadImageFromDataUrl(options.scene.cover.dataUrl) : null))
+        : null;
+      const exportOverlay: ForegroundOverlayContext = {
+        ...options.overlay,
+        coverImage: resolvedCoverImage,
       };
 
       emitProgress('encoding', 0, 0, true);
 
-      // 阶段 3：严格遵循 Credit Window 背压逐帧渲染并零拷贝移交 Transferable RGBA ArrayBuffer
-      for (let seq = 0; seq < totalFrames; seq += 1) {
+      const postFrameWithBackpressure = async (frameSeq: number, buffer: ArrayBuffer): Promise<void> => {
         if (canceled) {
           throw new ExportCanceledError();
         }
@@ -516,22 +586,51 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
           throw fatalError;
         }
 
-        const timeSec = options.trimStartSec + seq / options.fps;
-        const audioFrame = sampleFrame(timeSec);
-        const rgbaBuffer = compositor.renderRgbaFrame(timeSec, audioFrame, options.scene, options.overlay, dims);
-
         credits -= 1;
-        renderedFrames = seq + 1;
+        renderedFrames = frameSeq + 1;
         // 注意（Electron MessagePortMain 限制 / Issue #34905）：
         // Renderer -> Main 的 MessagePortMain 仅支持在 transfer 列表中传递 MessagePort，放入 ArrayBuffer 会导致消息被静默丢弃；
-        // 此处直接以二进制 ArrayBuffer 经 Mojo 原生结构化克隆传递（零 Base64/JSON + 3 帧 Credit Window 背压稳控内存）。
+        // 此处直接以二进制 ArrayBuffer 经 Mojo 原生结构化克隆传递（零 Base64/JSON + 6 帧 Credit Window 背压稳控内存）。
         port.postMessage({
           type: 'frame',
-          seq,
-          buffer: rgbaBuffer,
+          seq: frameSeq,
+          buffer,
         } satisfies ExportRendererMessage);
+      };
 
-        await yielder.yieldNow();
+      // 按画质档位自适应背景体积着色器 Pass 1 渲染倍率（Pass 2 电影颗粒与前景文字/封面/歌词始终保持 100% 原生分辨率）
+      const bgScale = options.quality === 'master' ? 1 : options.quality === 'standard' ? 0.62 : 0.72;
+
+      // 阶段 3：严格遵循 Credit Window 背压逐帧渲染并按 playbackRate 映射回原曲时间戳（优先 GPU YUV420p 直出）
+      for (let seq = 0; seq < totalFrames; seq += 1) {
+        const wallTimeSec = seq / options.fps;
+        const songTimeSec = Math.min(options.trimEndSec, options.trimStartSec + wallTimeSec * fxState.playbackRate);
+        const audioFrame = sampleFrame(songTimeSec);
+        const storyboardFrame = evaluateStoryboardAtTime(options.scene, songTimeSec);
+        const frameBuffer =
+          pixelFormat === 'yuv420p'
+            ? compositor.renderYuvFrame(
+                songTimeSec,
+                audioFrame,
+                storyboardFrame.activeScene,
+                exportOverlay,
+                dims,
+                storyboardFrame.transition,
+                bgScale
+              )
+            : compositor.renderRgbaFrame(
+                songTimeSec,
+                audioFrame,
+                storyboardFrame.activeScene,
+                exportOverlay,
+                dims,
+                storyboardFrame.transition
+              );
+
+        await postFrameWithBackpressure(seq, frameBuffer);
+        if (seq % 2 === 1) {
+          await yielder.yieldNow();
+        }
       }
 
       if (canceled) {

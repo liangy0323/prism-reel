@@ -1,6 +1,16 @@
 import type { CSSProperties } from 'vue';
-import { DEFAULT_AUDIO_TRIM_RANGE, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
+import {
+  DEFAULT_AUDIO_FX_INTENSITY,
+  DEFAULT_AUDIO_TRIM_RANGE,
+  MUSIC_AUDIO_FX_PRESETS,
+  MUSIC_POST_FX_PRESETS,
+  MUSIC_VISUAL_INSPIRATIONS,
+} from '@prism-reel/shared';
 import type {
+  MusicAudioFxPreset,
+  MusicAudioFxPresetMeta,
+  MusicPostFxPreset,
+  MusicPostFxPresetMeta,
   MusicVisualAudioMeta,
   MusicVisualSafeAreaPreset,
   MusicVisualShaderId,
@@ -28,6 +38,32 @@ const SAFE_AREA_LABEL_MAP: Record<MusicVisualSafeAreaPreset, string> = {
  */
 export const getShaderDisplayName = (shaderId: MusicVisualShaderId): string => {
   return SHADER_LABEL_MAP.get(shaderId) ?? shaderId;
+};
+
+const AUDIO_FX_META_MAP = new Map<MusicAudioFxPreset, MusicAudioFxPresetMeta>(
+  MUSIC_AUDIO_FX_PRESETS.map((item) => [item.id, item])
+);
+
+/**
+ * 解析多维声场预设对应的元数据（展示名、简称与前景标签）
+ *
+ * @param preset 声场预设标识
+ */
+export const getAudioFxPresetMeta = (preset: MusicAudioFxPreset): MusicAudioFxPresetMeta => {
+  return AUDIO_FX_META_MAP.get(preset) ?? MUSIC_AUDIO_FX_PRESETS[0]!;
+};
+
+const POST_FX_META_MAP = new Map<MusicPostFxPreset, MusicPostFxPresetMeta>(
+  MUSIC_POST_FX_PRESETS.map((item) => [item.id, item])
+);
+
+/**
+ * 解析电影后期预设对应的中文元数据（档位名、简述与默认光学参数）
+ *
+ * @param preset 电影后期预设标识
+ */
+export const getPostFxPresetMeta = (preset: MusicPostFxPreset): MusicPostFxPresetMeta => {
+  return POST_FX_META_MAP.get(preset) ?? MUSIC_POST_FX_PRESETS[1]!;
 };
 
 /**
@@ -124,5 +160,8 @@ export const buildAudioMetaFromAttachment = (
     enable8D,
     panSpeedHz: 0.16,
     reverbMix: 0.28,
+    fxPreset: enable8D ? '8d-orbit' : 'off',
+    fxIntensity: enable8D ? DEFAULT_AUDIO_FX_INTENSITY : 0,
+    playbackRate: 1,
   };
 };

@@ -54,7 +54,10 @@ const buildCacheKey = (scene: MusicVisualScene, width: number, height: number): 
   const { palette } = scene;
   const customSig =
     scene.shaderId === 'custom' && scene.customFragmentShader ? hashShaderSource(scene.customFragmentShader) : '0';
-  return `${scene.shaderId}:${customSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
+  const postFxSig = scene.postFx
+    ? `${scene.postFx.preset}:${scene.postFx.bloom.toFixed(1)}:${scene.postFx.grain.toFixed(1)}`
+    : 'cinema';
+  return `${scene.shaderId}:${customSig}:${postFxSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
 };
 
 /**

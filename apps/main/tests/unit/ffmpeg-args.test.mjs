@@ -5,6 +5,8 @@ import { describe, it } from 'node:test';
 const require = createRequire(import.meta.url);
 const {
   buildFfmpegExportArgs,
+  buildVideoEncoderArgs,
+  getVideoEncoderInfo,
   isAllowedExportAudioExtension,
   resolveUnpackedFfmpegPath,
   resolveVideoQualityFlags,
@@ -99,6 +101,69 @@ describe('主进程 FFmpeg 导出参数与路径解析（ffmpeg-args）', () => 
     assert.ok(filterChain.includes('apulsator=mode=sine:hz=0.160'));
     assert.ok(filterChain.includes('afade=t=in:st=0:d=2.000'));
     assert.ok(filterChain.includes('afade=t=out:st=13.000:d=2.000'));
-    assert.deepEqual(resolveVideoQualityFlags('standard'), { preset: 'veryfast', crf: '21' });
+    assert.deepEqual(resolveVideoQualityFlags('standard'), { preset: 'superfast', crf: '21' });
+    assert.deepEqual(resolveVideoQualityFlags('high'), { preset: 'veryfast', crf: '18' });
+    assert.deepEqual(resolveVideoQualityFlags('master'), { preset: 'medium', crf: '15' });
+  });
+
+  it('支持 GPU 直出 yuv420p 输入管道与多厂商 GPU 硬件 H.264 编码器参数构造', () => {
+    const amfArgs = buildFfmpegExportArgs({
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      quality: 'high',
+      pixelFormat: 'yuv420p',
+      videoEncoder: 'h264_amf',
+      outputPath: 'D:\\out\\gpu-amf.mp4',
+      audioMode: 'none',
+    });
+    const pixIdx = amfArgs.indexOf('-pixel_format');
+    assert.equal(amfArgs[pixIdx + 1], 'yuv420p');
+    assert.ok(amfArgs.includes('h264_amf'));
+    assert.ok(amfArgs.includes('-rc') && amfArgs.includes('cqp'));
+    assert.equal(getVideoEncoderInfo('h264_amf').isHardware, true);
+    assert.equal(getVideoEncoderInfo('libx264').isHardware, false);
+
+    assert.ok(buildVideoEncoderArgs('h264_nvenc', 'high').includes('h264_nvenc'));
+    assert.ok(buildVideoEncoderArgs('h264_qsv', 'standard').includes('h264_qsv'));
+    assert.ok(buildVideoEncoderArgs('h264_mf', 'master').includes('h264_mf'));
+    assert.ok(buildVideoEncoderArgs('h264_videotoolbox', 'high').includes('h264_videotoolbox'));
+  });
+
+  it('构建多声场 source-file 兜底滤镜（Slowed + Reverb、Lo-Fi、重低音）', () => {
+    const slowedArgs = buildFfmpegExportArgs({
+      width: 1280,
+      height: 720,
+      fps: 30,
+      quality: 'high',
+      outputPath: 'D:\\out\\slowed.mp4',
+      audioMode: 'source-file',
+      audioInputPath: 'D:\\music\\track.mp3',
+      clipDurationSec: 10,
+      fxPreset: 'slowed-reverb',
+      fxIntensity: 0.8,
+      playbackRate: 0.85,
+      fadeOutSec: 2,
+    });
+    const slowedAf = slowedArgs[slowedArgs.indexOf('-af') + 1];
+    assert.ok(slowedAf.includes('asetrate=37485,aresample=44100'));
+    assert.ok(slowedAf.includes('aecho='));
+    // 10 / 0.85 = 11.765s，淡出应从 ~9.765s 开始
+    assert.ok(slowedAf.includes('afade=t=out:st=9.76'));
+
+    const bassArgs = buildFfmpegExportArgs({
+      width: 1280,
+      height: 720,
+      fps: 30,
+      quality: 'high',
+      outputPath: 'D:\\out\\bass.mp4',
+      audioMode: 'source-file',
+      audioInputPath: 'D:\\music\\track.mp3',
+      clipDurationSec: 10,
+      fxPreset: 'bass-boost',
+      fxIntensity: 0.8,
+    });
+    const bassAf = bassArgs[bassArgs.indexOf('-af') + 1];
+    assert.ok(bassAf.includes('bass=g=') && bassAf.includes('alimiter=limit=0.95'));
   });
 });

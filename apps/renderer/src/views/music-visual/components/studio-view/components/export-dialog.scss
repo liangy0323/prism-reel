@@ -113,6 +113,66 @@
     color: var(--text-muted);
   }
 
+  &__accel-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--card-border-color);
+    background: var(--surface-subtle);
+  }
+
+  &__accel-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__accel-icon {
+    flex-shrink: 0;
+    color: var(--text-muted);
+
+    &--active {
+      color: var(--color-primary);
+    }
+  }
+
+  &__accel-text {
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__accel-toggle {
+    flex-shrink: 0;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--card-border-color);
+    border-radius: 999px;
+    background: var(--surface-elevated);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--border-strong);
+      color: var(--text-color);
+    }
+
+    &--active {
+      border-color: var(--color-primary-border);
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+  }
+
   &__path-box {
     display: flex;
     align-items: center;
