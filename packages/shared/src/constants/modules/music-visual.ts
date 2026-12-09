@@ -361,6 +361,16 @@ export const DEFAULT_MUSIC_STORYBOARD: MusicVisualStoryboard = {
 };
 
 /**
+ * 默认导出背压信用窗口大小（YUV420p 1080p 下 6 帧约 18.6 MiB，兼顾吞吐与内存占用）
+ */
+export const EXPORT_CREDIT_WINDOW = 6;
+
+/**
+ * 单个离线预渲染 WAV 字节流体积上限（160 MiB，约 15 分 51 秒 44.1kHz 16-bit 立体声），防止超大音频撑爆内存
+ */
+export const EXPORT_MAX_RENDERED_WAV_BYTES = 160 * 1024 * 1024;
+
+/**
  * 音频默认裁剪与平滑淡入淡出参数
  */
 export const DEFAULT_AUDIO_TRIM_RANGE: AudioTrimRange = {

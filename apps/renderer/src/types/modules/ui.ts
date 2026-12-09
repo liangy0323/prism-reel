@@ -1,3 +1,40 @@
+import type { ExportQualityPreset, ExportResolutionPreset } from '@prism-reel/shared';
+
+/**
+ * 音乐视效导出弹窗提交的参数载荷
+ */
+export interface ExportDialogStartPayload {
+  /**
+   * 导出分辨率档位（720p / 1080p）
+   */
+  resolution: ExportResolutionPreset;
+
+  /**
+   * 导出帧率（30 / 60）
+   */
+  fps: 30 | 60;
+
+  /**
+   * 导出画质编码档位
+   */
+  quality: ExportQualityPreset;
+
+  /**
+   * 无音轨纯视觉导出时长（秒）
+   */
+  noAudioDurationSec: number;
+
+  /**
+   * 是否优先启用本机 GPU 硬件 H.264 编码器
+   */
+  preferHardwareEncoder: boolean;
+
+  /**
+   * 用户经系统保存对话框确认的自定义输出路径（留空则使用默认导出目录）
+   */
+  outputPath?: string;
+}
+
 /**
  * Escape 键盘关闭栈节点
  */

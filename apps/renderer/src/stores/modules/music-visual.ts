@@ -196,15 +196,21 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
    * 增量持久化当前打开项目的变更（标题、场景参数、音频、歌词等）
    *
    * @param patch 需要更新的局部字段
+   * @param expectedProjectId 可选归属项目 ID；若传入且与当前打开项目不一致则静默丢弃，杜绝异步竞态跨项目误写
    */
   const updateActiveProject = async (
-    patch: Omit<UpdateMusicProjectInput, 'id'>
+    patch: Omit<UpdateMusicProjectInput, 'id'>,
+    expectedProjectId?: string
   ): Promise<MusicVisualProject | null> => {
     const current = activeProject.value;
     if (!current) {
       return null;
     }
+    if (expectedProjectId && current.id !== expectedProjectId) {
+      return null;
+    }
 
+    const targetId = current.id;
     errorMessage.value = '';
     saveStatus.value = 'saving';
     try {
@@ -212,7 +218,7 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
       let updated: MusicVisualProject;
 
       if (api) {
-        updated = await api.updateProject(toIpcPayload({ id: current.id, ...patch }));
+        updated = await api.updateProject(toIpcPayload({ id: targetId, ...patch }));
       } else {
         updated = {
           ...current,
@@ -226,16 +232,18 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
         };
       }
 
-      // 仅当用户仍停留在同一项目时刷新编辑态引用，避免切回大厅后被过期响应覆盖。
+      // 仅当用户仍停留在同一项目时刷新编辑态引用，避免切回大厅或切换项目后被过期响应覆盖。
       if (activeProject.value?.id === updated.id) {
         activeProject.value = updated;
+        saveStatus.value = 'saved';
       }
       upsertProjectInList(updated);
-      saveStatus.value = 'saved';
       return updated;
     } catch (error) {
-      saveStatus.value = 'error';
-      errorMessage.value = formatWorkspaceError(error, '保存项目失败，请重试');
+      if (activeProject.value?.id === targetId) {
+        saveStatus.value = 'error';
+        errorMessage.value = formatWorkspaceError(error, '保存项目失败，请重试');
+      }
       throw error;
     }
   };

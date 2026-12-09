@@ -2,6 +2,7 @@ import path from 'node:path';
 import { app } from 'electron';
 
 import { isDev } from './env';
+export { resolveUnpackedFfmpegPath } from './ffmpeg-path';
 
 /**
  * 编译后的主进程根目录，由 utils/modules 返回 dist。打包后此目录位于 app.asar 内。

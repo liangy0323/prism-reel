@@ -137,9 +137,11 @@
               id="export-output-path"
               v-model="selectedOutputPath"
               type="text"
+              readonly
               class="export-dialog__path-input"
               :placeholder="defaultSavePathPlaceholder"
               :title="selectedOutputPath || defaultSavePathPlaceholder"
+              @click="handlePickPath"
             />
             <button type="button" class="export-dialog__path-btn" @click="handlePickPath">
               <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
@@ -189,6 +191,10 @@
         <p class="export-dialog__sub-note">
           {{ activePipelineSummary }}
         </p>
+
+        <p v-if="progress?.audioNotice" class="export-dialog__sub-note" role="status">
+          {{ progress.audioNotice }}
+        </p>
       </template>
 
       <template v-else-if="status === 'done' && result">
@@ -205,6 +211,10 @@
             </p>
           </div>
         </div>
+
+        <p v-if="result.audioNotice" class="export-dialog__sub-note" role="status">
+          {{ result.audioNotice }}
+        </p>
 
         <div class="export-dialog__result-path" :title="result.outputPath">
           <lucide-icon icon="Film" :size="14" aria-hidden="true" />
@@ -230,13 +240,13 @@
       </template>
 
       <template v-else-if="status === 'exporting'">
-        <button type="button" class="export-dialog__btn export-dialog__btn--danger" @click="emit('cancel')">
+        <button type="button" class="export-dialog__btn export-dialog__btn--danger" @click="emits('cancel')">
           取消导出
         </button>
       </template>
 
       <template v-else-if="status === 'done'">
-        <button type="button" class="export-dialog__btn export-dialog__btn--ghost" @click="emit('reset')">
+        <button type="button" class="export-dialog__btn export-dialog__btn--ghost" @click="emits('reset')">
           再次导出
         </button>
         <button type="button" class="export-dialog__btn export-dialog__btn--ghost" @click="visible = false">
@@ -246,7 +256,7 @@
           v-if="result"
           type="button"
           class="export-dialog__btn export-dialog__btn--primary"
-          @click="emit('reveal', result.outputPath)"
+          @click="emits('reveal', result.outputPath)"
         >
           <lucide-icon icon="FolderOpen" :size="14" aria-hidden="true" />
           <span>在文件夹中查看</span>
@@ -271,25 +281,15 @@ import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { resolveExportDimensions, resolveExportedClipDurationSec } from '@/engine';
 import { useSettingsStore } from '@/stores';
+import type { ExportDialogStartPayload } from '@/types';
 import type { ExportProgressSnapshot, ExportRunResult } from '@/utils';
 
 import { formatTimecode, getAudioFxPresetMeta } from '../../../utils/format-helpers';
 
 /**
- * 导出弹窗发起导出时向上提交的用户参数选择
+ * 导出弹窗组件输入参数
  */
-export interface ExportDialogStartPayload {
-  resolution: ExportResolutionPreset;
-  fps: 30 | 60;
-  quality: ExportQualityPreset;
-  preferHardwareEncoder: boolean;
-  outputPath?: string;
-  noAudioDurationSec: number;
-}
-
-const visible = defineModel<boolean>({ default: false });
-
-const props = defineProps<{
+interface Props {
   aspectRatio: AspectRatio;
   defaultFps: 30 | 60;
   hasAudioTrack: boolean;
@@ -304,14 +304,21 @@ const props = defineProps<{
   progress: ExportProgressSnapshot | null;
   result: ExportRunResult | null;
   errorMessage: string;
-}>();
+}
 
-const emit = defineEmits<{
+/**
+ * 导出弹窗组件事件声明
+ */
+interface Emits {
   start: [payload: ExportDialogStartPayload];
   cancel: [];
   reveal: [outputPath: string];
   reset: [];
-}>();
+}
+
+const visible = defineModel<boolean>({ default: false });
+const props = defineProps<Props>();
+const emits = defineEmits<Emits>();
 
 const settingsStore = useSettingsStore();
 
@@ -522,7 +529,7 @@ const handlePickPath = async (): Promise<void> => {
  */
 const handleConfirmStart = (): void => {
   const targetPath = selectedOutputPath.value.trim();
-  emit('start', {
+  emits('start', {
     resolution: selectedResolution.value,
     fps: selectedFps.value,
     quality: selectedQuality.value,

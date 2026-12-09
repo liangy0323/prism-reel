@@ -1,6 +1,5 @@
 import { extname } from 'node:path';
 import type {
-  ExportAudioSourceMode,
   ExportPixelFormat,
   ExportQualityPreset,
   ExportVideoEncoderInfo,
@@ -8,125 +7,16 @@ import type {
   MusicAudioFxPreset,
 } from '@prism-reel/shared';
 
+import type { BuildFfmpegExportArgsInput, VideoBitrateProfile } from '../types/modules/export';
+import { resolveUnpackedFfmpegPath } from '../utils/modules/ffmpeg-path';
+
+export type { BuildFfmpegExportArgsInput, VideoBitrateProfile };
+export { resolveUnpackedFfmpegPath };
+
 /**
  * 导出服务允许读取的本地音频后缀白名单（与音乐视效主进程音频服务一致）
  */
 export const EXPORT_ALLOWED_AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg']);
-
-/**
- * FFmpeg 导出命令行构建参数
- */
-export interface BuildFfmpegExportArgsInput {
-  /**
-   * 视频输出宽度（偶数）
-   */
-  width: number;
-
-  /**
-   * 视频输出高度（偶数）
-   */
-  height: number;
-
-  /**
-   * 帧率
-   */
-  fps: number;
-
-  /**
-   * 视频编码画质档位
-   */
-  quality: ExportQualityPreset;
-
-  /**
-   * 输入原始视频帧像素格式（默认 rgba；GPU 直出管线使用 yuv420p 以节省 62.5% 带宽并跳过 CPU swscale）
-   */
-  pixelFormat?: ExportPixelFormat;
-
-  /**
-   * 目标 H.264 视频编码器（默认 libx264，支持 NVENC / AMD AMF / Intel QSV / MediaFoundation / VideoToolbox）
-   */
-  videoEncoder?: ExportVideoEncoderKind;
-
-  /**
-   * 输出 MP4 绝对路径
-   */
-  outputPath: string;
-
-  /**
-   * 音频混流模式
-   */
-  audioMode: ExportAudioSourceMode;
-
-  /**
-   * 音频输入文件绝对路径（本地音频或预渲染临时 WAV）
-   */
-  audioInputPath?: string;
-
-  /**
-   * 仅 audioMode 为 source-file 时生效的入点偏移（秒）
-   */
-  trimStartSec?: number;
-
-  /**
-   * 仅 audioMode 为 source-file 时生效的裁剪时长（秒）
-   */
-  clipDurationSec?: number;
-
-  /**
-   * 仅 audioMode 为 source-file 时生效的淡入时长（秒）
-   */
-  fadeInSec?: number;
-
-  /**
-   * 仅 audioMode 为 source-file 时生效的淡出时长（秒）
-   */
-  fadeOutSec?: number;
-
-  /**
-   * 仅 audioMode 为 source-file 时是否启用 FFmpeg 8D 环绕滤镜兜底
-   */
-  enable8D?: boolean;
-
-  /**
-   * 8D 环绕旋转频率（Hz）
-   */
-  panSpeedHz?: number;
-
-  /**
-   * 仅 audioMode 为 source-file 时生效的多声场预设
-   */
-  fxPreset?: MusicAudioFxPreset;
-
-  /**
-   * 声场强度（0~1）
-   */
-  fxIntensity?: number;
-
-  /**
-   * 播放倍速（仅 slowed-reverb 模式下小于 1）
-   */
-  playbackRate?: number;
-}
-
-/**
- * 打包态下将 `app.asar` 内的 `ffmpeg-static` 二进制路径改写为 `app.asar.unpacked` 可执行路径
- *
- * @param rawPath `ffmpeg-static` 返回的原始二进制路径
- * @param isPackaged 当前是否处于 Electron 打包运行态
- */
-export const resolveUnpackedFfmpegPath = (rawPath: string | null | undefined, isPackaged: boolean): string | null => {
-  if (!rawPath || typeof rawPath !== 'string') {
-    return null;
-  }
-  const trimmed = rawPath.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (!isPackaged) {
-    return trimmed;
-  }
-  return trimmed.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
-};
 
 /**
  * 清洗并规范化 MP4 导出建议文件名，剔除跨平台非法字符并确保以 `.mp4` 结尾
@@ -175,31 +65,6 @@ export const getVideoEncoderInfo = (encoder: ExportVideoEncoderKind): ExportVide
       return { encoder: 'libx264', label: 'CPU 软件编码 · x264', isHardware: false };
   }
 };
-
-/**
- * 各画质档位对应的目标码率、峰值码率、VBV 缓冲与 2 秒 GOP 参数（彻底杜绝恒定 QP 遇到胶片颗粒时体积飙升至 800MB）
- */
-export interface VideoBitrateProfile {
-  /**
-   * 目标平均码率（kbps）
-   */
-  targetKbps: number;
-
-  /**
-   * VBR 峰值上限码率（kbps）
-   */
-  maxKbps: number;
-
-  /**
-   * VBV 码率缓冲窗口（kbps）
-   */
-  bufKbps: number;
-
-  /**
-   * 关键帧间隔（约 2 秒，兼顾压缩率与抖音/B 站拖动解码兼容性）
-   */
-  gopFrames: number;
-}
 
 /**
  * 将 CPU libx264 画质档位映射为高效预设与 CRF 值（配合 VBV 峰值上限在视觉无损前提下严控体积）

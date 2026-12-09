@@ -28,7 +28,7 @@
           class="director-panel__icon-btn"
           title="清空对话历史"
           aria-label="清空对话历史"
-          @click="emit('clearHistory')"
+          @click="emits('clearHistory')"
         >
           <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
         </button>
@@ -38,7 +38,7 @@
           class="director-panel__icon-btn director-panel__icon-btn--neutral"
           title="收起导演栏，扩大舞台预览"
           aria-label="收起导演栏"
-          @click="emit('collapse')"
+          @click="emits('collapse')"
         >
           <lucide-icon icon="ChevronLeft" :size="15" aria-hidden="true" />
         </button>
@@ -54,7 +54,7 @@
             type="button"
             class="director-panel__preset-btn"
             :class="{ 'director-panel__preset-btn--active': currentShaderId === item.scene.shaderId }"
-            @click="emit('selectPreset', item)"
+            @click="emits('selectPreset', item)"
           >
             {{ item.title }}
           </button>
@@ -83,7 +83,7 @@
           type="button"
           class="director-panel__audio-btn"
           :disabled="isAnalyzingAudio"
-          @click="emit('requestAudioPick')"
+          @click="emits('requestAudioPick')"
         >
           {{ isAnalyzingAudio ? '解析中…' : hasAudioMeta ? '更换音频' : '导入音频' }}
         </button>
@@ -102,7 +102,7 @@
             type="button"
             class="director-panel__layer-pause"
             title="暂停整曲分镜，直接预览项目基准画面"
-            @click="emit('disableStoryboard')"
+            @click="emits('disableStoryboard')"
           >
             暂停分镜
           </button>
@@ -181,7 +181,7 @@
                 :title="
                   storyboardActive ? '更新项目基准场景（当前整曲分镜生效中，暂停分镜后可查看基准画面）' : undefined
                 "
-                @click="emit('restoreVersion', msg)"
+                @click="emits('restoreVersion', msg)"
               >
                 {{
                   activeVersionId === msg.id
@@ -223,7 +223,7 @@
             v-if="canOpenModelSettings"
             type="button"
             class="director-panel__error-btn"
-            @click="emit('openModelSettings')"
+            @click="emits('openModelSettings')"
           >
             去配置模型
           </button>
@@ -243,7 +243,7 @@
         submit-label="发送导演"
         clear-on-submit
         @submit="handleSubmit"
-        @stop="emit('stop')"
+        @stop="emits('stop')"
       />
     </div>
   </aside>
@@ -272,7 +272,10 @@ interface StarterPromptChip {
   prompt: string;
 }
 
-const props = defineProps<{
+/**
+ * AI 视觉导演面板组件输入参数
+ */
+interface Props {
   /**
    * 当前激活的背景着色器标识
    */
@@ -362,9 +365,12 @@ const props = defineProps<{
    * 分镜接管状态下执行项目基准编辑后的即时说明文案
    */
   baseEditFeedback?: string;
-}>();
+}
 
-const emit = defineEmits<{
+/**
+ * AI 视觉导演面板组件事件声明
+ */
+interface Emits {
   selectPreset: [inspiration: MusicVisualInspiration];
   requestAudioPick: [];
   submit: [payload: ComposerSubmitPayload];
@@ -374,7 +380,10 @@ const emit = defineEmits<{
   openModelSettings: [];
   collapse: [];
   disableStoryboard: [];
-}>();
+}
+
+const props = defineProps<Props>();
+const emits = defineEmits<Emits>();
 
 const streamScrollRef = useTemplateRef<InstanceType<typeof BaseScrollbar>>('streamScrollRef');
 const composerRef = useTemplateRef<InstanceType<typeof PromptComposer>>('composerRef');
@@ -451,7 +460,7 @@ const handleSubmit = (payload: ComposerSubmitPayload): void => {
   if (props.messages.length >= 1) {
     isQuickPresetsOpen.value = false;
   }
-  emit('submit', payload);
+  emits('submit', payload);
 };
 
 watch(

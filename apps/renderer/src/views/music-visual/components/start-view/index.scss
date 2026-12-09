@@ -194,7 +194,7 @@
       .music-start__preview--cinema {
         border-color: var(--border-strong);
         transform: translateY(-3px);
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+        box-shadow: var(--cinema-card-shadow);
       }
 
       .music-start__preview-img {
@@ -246,7 +246,7 @@
     aspect-ratio: 16 / 9;
     border: 1px solid var(--card-border-color);
     border-radius: var(--radius-lg);
-    background: #0a0b0e;
+    background: var(--cinema-stage-bg);
     overflow: hidden;
     transition:
       border-color var(--transition-fast),
@@ -272,10 +272,10 @@
     gap: 5px;
     max-width: calc(100% - 18px);
     padding: 3px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--cinema-overlay-pill-border);
     border-radius: 999px;
-    background: rgba(8, 10, 14, 0.6);
-    color: rgba(255, 255, 255, 0.92);
+    background: var(--cinema-overlay-pill-bg);
+    color: var(--cinema-overlay-text-soft);
     font-size: 0.68rem;
     font-weight: 500;
     line-height: 1.25;
@@ -303,7 +303,12 @@
     justify-content: space-between;
     gap: 8px;
     padding: 26px 11px 9px;
-    background: linear-gradient(to top, rgba(5, 7, 10, 0.88) 0%, rgba(5, 7, 10, 0.48) 58%, rgba(5, 7, 10, 0) 100%);
+    background: linear-gradient(
+      to top,
+      var(--cinema-scrim-strong) 0%,
+      var(--cinema-scrim-mid) 58%,
+      var(--cinema-scrim-clear) 100%
+    );
     pointer-events: none;
   }
 
@@ -314,11 +319,11 @@
   &__overlay-title {
     margin: 0;
     overflow: hidden;
-    color: #ffffff;
+    color: var(--cinema-overlay-text);
     font-size: 0.85rem;
     font-weight: 600;
     line-height: 1.25;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+    text-shadow: var(--cinema-text-shadow);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -326,7 +331,7 @@
   &__overlay-desc {
     margin: 2px 0 0;
     overflow: hidden;
-    color: rgba(255, 255, 255, 0.76);
+    color: var(--cinema-overlay-text-muted);
     font-size: 0.69rem;
     line-height: 1.3;
     text-overflow: ellipsis;
@@ -335,7 +340,7 @@
 
   &__overlay-cta {
     flex: none;
-    color: #86efac;
+    color: var(--cinema-overlay-cta);
     font-size: 0.69rem;
     font-weight: 600;
     opacity: 0;

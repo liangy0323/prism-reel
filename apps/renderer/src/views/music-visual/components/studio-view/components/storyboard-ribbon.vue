@@ -4,7 +4,7 @@
       type="button"
       class="storyboard-ribbon__badge"
       title="打开「AI 增强」整曲分镜编排控制台"
-      @click="emit('openControl')"
+      @click="emits('openControl')"
     >
       <lucide-icon icon="Clapperboard" :size="12" aria-hidden="true" />
       <span>当前分镜</span>
@@ -19,7 +19,7 @@
         :class="{ 'storyboard-ribbon__seg--active': item.section.id === activeSectionId }"
         :style="{ flexGrow: item.weight, '--seg-color': item.color }"
         :title="item.tooltip"
-        @click="emit('seek', item.section)"
+        @click="emits('seek', item.section)"
       >
         <span class="storyboard-ribbon__dot" aria-hidden="true" />
         <span class="storyboard-ribbon__label">{{ item.shortLabel }}</span>
@@ -43,7 +43,10 @@ import LucideIcon from '@/components/base/lucide-icon/index.vue';
 
 import { formatTimecode, getShaderDisplayName } from '../../../utils/format-helpers';
 
-const props = defineProps<{
+/**
+ * 底部极简分镜条输入参数
+ */
+interface Props {
   /**
    * 整曲情绪分镜段落列表
    */
@@ -68,12 +71,18 @@ const props = defineProps<{
    * 当前命中分镜段落 ID
    */
   activeSectionId: string | null;
-}>();
+}
 
-const emit = defineEmits<{
+/**
+ * 底部极简分镜条事件声明
+ */
+interface Emits {
   seek: [section: MusicStoryboardSection];
   openControl: [];
-}>();
+}
+
+const props = defineProps<Props>();
+const emits = defineEmits<Emits>();
 
 const renderedSegments = computed(() =>
   props.sections.map((section) => {

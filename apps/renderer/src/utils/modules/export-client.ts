@@ -1,4 +1,4 @@
-import { IPC_CHANNELS, PORT_BRIDGE_TAG } from '@prism-reel/shared';
+import { EXPORT_MAX_RENDERED_WAV_BYTES, IPC_CHANNELS, PORT_BRIDGE_TAG } from '@prism-reel/shared';
 import type {
   AudioTrimRange,
   ExportAudioOptions,
@@ -57,6 +57,7 @@ export interface ExportProgressSnapshot {
   fpsAchieved: number;
   encoder?: ExportVideoEncoderInfo;
   pixelFormat?: ExportPixelFormat;
+  audioNotice?: string;
 }
 
 /**
@@ -72,7 +73,66 @@ export interface ExportRunResult {
   fps: number;
   encoder?: ExportVideoEncoderInfo;
   pixelFormat?: ExportPixelFormat;
+  audioNotice?: string;
 }
+
+/**
+ * 渲染端导出音轨封装预判结果（在分配 OfflineAudioContext 大缓冲前提前规避超限静音风险）
+ */
+export type ExportAudioPlan =
+  | { strategy: 'rendered-wav'; estimatedWavBytes: number; notice: '' }
+  | { strategy: 'source-file'; estimatedWavBytes: number; notice: string }
+  | { strategy: 'none'; estimatedWavBytes: 0; notice: '' }
+  | { strategy: 'error'; estimatedWavBytes: number; reason: string };
+
+/**
+ * 估算离线预渲染 16-bit 立体声 WAV 字节体积（用于提前拦截超过 160 MiB 的超长曲目）
+ *
+ * @param durationSec 导出目标音频时长（秒）
+ * @param sampleRate 采样率（默认 44100 Hz）
+ * @param channels 声道数（默认立体声 2）
+ */
+export const estimateRenderedWavBytes = (durationSec: number, sampleRate = 44_100, channels = 2): number => {
+  const safeDuration = Math.max(0.1, Number.isFinite(durationSec) ? durationSec : 0.1);
+  return 44 + Math.ceil(safeDuration * sampleRate) * channels * 2;
+};
+
+/**
+ * 根据目标导出时长、已解码缓冲与本地原始路径，在正式编码前确定音轨混流策略，杜绝超长音轨被静默导成静音视频
+ */
+export const resolveExportAudioPlan = (input: {
+  outputDurationSec: number;
+  hasDecodedAudio: boolean;
+  localAudioPath?: string | null;
+  maxWavBytes?: number;
+}): ExportAudioPlan => {
+  const limitBytes = input.maxWavBytes ?? EXPORT_MAX_RENDERED_WAV_BYTES;
+  const hasLocalSource = Boolean(input.localAudioPath?.trim());
+
+  if (!input.hasDecodedAudio && !hasLocalSource) {
+    return { strategy: 'none', estimatedWavBytes: 0, notice: '' };
+  }
+
+  const estimatedWavBytes = estimateRenderedWavBytes(input.outputDurationSec);
+
+  if (input.hasDecodedAudio && estimatedWavBytes <= limitBytes) {
+    return { strategy: 'rendered-wav', estimatedWavBytes, notice: '' };
+  }
+
+  if (hasLocalSource) {
+    const notice = input.hasDecodedAudio
+      ? '导出片段超过 15 分钟，已自动切换为本地原音频直读混流模式（通过 FFmpeg 滤镜还原所选音效，避免超大 WAV 内存溢出）。'
+      : '';
+    return { strategy: 'source-file', estimatedWavBytes, notice };
+  }
+
+  return {
+    strategy: 'error',
+    estimatedWavBytes,
+    reason:
+      '当前音频片段超过 15 分钟且缺少本地原始音频路径，无法安全封装音频。请缩短裁剪区间或重新从本地磁盘导入该音频后再导出。',
+  };
+};
 
 /**
  * 发起音乐视效 MP4 离线导出的完整入参
@@ -289,6 +349,7 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
     const startedAt = performance.now();
     let activeEncoderInfo: ExportVideoEncoderInfo | undefined;
     let activePixelFormat: ExportPixelFormat | undefined;
+    let audioNotice = '';
 
     const emitProgress = (
       phase: ExportRunPhase,
@@ -329,12 +390,23 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
         fpsAchieved: Math.round(fpsAchieved * 10) / 10,
         ...(activeEncoderInfo ? { encoder: activeEncoderInfo } : {}),
         ...(activePixelFormat ? { pixelFormat: activePixelFormat } : {}),
+        ...(audioNotice ? { audioNotice } : {}),
       });
     };
 
-    // 阶段 1：准备与实时预览 100% 同构的音频流（优先 OfflineAudioContext 预渲染多声场 + 裁剪淡入淡出 WAV）
+    // 阶段 1：预判音轨封装策略（提前规避 >160 MiB 超长音频被静默丢弃成静音视频）
+    const audioPlan = resolveExportAudioPlan({
+      outputDurationSec,
+      hasDecodedAudio: Boolean(options.decodedAudioBuffer),
+      localAudioPath: options.localAudioPath,
+    });
+    if (audioPlan.strategy === 'error') {
+      throw new Error(audioPlan.reason);
+    }
+
+    audioNotice = audioPlan.notice;
     let audioOptions: ExportAudioOptions = { mode: 'none' };
-    if (options.decodedAudioBuffer) {
+    if (audioPlan.strategy === 'rendered-wav' && options.decodedAudioBuffer) {
       emitProgress('preparing-audio', 0, 0, true);
       const wavBytes = await renderOfflineMusicAudioWav({
         sourceBuffer: options.decodedAudioBuffer,
@@ -349,11 +421,32 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
       if (canceled) {
         throw new ExportCanceledError();
       }
-      audioOptions = {
-        mode: 'rendered-wav',
-        wavBytes,
-      };
-    } else if (options.localAudioPath?.trim()) {
+      if (wavBytes.byteLength > EXPORT_MAX_RENDERED_WAV_BYTES) {
+        if (options.localAudioPath?.trim()) {
+          audioOptions = {
+            mode: 'source-file',
+            sourcePath: options.localAudioPath.trim(),
+            trimStartSec: options.trimStartSec,
+            clipDurationSec: sourceClipSpanSec,
+            fadeInSec: options.trim.fadeInSec,
+            fadeOutSec: options.trim.fadeOutSec,
+            enable8D: fxState.preset === '8d-orbit',
+            fxPreset: fxState.preset,
+            fxIntensity: fxState.intensity,
+            playbackRate: fxState.playbackRate,
+            panSpeedHz: fxState.panSpeedHz,
+          };
+        } else {
+          throw new Error('离线预渲染音频体积超出 160 MB 上限，请缩短裁剪区间或重新从本地磁盘导入后再导出。');
+        }
+      } else {
+        audioOptions = {
+          mode: 'rendered-wav',
+          wavBytes,
+        };
+      }
+    } else if (audioPlan.strategy === 'source-file' && options.localAudioPath?.trim()) {
+      emitProgress('preparing-audio', 0, 0, true);
       audioOptions = {
         mode: 'source-file',
         sourcePath: options.localAudioPath.trim(),
@@ -503,6 +596,7 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
             fps: options.fps,
             ...(activeEncoderInfo ? { encoder: activeEncoderInfo } : {}),
             ...(activePixelFormat ? { pixelFormat: activePixelFormat } : {}),
+            ...(audioNotice ? { audioNotice } : {}),
           });
           resolveCompletion = null;
           rejectCompletion = null;

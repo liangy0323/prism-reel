@@ -2,45 +2,14 @@ import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, normalize } from 'node:path';
 
+import type { ResolvePlatformExportDirInput } from '../types/modules/export';
+
+export type { ResolvePlatformExportDirInput };
+
 /**
  * 跨平台默认视频导出子目录名
  */
 export const EXPORT_DOWNLOAD_FOLDER_NAME = 'prism-reel-download';
-
-/**
- * 平台默认导出目录解析器的可注入依赖（零 Electron 依赖，支持跨平台纯 Node 单元测试）
- */
-export interface ResolvePlatformExportDirInput {
-  /**
-   * 目标运行平台（如 win32 / darwin / linux）
-   */
-  platform: NodeJS.Platform;
-
-  /**
-   * 校验指定磁盘根目录是否存在的探针（Windows 下检测 D:\）
-   */
-  pathExists: (targetPath: string) => boolean;
-
-  /**
-   * 确保目录已创建且具备真实写权限的探针（排除只读光驱或无权限盘符）
-   */
-  ensureWritable: (dirPath: string) => boolean;
-
-  /**
-   * 系统标准「下载」目录
-   */
-  downloadsDir: string;
-
-  /**
-   * 系统标准「视频 / 影片」目录
-   */
-  videosDir: string;
-
-  /**
-   * 系统标准「桌面」目录
-   */
-  desktopDir: string;
-}
 
 /**
  * 尝试创建目标目录并写入一枚极小探针文件验证真实可写性（规避 Windows 光驱、只读卷或受限 ACL 假阳性）

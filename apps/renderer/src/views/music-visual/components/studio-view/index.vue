@@ -544,22 +544,18 @@ import {
 } from '@/engine';
 import type { EngineAudioFrame, ForegroundOverlayContext, ShaderTransitionSpec } from '@/engine';
 import { useModelStore, useMusicVisualStore, useSettingsStore } from '@/stores';
-import type { ComposerAttachment, ComposerSubmitPayload } from '@/types';
+import type { ComposerSubmitPayload } from '@/types';
 import {
   AgentRequestError,
   cancelAgentRequest,
-  ExportCanceledError,
   runAgentCoverAdvice,
   runAgentMusicRequest,
   runAgentStoryboardPlan,
-  runMusicVisualExport,
   toIpcPayload,
 } from '@/utils';
-import type { ExportProgressSnapshot, ExportRunResult, ExportTaskHandle } from '@/utils';
 
 import {
   buildAmbientPreviewStyle,
-  buildAudioMetaFromAttachment,
   formatTimecode,
   getAudioFxPresetMeta,
   getSafeAreaDisplayName,
@@ -568,13 +564,14 @@ import {
 import AiEnhanceDrawer from './components/ai-enhance-drawer.vue';
 import DirectorPanel from './components/director-panel.vue';
 import ExportDialog from './components/export-dialog.vue';
-import type { ExportDialogStartPayload } from './components/export-dialog.vue';
 import LyricsPopover from './components/lyrics-popover.vue';
 import SafeAreaOverlay from './components/safe-area-overlay.vue';
 import SafeAreaPopover from './components/safe-area-popover.vue';
 import StoryboardRibbon from './components/storyboard-ribbon.vue';
 import TrimPopover from './components/trim-popover.vue';
 import TunePopover from './components/tune-popover.vue';
+import { useStudioAudioImport } from './composables/use-studio-audio-import';
+import { useStudioExport } from './composables/use-studio-export';
 
 type ActiveDockPopover = 'trim' | 'lyrics' | 'safe-area' | 'tune' | null;
 
@@ -760,8 +757,6 @@ let lastFrameTimestamp = 0;
 let lastUiSyncTimestamp = 0;
 let previewTimeSec = 7.4;
 let stageDragDepth = 0;
-let audioLoadSeq = 0;
-let lyricResolveSeq = 0;
 let wantAutoPlayAfterLoad = false;
 let isStartingAudioSync = false;
 
@@ -1145,9 +1140,15 @@ const scheduleDebouncedSave = (patch: Omit<UpdateMusicProjectInput, 'id'>): void
 };
 
 /**
- * 立即落盘一次关键状态变更（会先合并并清空尚未执行的防抖草稿，防止新旧状态互相覆盖）
+ * 立即落盘一次关键状态变更（会先合并并清空尚未执行的防抖草稿，支持按归属项目 ID 拦截跨项目过期写入）
  */
-const commitProjectPatchNow = async (patch: Omit<UpdateMusicProjectInput, 'id'>): Promise<void> => {
+const commitProjectPatchNow = async (
+  patch: Omit<UpdateMusicProjectInput, 'id'>,
+  expectedProjectId?: string
+): Promise<void> => {
+  if (expectedProjectId && activeProject.value?.id !== expectedProjectId) {
+    return;
+  }
   if (pendingSaveTimer !== null) {
     clearTimeout(pendingSaveTimer);
     pendingSaveTimer = null;
@@ -1159,339 +1160,64 @@ const commitProjectPatchNow = async (patch: Omit<UpdateMusicProjectInput, 'id'>)
   pendingSavePatch = null;
 
   try {
-    await updateActiveProject(mergedPatch);
+    await updateActiveProject(mergedPatch, expectedProjectId);
   } catch {
     // 失败提示已同步至顶栏 saveStatusLabel。
   }
 };
 
-/**
- * 执行主进程三级自动歌词与标签解析瀑布流（内嵌标签 → 同名 `.lrc` → 免 Key LRCLIB）
- */
-const runAutoResolveLyrics = async (options: {
-  localPath: string | null;
-  trackTitle: string;
-  artist: string;
-  durationSec: number;
-  overwriteExisting: boolean;
-}): Promise<void> => {
-  const api = window.electronAPI?.musicVisual;
-  if (!api?.resolveLyrics) {
-    return;
-  }
-
-  const seq = ++lyricResolveSeq;
-  isResolvingLyrics.value = true;
-  lyricStatusMessage.value = '正在扫描内嵌标签、同名 .lrc 与 LRCLIB 同步歌词…';
-
-  try {
-    const resolved = await api.resolveLyrics({
-      localPath: options.localPath,
-      trackTitle: options.trackTitle,
-      artist: options.artist,
-      durationSec: options.durationSec,
-      allowOnline: true,
-    });
-    if (seq !== lyricResolveSeq || !activeProject.value) {
-      return;
-    }
-
-    lyricStatusMessage.value = resolved.message;
-
-    const patch: Omit<UpdateMusicProjectInput, 'id'> = {};
-    let shouldRedraw = false;
-
-    if (activeProject.value.audio && (resolved.trackTitle || resolved.artist)) {
-      const nextAudio: MusicVisualAudioMeta = {
-        ...activeProject.value.audio,
-        trackTitle: resolved.trackTitle || activeProject.value.audio.trackTitle,
-        artist: resolved.artist || activeProject.value.audio.artist,
-        durationSec: analyzedDurationSec.value || activeProject.value.audio.durationSec,
-        trim: { ...liveTrim.value },
-        enable8D: liveEnable8D.value,
-      };
-      liveTrackTitle.value = nextAudio.trackTitle;
-      liveArtist.value = nextAudio.artist;
-      patch.audio = nextAudio;
-      shouldRedraw = true;
-    }
-
-    if (resolved.lyrics.length > 0 && (options.overwriteExisting || liveLyrics.value.length === 0)) {
-      liveLyrics.value = resolved.lyrics;
-      patch.lyrics = resolved.lyrics;
-      if (liveScene.value.lyricStyle === 'hidden') {
-        const nextScene: MusicVisualScene = {
-          ...cloneSceneDraft(liveScene.value),
-          lyricStyle: 'focus-depth',
-        };
-        liveScene.value = nextScene;
-        patch.scene = nextScene;
+const { importAudioFileToStudio, hydrateAudioForProject, runAutoResolveLyrics, invalidateAllAudioWork } =
+  useStudioAudioImport({
+    activeProject,
+    audioPlayer,
+    liveScene,
+    liveLyrics,
+    liveTrackTitle,
+    liveArtist,
+    liveTrim,
+    liveEnable8D,
+    liveAudioFxPreset,
+    liveAudioFxIntensity,
+    livePlaybackRate,
+    liveEffectivePlaybackRate,
+    isPlaying,
+    isAudioMuted,
+    hasRealAudioTrack,
+    isAnalyzingAudio,
+    audioAnalysisError,
+    analyzedDurationSec,
+    analyzedBpm,
+    waveformPeaks,
+    isResolvingLyrics,
+    lyricStatusMessage,
+    activeStoryboardSectionId,
+    storyboardStatusMessage,
+    getWantAutoPlayAfterLoad: () => wantAutoPlayAfterLoad,
+    setWantAutoPlayAfterLoad: (value) => {
+      wantAutoPlayAfterLoad = value;
+    },
+    stopPlaybackLoop,
+    startPlaybackLoop: () => {
+      lastFrameTimestamp = 0;
+      lastUiSyncTimestamp = 0;
+      if (rafId === 0) {
+        rafId = requestAnimationFrame(tickPlayback);
       }
-      shouldRedraw = true;
-    }
-
-    if (shouldRedraw) {
-      requestStaticRedraw();
-    }
-    if (Object.keys(patch).length > 0) {
-      await commitProjectPatchNow(patch);
-    }
-  } catch {
-    if (seq === lyricResolveSeq) {
-      lyricStatusMessage.value = '自动匹配歌词暂不可用，可手动导入 .lrc 或填入示例';
-    }
-  } finally {
-    if (seq === lyricResolveSeq) {
-      isResolvingLyrics.value = false;
-    }
-  }
-};
-
-/**
- * 将音频二进制送入 Web Audio 解码与独立 Web Worker 离线分析，并同步刷新时长、波形与 8D 图谱
- */
-const decodeAndAnalyzeAudioBytes = async (
-  rawBytes: ArrayBuffer,
-  audioMeta: MusicVisualAudioMeta,
-  options: {
-    resetTrim: boolean;
-    resolveLyricsMode: 'overwrite' | 'if-empty' | 'skip';
-    mimeType?: string;
-    autoPlay?: boolean;
-  }
-): Promise<void> => {
-  const seq = ++audioLoadSeq;
-  isAnalyzingAudio.value = true;
-  audioAnalysisError.value = '';
-  wantAutoPlayAfterLoad = Boolean(options.autoPlay);
-  audioPlayer.pause();
-  isPlaying.value = false;
-  stopPlaybackLoop();
-
-  try {
-    const analyzed = await audioPlayer.loadAudioBytes(rawBytes, options.mimeType ?? '');
-    if (seq !== audioLoadSeq || !activeProject.value) {
-      return;
-    }
-
-    const roundedDuration = Math.round(analyzed.durationSec * 10) / 10;
-    const nextTrim: AudioTrimRange = options.resetTrim
-      ? {
-          ...DEFAULT_AUDIO_TRIM_RANGE,
-          startSec: 0,
-          endSec: roundedDuration,
-        }
-      : {
-          ...audioMeta.trim,
-          endSec:
-            audioMeta.trim.endSec > audioMeta.trim.startSec && audioMeta.trim.endSec <= roundedDuration
-              ? audioMeta.trim.endSec
-              : roundedDuration,
-        };
-
-    liveTrim.value = nextTrim;
-    analyzedDurationSec.value = roundedDuration;
-    analyzedBpm.value = analyzed.bpm;
-    waveformPeaks.value = analyzed.waveformPeaks;
-    hasRealAudioTrack.value = true;
-
-    audioPlayer.setTrimRange(nextTrim);
-    audioPlayer.setAudioFx({
-      preset: liveAudioFxPreset.value,
-      intensity: liveAudioFxIntensity.value,
-      playbackRate: livePlaybackRate.value,
-      panSpeedHz: audioMeta.panSpeedHz,
-      reverbMix: audioMeta.reverbMix,
-    });
-    audioPlayer.setMuted(isAudioMuted.value);
-
-    const startPos = audioPlayer.seek(nextTrim.startSec);
-    previewTimeSec = startPos;
-    displayTimeSec.value = startPos;
-    renderStageAt(previewTimeSec, false);
-
-    // 若本次为新导入音频，或用户在加载期间已点击播放，则就绪瞬间立即开始真实出声播放。
-    if (wantAutoPlayAfterLoad || isPlaying.value) {
-      wantAutoPlayAfterLoad = false;
-      const started = await audioPlayer.play(startPos);
-      if (started && seq === audioLoadSeq) {
-        isPlaying.value = true;
-        lastFrameTimestamp = 0;
-        lastUiSyncTimestamp = 0;
-        if (rafId === 0) {
-          rafId = requestAnimationFrame(tickPlayback);
-        }
-      }
-    }
-
-    const updatedAudio: MusicVisualAudioMeta = {
-      ...audioMeta,
-      durationSec: roundedDuration,
-      trim: nextTrim,
-      enable8D: liveEnable8D.value,
-      fxPreset: liveAudioFxPreset.value,
-      fxIntensity: liveAudioFxIntensity.value,
-      playbackRate: liveEffectivePlaybackRate.value,
-    };
-    await commitProjectPatchNow({ audio: updatedAudio });
-
-    if (options.resolveLyricsMode !== 'skip') {
-      void runAutoResolveLyrics({
-        localPath: updatedAudio.localPath,
-        trackTitle: updatedAudio.trackTitle,
-        artist: updatedAudio.artist,
-        durationSec: roundedDuration,
-        overwriteExisting: options.resolveLyricsMode === 'overwrite',
-      });
-    }
-  } catch (error) {
-    if (seq === audioLoadSeq) {
-      hasRealAudioTrack.value = false;
-      analyzedDurationSec.value = 0;
-      analyzedBpm.value = 0;
-      waveformPeaks.value = new Float32Array(0);
-      const detail = error instanceof Error && error.message ? `（${error.message}）` : '';
-      audioAnalysisError.value = `音频解码失败，请确认文件为有效 MP3 / WAV / FLAC 音轨${detail}`;
-    }
-  } finally {
-    if (seq === audioLoadSeq) {
-      isAnalyzingAudio.value = false;
-    }
-  }
-};
-
-/**
- * 统一处理用户通过按钮、输入框或拖拽导入的单个本地音频 File
- */
-const importAudioFileToStudio = async (file: File): Promise<void> => {
-  const current = activeProject.value;
-  if (!current) {
-    return;
-  }
-
-  let localPath: string | null = null;
-  try {
-    localPath = window.electronAPI?.file.getPathForFile(file) || null;
-  } catch {
-    // 非 Electron 环境或路径解析异常时保持为空。
-  }
-
-  const attachment: ComposerAttachment = {
-    id: `studio-audio-${Date.now()}`,
-    name: file.name,
-    size: file.size,
-    mimeType: file.type,
-    localPath,
-    file,
-  };
-
-  const nextAudio = buildAudioMetaFromAttachment(attachment, liveEnable8D.value);
-  if (!nextAudio.artist && liveArtist.value) {
-    nextAudio.artist = liveArtist.value;
-  }
-
-  // 立即进入平滑解析态并冻结舞台时间轴，避免在 Web Worker 解码前闪跳重绘造成视觉抖动
-  isAnalyzingAudio.value = true;
-  audioAnalysisError.value = '';
-  audioPlayer.pause();
-  isPlaying.value = false;
-  stopPlaybackLoop();
-
-  liveTrackTitle.value = nextAudio.trackTitle;
-  liveArtist.value = nextAudio.artist;
-  lyricStatusMessage.value = '';
-  let staleStoryboardPatch: MusicVisualScene | undefined;
-  if (liveScene.value.storyboard?.enabled) {
-    staleStoryboardPatch = {
-      ...cloneSceneDraft(liveScene.value),
-      storyboard: {
-        ...resolveStoryboardConfig(liveScene.value.storyboard),
-        enabled: false,
-      },
-    };
-    liveScene.value = staleStoryboardPatch;
-    activeStoryboardSectionId.value = null;
-    storyboardStatusMessage.value = '已切换新曲目，可重新一键生成匹配的整曲情绪分镜';
-  }
-
-  let rawBytes: ArrayBuffer;
-  try {
-    rawBytes = await file.arrayBuffer();
-  } catch {
-    isAnalyzingAudio.value = false;
-    audioAnalysisError.value = '读取本地音频文件失败，请重新选择或拖入音频。';
-    return;
-  }
-
-  await commitProjectPatchNow({
-    audio: nextAudio,
-    ...(staleStoryboardPatch ? { scene: staleStoryboardPatch } : {}),
+    },
+    syncPreviewPosition: (timeSec, animated) => {
+      previewTimeSec = timeSec;
+      displayTimeSec.value = timeSec;
+      renderStageAt(previewTimeSec, animated);
+    },
+    requestStaticRedraw,
+    cloneSceneDraft,
+    commitProjectPatchNow,
+    consumePendingAudioFile,
+    invalidatePendingStoryboard: () => {
+      storyboardPlanSeq += 1;
+      isPlanningStoryboard.value = false;
+    },
   });
-  await decodeAndAnalyzeAudioBytes(rawBytes, nextAudio, {
-    resetTrim: true,
-    resolveLyricsMode: 'overwrite',
-    mimeType: file.type,
-    autoPlay: true,
-  });
-};
-
-/**
- * 尝试为刚打开的项目恢复真实音频（优先消费起始页暂存 File，否则从本地磁盘路径安全重读）
- */
-const hydrateAudioForProject = async (project: MusicVisualProject): Promise<void> => {
-  audioPlayer.clearTrack();
-  hasRealAudioTrack.value = false;
-  analyzedDurationSec.value = 0;
-  analyzedBpm.value = 0;
-  waveformPeaks.value = new Float32Array(0);
-  audioAnalysisError.value = '';
-  lyricStatusMessage.value = '';
-  wantAutoPlayAfterLoad = false;
-
-  const stagedFile = consumePendingAudioFile();
-  if (stagedFile && project.audio) {
-    const rawBytes = await stagedFile.arrayBuffer();
-    await decodeAndAnalyzeAudioBytes(rawBytes, project.audio, {
-      resetTrim: project.audio.durationSec <= 0,
-      resolveLyricsMode: project.lyrics.length === 0 ? 'if-empty' : 'skip',
-      mimeType: stagedFile.type,
-      autoPlay: true,
-    });
-    return;
-  }
-
-  if (project.audio?.localPath) {
-    if (!window.electronAPI?.musicVisual?.readAudioFile) {
-      audioAnalysisError.value = '当前会话缺少本地音频桥接，请重启 pnpm dev 或点击重新选择音频';
-      return;
-    }
-
-    const seq = audioLoadSeq;
-    isAnalyzingAudio.value = true;
-    try {
-      const payload = await window.electronAPI.musicVisual.readAudioFile(project.audio.localPath);
-      if (seq !== audioLoadSeq || activeProject.value?.id !== project.id) {
-        return;
-      }
-      const copy = payload.data.slice().buffer;
-      await decodeAndAnalyzeAudioBytes(copy, project.audio, {
-        resetTrim: project.audio.durationSec <= 0,
-        resolveLyricsMode: project.lyrics.length === 0 ? 'if-empty' : 'skip',
-        autoPlay: false,
-      });
-    } catch {
-      if (activeProject.value?.id === project.id) {
-        isAnalyzingAudio.value = false;
-        audioAnalysisError.value = '原本地音频路径已失效，请点击重新选择音频';
-      }
-    }
-    return;
-  }
-
-  if (project.audio && !project.audio.localPath) {
-    audioAnalysisError.value = '该项目未记录本地磁盘路径，请重新选择音频以恢复声音与波形';
-  }
-};
 
 /**
  * 根据打开的项目记录初始化全部本地实时渲染草稿
@@ -2344,8 +2070,13 @@ const handleUpdateCoverScale = (scale: number): void => {
  * 从候选封面条中一键切换当前封面并重算封面协调配色
  */
 const handleSelectCoverCandidate = async (candidate: MusicCoverCandidate): Promise<void> => {
+  const projectId = activeProject.value?.id ?? '';
+  if (!projectId) {
+    return;
+  }
+  const seq = ++coverResolveSeq;
   const prepared = await prepareCompressedCoverPayload(candidate.dataUrl);
-  if (!prepared) {
+  if (!prepared || seq !== coverResolveSeq || activeProject.value?.id !== projectId) {
     return;
   }
   loadedCoverImage = prepared.image;
@@ -2364,7 +2095,7 @@ const handleSelectCoverCandidate = async (candidate: MusicCoverCandidate): Promi
   };
   liveScene.value = nextScene;
   requestStaticRedraw();
-  await commitProjectPatchNow({ scene: nextScene });
+  await commitProjectPatchNow({ scene: nextScene }, projectId);
 };
 
 /**
@@ -2410,18 +2141,29 @@ const handleSearchCover = async (query: string): Promise<void> => {
  * 读取用户选择的本地自定义封面图片（JPG/PNG/WebP），压缩后本地持久化并即时应用
  */
 const handleUploadCustomCover = async (file: File): Promise<void> => {
+  const projectId = activeProject.value?.id ?? '';
+  if (!projectId) {
+    return;
+  }
+  const seq = ++coverResolveSeq;
   const rawUrl = await new Promise<string>((resolve) => {
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
     reader.onerror = () => resolve('');
     reader.readAsDataURL(file);
   });
+  if (seq !== coverResolveSeq || activeProject.value?.id !== projectId) {
+    return;
+  }
   if (!rawUrl) {
     coverStatusMessage.value = '读取本地图片失败，请选择有效的 JPG / PNG / WebP 图片';
     return;
   }
 
   const prepared = await prepareCompressedCoverPayload(rawUrl);
+  if (seq !== coverResolveSeq || activeProject.value?.id !== projectId) {
+    return;
+  }
   if (!prepared) {
     coverStatusMessage.value = '图片解码失败，请更换一张本地封面图';
     return;
@@ -2444,7 +2186,7 @@ const handleUploadCustomCover = async (file: File): Promise<void> => {
   liveScene.value = nextScene;
   coverStatusMessage.value = `已载入本地封面：${file.name}`;
   requestStaticRedraw();
-  await commitProjectPatchNow({ scene: nextScene });
+  await commitProjectPatchNow({ scene: nextScene }, projectId);
 };
 
 /**
@@ -3323,144 +3065,48 @@ const handleSaveTemplate = async (): Promise<void> => {
   }
 };
 
-const isExportDialogOpen = ref(false);
-const exportStatus = ref<'idle' | 'exporting' | 'done' | 'error'>('idle');
-const exportProgress = ref<ExportProgressSnapshot | null>(null);
-const exportResult = ref<ExportRunResult | null>(null);
-const exportErrorMessage = ref('');
-let activeExportHandle: ExportTaskHandle | null = null;
-
-const exportSuggestedFileName = computed<string>(() => {
-  const base = (liveTrackTitle.value || editableTitle.value || activeProject.value?.name || 'PrismReel-MusicVisual')
-    .replace(/[<>:"/\\|?*]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return `${base || 'PrismReel-MusicVisual'}.mp4`;
+const {
+  isExportDialogOpen,
+  exportStatus,
+  exportProgress,
+  exportResult,
+  exportErrorMessage,
+  exportSuggestedFileName,
+  handleOpenExportDialog,
+  handleResetExportState,
+  handleStartExport,
+  handleCancelExport,
+  disposeExportTask,
+} = useStudioExport({
+  activeProject,
+  audioPlayer,
+  liveScene,
+  liveTrackTitle,
+  editableTitle,
+  liveTrim,
+  liveEnable8D,
+  liveAudioFxPreset,
+  liveAudioFxIntensity,
+  liveEffectivePlaybackRate,
+  hasRealAudioTrack,
+  analyzedDurationSec,
+  clipBounds,
+  isPlaying,
+  pausePreviewBeforeExport: () => {
+    if (isPlaying.value) {
+      audioPlayer.pause();
+      isPlaying.value = false;
+      stopPlaybackLoop();
+    }
+    stopTransitionLoop();
+    closePopover();
+    isPeekingFromDrawer.value = false;
+    isAiEnhanceDrawerOpen.value = false;
+  },
+  buildForegroundOverlay,
+  cloneSceneDraft,
+  flushPendingSave,
 });
-
-/**
- * 打开导出 MP4 弹窗，先暂停实时预览与关闭底部轻弹层，避免 GPU 与音频争抢
- */
-const handleOpenExportDialog = (): void => {
-  if (isPlaying.value) {
-    audioPlayer.pause();
-    isPlaying.value = false;
-    stopPlaybackLoop();
-  }
-  stopTransitionLoop();
-  closePopover();
-  isPeekingFromDrawer.value = false;
-  isAiEnhanceDrawerOpen.value = false;
-  void flushPendingSave();
-  if (exportStatus.value !== 'exporting') {
-    exportErrorMessage.value = '';
-    if (exportStatus.value === 'done' || exportStatus.value === 'error') {
-      exportStatus.value = 'idle';
-      exportProgress.value = null;
-      exportResult.value = null;
-    }
-  }
-  isExportDialogOpen.value = true;
-};
-
-/**
- * 重置已完成态回到参数配置页以便再次导出不同规格
- */
-const handleResetExportState = (): void => {
-  if (exportStatus.value === 'exporting') {
-    return;
-  }
-  exportStatus.value = 'idle';
-  exportProgress.value = null;
-  exportResult.value = null;
-  exportErrorMessage.value = '';
-};
-
-/**
- * 执行一次完整的本地 FFmpeg 零拷贝背压 MP4 导出
- */
-const handleStartExport = async (payload: ExportDialogStartPayload): Promise<void> => {
-  if (exportStatus.value === 'exporting') {
-    return;
-  }
-
-  exportStatus.value = 'exporting';
-  exportProgress.value = null;
-  exportResult.value = null;
-  exportErrorMessage.value = '';
-
-  const audioMeta = activeProject.value?.audio;
-  const trimStartSec = hasRealAudioTrack.value ? clipBounds.value.trimStartSec : 0;
-  const trimEndSec = hasRealAudioTrack.value ? clipBounds.value.trimEndSec : payload.noAudioDurationSec;
-  const exportTrim: AudioTrimRange = hasRealAudioTrack.value
-    ? { ...liveTrim.value }
-    : { startSec: 0, endSec: payload.noAudioDurationSec, fadeInSec: 0, fadeOutSec: 0 };
-
-  const handle = runMusicVisualExport({
-    scene: cloneSceneDraft(liveScene.value),
-    overlay: buildForegroundOverlay(),
-    resolution: payload.resolution,
-    fps: payload.fps,
-    quality: payload.quality,
-    preferHardwareEncoder: payload.preferHardwareEncoder,
-    trim: exportTrim,
-    trimStartSec,
-    trimEndSec,
-    outputPath: payload.outputPath,
-    suggestedFileName: exportSuggestedFileName.value,
-    audioDurationSec: hasRealAudioTrack.value ? clipBounds.value.durationSec : payload.noAudioDurationSec,
-    enable8D: liveEnable8D.value,
-    fxPreset: liveAudioFxPreset.value,
-    fxIntensity: liveAudioFxIntensity.value,
-    playbackRate: liveEffectivePlaybackRate.value,
-    panSpeedHz: audioMeta?.panSpeedHz ?? 0.16,
-    reverbMix: audioMeta?.reverbMix ?? 0.28,
-    analyzedTrack: audioPlayer.track,
-    decodedAudioBuffer: audioPlayer.decodedBuffer,
-    localAudioPath: audioMeta?.localPath ?? null,
-    onProgress: (snapshot) => {
-      exportProgress.value = snapshot;
-    },
-  });
-  activeExportHandle = handle;
-
-  try {
-    const result = await handle.promise;
-    if (activeExportHandle !== handle) {
-      return;
-    }
-    exportResult.value = result;
-    exportStatus.value = 'done';
-  } catch (error) {
-    if (activeExportHandle !== handle) {
-      return;
-    }
-    if (error instanceof ExportCanceledError) {
-      exportStatus.value = 'idle';
-      exportProgress.value = null;
-      return;
-    }
-    exportErrorMessage.value = error instanceof Error ? error.message : 'MP4 导出失败，请重试。';
-    exportStatus.value = 'error';
-  } finally {
-    if (activeExportHandle === handle) {
-      activeExportHandle = null;
-    }
-  }
-};
-
-/**
- * 主动中止进行中的导出任务并清理半成品文件
- */
-const handleCancelExport = async (): Promise<void> => {
-  const handle = activeExportHandle;
-  if (!handle) {
-    return;
-  }
-  await handle.cancel();
-  exportStatus.value = 'idle';
-  exportProgress.value = null;
-};
 
 /**
  * 在系统文件管理器中定位并高亮刚导出的 MP4 文件
@@ -3548,10 +3194,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleWindowKeydown);
-  if (activeExportHandle) {
-    void activeExportHandle.cancel();
-    activeExportHandle = null;
-  }
+  disposeExportTask();
+  invalidateAllAudioWork();
   if (activeDirectorRequestId) {
     cancelAgentRequest(activeDirectorRequestId);
   }

@@ -1,5 +1,5 @@
 import { IPC_CHANNELS } from '@prism-reel/shared';
-import type { ExportPickSavePathOptions, ExportStartOptions } from '@prism-reel/shared';
+import type { ExportPickSavePathOptions } from '@prism-reel/shared';
 
 import {
   getExportDirectoryInfo,
@@ -18,7 +18,7 @@ import {
 import { handleRendererRequest } from '../renderer';
 
 /**
- * 注册本地 FFmpeg 零拷贝背压视频导出与导出目录管理的全部 IPC 请求处理器
+ * 注册本地 FFmpeg 二进制流背压视频导出与导出目录管理的全部 IPC 请求处理器
  */
 export const registerExportHandlers = (): void => {
   handleRendererRequest(IPC_CHANNELS.EXPORT_CAPABILITIES, () => {
@@ -45,8 +45,8 @@ export const registerExportHandlers = (): void => {
     return pickExportSavePath(win, options);
   });
 
-  handleRendererRequest(IPC_CHANNELS.EXPORT_START, (win, options: ExportStartOptions) => {
-    return startExportSession(win, options);
+  handleRendererRequest(IPC_CHANNELS.EXPORT_START, (win, rawOptions: unknown) => {
+    return startExportSession(win, rawOptions);
   });
 
   handleRendererRequest(IPC_CHANNELS.EXPORT_CANCEL, () => {

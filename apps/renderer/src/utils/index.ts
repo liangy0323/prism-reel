@@ -7,8 +7,14 @@ export {
   runAgentStoryboardPlan,
 } from './modules/agent-client';
 export type { AgentMusicRequestHandlers, AgentMusicRequestOutcome } from './modules/agent-client';
-export { ExportCanceledError, runMusicVisualExport } from './modules/export-client';
+export {
+  estimateRenderedWavBytes,
+  ExportCanceledError,
+  resolveExportAudioPlan,
+  runMusicVisualExport,
+} from './modules/export-client';
 export type {
+  ExportAudioPlan,
   ExportProgressSnapshot,
   ExportRunPhase,
   ExportRunResult,

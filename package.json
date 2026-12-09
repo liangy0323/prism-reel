@@ -8,7 +8,7 @@
     "dev": "node scripts/dev.mjs",
     "package": "node scripts/package.mjs",
     "typecheck": "pnpm --filter @prism-reel/shared build && pnpm --filter @prism-reel/preload typecheck && pnpm --filter @prism-reel/renderer typecheck && pnpm --filter @prism-reel/main typecheck",
-    "test": "pnpm --filter @prism-reel/shared build && pnpm --filter @prism-reel/shared test && pnpm --filter @prism-reel/renderer test",
+    "test": "pnpm --filter @prism-reel/shared build && pnpm --filter @prism-reel/shared test && pnpm --filter @prism-reel/renderer test && pnpm --filter @prism-reel/main test",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,tsx,vue,json,md,css,scss}\"",

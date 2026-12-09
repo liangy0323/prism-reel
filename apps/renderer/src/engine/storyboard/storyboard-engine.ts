@@ -243,7 +243,8 @@ export const buildRuleBasedStoryboard = (
 /**
  * 确定性分镜时间轴求值器：给定任意曲目时刻 `timeSec`，零帧间状态推导当前段落场景与跨段双着色器转场参数
  *
- * 严格遵循 `renderAt(t)` 确定性原则，保证实时播放、任意拖动时间轴与离线 1080p60 导出逐帧 100% 一致。
+ * 严格遵循 `renderAt(t)` 确定性原则：在相同 `(timeSec, audioFrame, baseScene)` 输入下，实时预览、任意拖动跳转与离线导出得到一致的段落场景与转场权重
+ * （注：实时播放态为提升微动态响应会按 55% 权重融合实时 `AnalyserNode` 频谱，离线导出则使用确定性离线 PCM 分析频谱）。
  *
  * @param baseScene 项目基准场景配置（含可选 `storyboard`）
  * @param timeSec 当前曲目时刻（秒）

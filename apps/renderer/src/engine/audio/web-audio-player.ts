@@ -502,6 +502,8 @@ export class WebAudioMusicPlayer {
     };
 
     if (this.isPlayingState && this.analyser && this.liveFreqBins) {
+      // 实时播放时按 55%（降级元素模式 92%）融合实时 AnalyserNode 频谱以提升视觉跟手度；
+      // 暂停定位与离线导出均仅采用确定性离线 PCM 分析频谱，确保任意跳转与离线步进严格可复现。
       this.analyser.getByteFrequencyData(this.liveFreqBins);
       const liveBass = (this.liveFreqBins[1]! + this.liveFreqBins[2]! + this.liveFreqBins[3]!) / (3 * 255);
       const liveMid =
