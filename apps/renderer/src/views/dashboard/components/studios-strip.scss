@@ -1,0 +1,135 @@
+.studios-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    min-width: 0;
+    min-height: 158px;
+    padding: 20px 22px;
+    border: 1px solid var(--card-border-color);
+    border-radius: 18px;
+    background: var(--card-bg-color);
+    text-align: left;
+
+    &--ready {
+      cursor: pointer;
+      transition:
+        border-color var(--transition-fast),
+        transform var(--transition-fast);
+
+      &:hover {
+        border-color: var(--color-primary-border);
+        transform: translateY(-2px);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--focus-ring-color);
+        outline-offset: 2px;
+      }
+    }
+
+    &--soon {
+      opacity: 0.72;
+    }
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  &__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+
+    &--ready {
+      border-color: var(--color-primary-border);
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+    }
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 500;
+
+    &--ready {
+      border-color: var(--color-primary-border);
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  &__title {
+    color: var(--text-color);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  &__sub {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__footer {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+
+    &--ready {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+  }
+
+  &__arrow {
+    transition: transform var(--transition-fast);
+  }
+
+  &__card--ready:hover &__arrow {
+    transform: translateX(3px);
+  }
+}
+
+@container dashboard (max-width: 820px) {
+  .studios-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

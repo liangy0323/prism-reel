@@ -1,5 +1,5 @@
 import Store from 'electron-store';
-import type { ThemeMode } from '@prism-reel/shared';
+import type { ThemeMode, UpdatePreferences } from '@prism-reel/shared';
 
 import type { PersistentStore } from '@/types';
 
@@ -18,6 +18,11 @@ const THEME_STORE_KEY = 'themeMode';
  * 用户自定义的默认视频导出目录键名（留空时回退到当前平台自动探测的推荐下载目录）
  */
 const EXPORT_DIR_STORE_KEY = 'exportDirectory';
+
+/**
+ * 应用本地更新偏好配置键名（仅保存非敏感布尔开关、镜像前缀与冷却时间戳）
+ */
+const UPDATE_PREFS_STORE_KEY = 'updatePreferences';
 
 /**
  * 读取主题偏好原值，交由主题服务判断缺失或旧数据是否可用。
@@ -45,4 +50,18 @@ export const readExportDirectory = (): unknown => store.get(EXPORT_DIR_STORE_KEY
  */
 export const persistExportDirectory = (dir: string): void => {
   store.set(EXPORT_DIR_STORE_KEY, dir);
+};
+
+/**
+ * 读取已持久化的本地更新偏好原值，由更新服务负责字段校验与默认值回退
+ */
+export const readUpdatePreferences = (): unknown => store.get(UPDATE_PREFS_STORE_KEY);
+
+/**
+ * 持久化经过校验的本地更新偏好配置
+ *
+ * @param preferences 规范化后的更新偏好对象。
+ */
+export const persistUpdatePreferences = (preferences: UpdatePreferences): void => {
+  store.set(UPDATE_PREFS_STORE_KEY, preferences);
 };

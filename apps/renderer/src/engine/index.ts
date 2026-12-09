@@ -1,4 +1,11 @@
 export {
+  DEFAULT_AURORA_COLOR,
+  formatWebGLRendererName,
+  mountAuroraBanner,
+  probeWebGLDeviceInfo,
+} from './banner/prism-banner-renderer';
+export type { AuroraBannerHandle, WebGLDeviceInfo } from './banner/prism-banner-renderer';
+export {
   analyzeAudioBufferInWorker,
   disposeAudioAnalysisWorker,
   downmixAudioBufferToMono,

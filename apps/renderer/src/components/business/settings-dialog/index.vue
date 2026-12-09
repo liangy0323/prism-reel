@@ -22,6 +22,11 @@
               <span v-if="item.id === 'models' && modelList.length > 0" class="settings-dialog__nav-count">
                 {{ modelList.length }}
               </span>
+              <span
+                v-else-if="item.id === 'about' && hasUnreadUpdate"
+                class="settings-dialog__nav-dot"
+                aria-label="发现可用更新"
+              />
             </button>
           </nav>
         </base-scrollbar>
@@ -33,6 +38,7 @@
             <appearance-panel v-if="activeSection === 'appearance'" />
             <models-panel v-else-if="activeSection === 'models'" />
             <export-panel v-else-if="activeSection === 'export'" />
+            <about-panel v-else-if="activeSection === 'about'" />
           </div>
         </base-scrollbar>
       </main>
@@ -48,9 +54,10 @@ import BaseDialog from '@/components/base/base-dialog/index.vue';
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import type { LucideIconName } from '@/components/base/lucide-icon/icons';
-import { useModelStore, useSettingsStore } from '@/stores';
+import { useModelStore, useSettingsStore, useUpdateStore } from '@/stores';
 import type { SettingsSectionId } from '@/types';
 
+import AboutPanel from './components/about-panel.vue';
 import AppearancePanel from './components/appearance-panel.vue';
 import ExportPanel from './components/export-panel.vue';
 import ModelsPanel from './components/models-panel.vue';
@@ -79,6 +86,7 @@ const navItems: readonly SettingsNavItem[] = [
   { id: 'appearance', label: '主题', icon: 'Palette' },
   { id: 'models', label: '模型', icon: 'Cpu' },
   { id: 'export', label: '导出与存储', icon: 'FolderOpen' },
+  { id: 'about', label: '关于与更新', icon: 'ShieldCheck' },
 ];
 
 const settingsStore = useSettingsStore();
@@ -88,6 +96,10 @@ const { setActiveSection } = settingsStore;
 const modelStore = useModelStore();
 const { modelList } = storeToRefs(modelStore);
 const { loadModels } = modelStore;
+
+const updateStore = useUpdateStore();
+const { hasUnreadUpdate } = storeToRefs(updateStore);
+const { refreshPreferences } = updateStore;
 
 /**
  * 切换设置弹窗左侧激活分区
@@ -99,6 +111,7 @@ const handleSelectSection = (section: SettingsSectionId): void => {
 watch(isOpen, (opened) => {
   if (opened) {
     void loadModels().catch(() => undefined);
+    void refreshPreferences().catch(() => undefined);
   }
 });
 </script>

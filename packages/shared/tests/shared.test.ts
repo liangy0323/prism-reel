@@ -8,6 +8,9 @@ import {
   MODEL_PROVIDER_PRESETS,
   MUSIC_VISUAL_INSPIRATIONS,
   THEME_BACKGROUND_COLORS,
+  UPDATE_DEFAULT_PREFERENCES,
+  UPDATE_GITHUB_LATEST_MANIFEST_URL,
+  UPDATE_MANIFEST_SCHEMA_VERSION,
 } from '../src';
 
 describe('@prism-reel/shared barrel exports', () => {
@@ -37,5 +40,15 @@ describe('@prism-reel/shared barrel exports', () => {
     expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'deepseek')).toBe(true);
     expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'qwen')).toBe(true);
     expect(MUSIC_VISUAL_INSPIRATIONS.length).toBe(8);
+    expect(IPC_CHANNELS.UPDATE_GET_STATE).toBe('update:get-state');
+    expect(IPC_CHANNELS.UPDATE_STATE_CHANGED).toBe('update:state-changed');
+    expect(IPC_CHANNELS.UPDATE_CHECK).toBe('update:check');
+    expect(IPC_CHANNELS.UPDATE_DOWNLOAD).toBe('update:download');
+    expect(IPC_CHANNELS.UPDATE_INSTALL).toBe('update:install');
+    expect(IPC_CHANNELS.UPDATE_VERIFY_LOCAL_FILE).toBe('update:verify-local-file');
+    expect(UPDATE_MANIFEST_SCHEMA_VERSION).toBe(1);
+    expect(UPDATE_GITHUB_LATEST_MANIFEST_URL.endsWith('/latest.json')).toBe(true);
+    expect(UPDATE_DEFAULT_PREFERENCES.autoCheck).toBe(true);
+    expect(UPDATE_DEFAULT_PREFERENCES.includePrerelease).toBe(false);
   });
 });

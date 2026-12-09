@@ -251,6 +251,13 @@ export const revealExportedFile = (targetPath: string): boolean => {
 };
 
 /**
+ * 查询当前是否存在正在准备或编码中的视频导出任务，供应用更新流程防止中途强退打断导出
+ */
+export const hasActiveExport = (): boolean => {
+  return exportSessionManager.hasActiveExport();
+};
+
+/**
  * 取消当前正在准备或编码中的视频导出会话，并仅回收本次任务临时文件
  */
 export const cancelActiveExport = async (): Promise<void> => {

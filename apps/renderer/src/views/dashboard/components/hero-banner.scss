@@ -1,0 +1,99 @@
+.hero-banner {
+  position: relative;
+  min-width: 0;
+  min-height: 256px;
+  overflow: hidden;
+  border: 1px solid var(--card-border-color);
+  border-radius: 18px;
+  background: var(--card-bg-color);
+
+  &__canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    animation: hero-banner-fade-in 0.75s ease forwards;
+  }
+
+  &__inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 12px;
+    min-height: 256px;
+    padding: 32px 34px;
+  }
+
+  &__title {
+    max-width: 28ch;
+    margin: 0;
+    color: var(--text-color);
+    font-size: clamp(1.42rem, 2.2vw, 1.88rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.24;
+  }
+
+  &__desc {
+    max-width: 48ch;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.92rem;
+    line-height: 1.55;
+  }
+
+  &__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    margin-top: 6px;
+    padding: 0 18px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--color-primary);
+    color: var(--color-primary-contrast);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      opacity var(--transition-fast),
+      transform var(--transition-fast);
+
+    &:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@keyframes hero-banner-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@container dashboard (max-width: 720px) {
+  .hero-banner {
+    min-height: 204px;
+
+    &__inner {
+      min-height: 204px;
+      padding: 24px 22px;
+    }
+  }
+}

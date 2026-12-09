@@ -735,9 +735,15 @@ export const createExportSessionManager = (deps: ExportSessionRuntimeDeps) => {
     }
   };
 
+  /**
+   * 判断当前是否存在正在准备或编码中的视频导出会话（供应用更新流程做防打断拦截）
+   */
+  const hasActiveExport = (): boolean => Boolean(activeSession && activeSession.phase !== 'settled');
+
   return {
     registerApprovedSavePath,
     getLastExportedFilePath,
+    hasActiveExport,
     startExportSession,
     cancelActiveExport,
     disposeActiveExport,

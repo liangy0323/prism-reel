@@ -16,6 +16,7 @@ import type {
   UpdateMusicProjectInput,
 } from './music-visual';
 import type { ThemeMode } from './theme';
+import type { UpdateAPI } from './update';
 
 /**
  * 窗口 IPC 通道。get-state 读取状态，minimize 最小化，maximize 切换最大化，toggle-always-on-top 切换置顶，
@@ -85,6 +86,24 @@ export type MusicVisualChannel =
   | 'music:director:clear-messages';
 
 /**
+ * 本地受控应用更新 IPC 通道。
+ */
+export type UpdateChannel =
+  | 'update:get-state'
+  | 'update:state-changed'
+  | 'update:get-preferences'
+  | 'update:set-preferences'
+  | 'update:check'
+  | 'update:download'
+  | 'update:cancel-download'
+  | 'update:install'
+  | 'update:skip-version'
+  | 'update:clear-cache'
+  | 'update:open-release-page'
+  | 'update:reveal-downloaded'
+  | 'update:verify-local-file';
+
+/**
  * 全量 IPC 通信通道联合类型
  */
 export type IpcChannel =
@@ -94,10 +113,11 @@ export type IpcChannel =
   | ExportChannel
   | AgentChannel
   | ModelChannel
-  | MusicVisualChannel;
+  | MusicVisualChannel
+  | UpdateChannel;
 
 /**
- * 应用运行时基础信息
+ * 应用运行时基础信息与本机硬件摘要
  */
 export interface AppRuntimeInfo {
   /**
@@ -119,6 +139,26 @@ export interface AppRuntimeInfo {
    * 当前操作系统平台标识（如 win32 / darwin / linux）
    */
   platform: string;
+
+  /**
+   * 当前 CPU 架构标识（如 x64 / arm64）
+   */
+  arch?: string;
+
+  /**
+   * 本机处理器型号名称（已清洗多余空白）
+   */
+  cpuModel?: string;
+
+  /**
+   * 本机逻辑 CPU 核心数
+   */
+  cpuCores?: number;
+
+  /**
+   * 本机物理内存总量（GB，保留一位小数）
+   */
+  totalMemoryGb?: number;
 }
 
 /**
@@ -662,4 +702,9 @@ export interface IpcBridge {
    * 音乐视效项目与个人模板持久化接口
    */
   musicVisual: MusicVisualAPI;
+
+  /**
+   * 本地受控应用更新控制与状态订阅接口
+   */
+  update: UpdateAPI;
 }

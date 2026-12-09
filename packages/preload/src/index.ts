@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC_CHANNELS, PORT_BRIDGE_TAG } from '@prism-reel/shared';
-import type { IpcBridge, PortBridgeWindowMessage, WindowState } from '@prism-reel/shared';
+import type { IpcBridge, PortBridgeWindowMessage, UpdateStateSnapshot, WindowState } from '@prism-reel/shared';
 
 /**
  * 将主进程传来的原生 MessagePort 移交至渲染主世界
@@ -123,6 +123,36 @@ const bridge: IpcBridge = {
     listDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES, projectId),
     appendDirectorMessage: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE, input),
     clearDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES, projectId),
+  },
+
+  /**
+   * 本地受控应用更新管理与状态订阅
+   */
+  update: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET_STATE),
+    /**
+     * 订阅主进程广播的更新状态与下载进度变化，返回当前订阅的注销函数。
+     */
+    onStateChanged: (listener) => {
+      const channel = IPC_CHANNELS.UPDATE_STATE_CHANGED;
+      const handler = (_event: Electron.IpcRendererEvent, snapshot: UpdateStateSnapshot): void => listener(snapshot);
+      ipcRenderer.on(channel, handler);
+
+      return () => {
+        ipcRenderer.off(channel, handler);
+      };
+    },
+    getPreferences: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET_PREFERENCES),
+    setPreferences: (patch) => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_SET_PREFERENCES, patch),
+    check: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
+    download: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD),
+    cancelDownload: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CANCEL_DOWNLOAD),
+    install: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
+    skipVersion: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_SKIP_VERSION),
+    clearCache: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CLEAR_CACHE),
+    openReleasePage: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_OPEN_RELEASE_PAGE),
+    revealDownloaded: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_REVEAL_DOWNLOADED),
+    verifyLocalFile: (input) => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_VERIFY_LOCAL_FILE, input),
   },
 };
 

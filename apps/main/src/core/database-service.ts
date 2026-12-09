@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { app } from 'electron';
@@ -31,10 +31,45 @@ const readUserVersion = (db: DatabaseSync): number => {
 };
 
 /**
+ * 发生跨版本数据库 Schema 迁移前，将既有数据库快照备份至 userData/backups/（最多保留最近 3 份）
+ *
+ * 备份失败仅记录警告，不阻塞应用正常升级启动。
+ */
+const backupDatabaseBeforeMigration = (dbPath: string, fromVersion: number): void => {
+  if (!existsSync(dbPath)) {
+    return;
+  }
+
+  try {
+    const backupsDir = join(dirname(dbPath), 'backups');
+    mkdirSync(backupsDir, { recursive: true });
+    const backupFile = join(backupsDir, `${DATABASE_FILENAME}.v${fromVersion}.${Date.now()}.bak`);
+    copyFileSync(dbPath, backupFile);
+
+    const existing = readdirSync(backupsDir)
+      .filter((name) => name.startsWith(`${DATABASE_FILENAME}.v`) && name.endsWith('.bak'))
+      .map((name) => {
+        const fullPath = join(backupsDir, name);
+        return { fullPath, mtimeMs: statSync(fullPath).mtimeMs };
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    for (const stale of existing.slice(3)) {
+      rmSync(stale.fullPath, { force: true });
+    }
+  } catch (error) {
+    console.warn('[database] Schema 升级前自动备份失败，将继续执行幂等迁移:', error);
+  }
+};
+
+/**
  * 执行幂等增量 Schema 迁移，确保冷启动与版本升级时表结构一致
  */
-const applySchemaMigrations = (db: DatabaseSync): void => {
+const applySchemaMigrations = (db: DatabaseSync, dbPath: string): void => {
   const version = readUserVersion(db);
+  if (version > 0 && version < CURRENT_SCHEMA_VERSION) {
+    backupDatabaseBeforeMigration(dbPath, version);
+  }
 
   if (version < 1) {
     db.exec(`
@@ -130,7 +165,7 @@ export const getDatabase = (): DatabaseSync => {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
-  applySchemaMigrations(db);
+  applySchemaMigrations(db, dbPath);
 
   databaseInstance = db;
   return db;

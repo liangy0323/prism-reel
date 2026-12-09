@@ -279,8 +279,8 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   await waitUntil(() => document.querySelector('.dashboard-page'), '工作台路由未渲染。');
 
   const cards = [...document.querySelectorAll('.dashboard-page__card')];
-  if (cards.length !== 6 || cards.some((card) => card.getBoundingClientRect().height <= 0)) {
-    throw new Error('工作台卡片网格未正确渲染。');
+  if (cards.length !== 5 || cards.some((card) => card.getBoundingClientRect().height <= 0)) {
+    throw new Error('工作台主视觉与状态卡片未正确渲染。');
   }
 
   const logo = document.querySelector('.layout-header__logo');

@@ -12,9 +12,15 @@
     </nav>
 
     <div class="layout-side__footer">
-      <button type="button" class="layout-side__item" @click="handleOpenSettings">
+      <button
+        type="button"
+        class="layout-side__item"
+        :title="hasUnreadUpdate ? '设置（有可用新版本）' : '设置'"
+        @click="handleOpenSettings"
+      >
         <lucide-icon icon="Settings" :size="16" aria-hidden="true" />
         <span class="layout-side__label">设置</span>
+        <span v-if="hasUnreadUpdate" class="layout-side__update-dot" aria-label="发现新版本" />
       </button>
     </div>
   </aside>
@@ -24,10 +30,14 @@
 /**
  * 导入组件
  */
+import { storeToRefs } from 'pinia';
+
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import { useSettingsStore } from '@/stores';
+import { useSettingsStore, useUpdateStore } from '@/stores';
 
 const { openSettings } = useSettingsStore();
+const updateStore = useUpdateStore();
+const { hasUnreadUpdate } = storeToRefs(updateStore);
 
 /**
  * 打开工作台设置弹窗

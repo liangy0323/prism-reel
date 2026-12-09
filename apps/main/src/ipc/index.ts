@@ -4,6 +4,7 @@ import { registerExportHandlers } from './modules/export';
 import { registerModelHandlers } from './modules/models';
 import { registerMusicVisualHandlers } from './modules/music-visual';
 import { registerThemeHandlers } from './modules/theme';
+import { registerUpdateHandlers } from './modules/update';
 import { registerWindowHandlers } from './modules/window';
 
 /**
@@ -17,4 +18,5 @@ export const registerIpcHandlers = (): void => {
   registerExportHandlers();
   registerModelHandlers();
   registerMusicVisualHandlers();
+  registerUpdateHandlers();
 };

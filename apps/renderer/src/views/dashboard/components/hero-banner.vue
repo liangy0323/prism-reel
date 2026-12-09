@@ -1,0 +1,57 @@
+<template>
+  <section class="dashboard-page__card hero-banner" aria-labelledby="dashboard-banner-title">
+    <canvas ref="canvasRef" class="hero-banner__canvas" aria-hidden="true" />
+
+    <div class="hero-banner__inner">
+      <h1 id="dashboard-banner-title" class="hero-banner__title">
+        实时着色器与 AI 导演，把创意渲染成 60fps 电影级成片
+      </h1>
+      <p class="hero-banner__desc">开源、本地优先的动效视频工坊，零水印直出 1080p60 MP4。</p>
+      <button type="button" class="hero-banner__cta" @click="emit('enter-music-visual')">
+        <span>进入音乐视效</span>
+        <lucide-icon icon="ArrowRight" :size="15" aria-hidden="true" />
+      </button>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+
+import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import { useTheme } from '@/composables/use-theme';
+import { DEFAULT_AURORA_COLOR, mountAuroraBanner } from '@/engine';
+import type { AuroraBannerHandle } from '@/engine';
+
+const emit = defineEmits<{
+  'enter-music-visual': [];
+}>();
+
+const { mode } = useTheme();
+const canvasRef = useTemplateRef<HTMLCanvasElement>('canvasRef');
+let aurora: AuroraBannerHandle | null = null;
+
+watch(mode, (nextMode) => {
+  aurora?.setTheme(nextMode);
+});
+
+onMounted(() => {
+  const canvas = canvasRef.value;
+  if (!canvas) return;
+  try {
+    aurora = mountAuroraBanner(canvas, {
+      theme: mode.value,
+      color: DEFAULT_AURORA_COLOR,
+    });
+  } catch {
+    aurora = null;
+  }
+});
+
+onBeforeUnmount(() => {
+  aurora?.dispose();
+  aurora = null;
+});
+</script>
+
+<style lang="scss" src="./hero-banner.scss" scoped></style>

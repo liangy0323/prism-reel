@@ -5,3 +5,4 @@ export * from './modules/agent';
 export * from './modules/database';
 export * from './modules/export';
 export * from './modules/store';
+export * from './modules/update';

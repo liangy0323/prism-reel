@@ -5,6 +5,7 @@ import { DEV_APP_USER_MODEL_ID, PROD_APP_USER_MODEL_ID } from '@/constants';
 import { closeDatabase } from '@/core/database-service';
 import { initializeExportDirectory } from '@/core/export-dir-service';
 import { disposeActiveExport } from '@/core/ffmpeg-export-service';
+import { disposeUpdateService, scheduleUpdateStartupMaintenance } from '@/core/update-service';
 import { createMainWindow, getMainWindow } from '@/core/window-manager';
 import { registerIpcHandlers } from '@/ipc';
 import { isDev } from '@/utils';
@@ -28,6 +29,7 @@ if (!gotTheLock) {
   });
 
   app.on('before-quit', () => {
+    disposeUpdateService();
     disposeActiveExport();
     disposeAgentProcess();
     closeDatabase();
@@ -36,7 +38,10 @@ if (!gotTheLock) {
   app.whenReady().then(() => {
     initializeExportDirectory();
     registerIpcHandlers();
-    createMainWindow();
+    const win = createMainWindow();
+    win.once('ready-to-show', () => {
+      scheduleUpdateStartupMaintenance();
+    });
   });
 
   app.on('window-all-closed', () => {

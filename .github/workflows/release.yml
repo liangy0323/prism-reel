@@ -119,6 +119,8 @@ jobs:
       - name: Generate SHA256SUMS and release notes
         env:
           RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          RELEASE_PRERELEASE: ${{ needs.verify.outputs.prerelease }}
         run: node scripts/release-helper.mjs prepare-notes
 
       - name: Create GitHub Release
@@ -135,3 +137,4 @@ jobs:
             release-assets/*.dmg
             release-assets/*.zip
             release-assets/SHA256SUMS.txt
+            release-assets/latest.json

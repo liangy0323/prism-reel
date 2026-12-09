@@ -3,6 +3,63 @@ import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, sta
 import { extname, join, resolve } from 'node:path';
 
 const ALLOWED_ASSET_EXTENSIONS = new Set(['.exe', '.dmg', '.zip']);
+const UPDATE_MANIFEST_SCHEMA_VERSION = 1;
+const GITHUB_RELEASES_BASE_URL = 'https://github.com/liangy0323/prism-reel/releases';
+
+/**
+ * 按安装包命名约定解析目标操作系统、CPU 架构与安装包形态，供生成 latest.json 使用。
+ *
+ * @param {string} fileName 已汇集到 release-assets 中的产物文件名。
+ * @returns {{ platform: string, arch: string, packageKind: string } | null} 匹配成功时返回分类元数据，无法识别时返回 null。
+ */
+function classifyReleaseAsset(fileName) {
+  const lower = fileName.toLowerCase();
+  const arch = lower.includes('-arm64') ? 'arm64' : 'x64';
+
+  if (lower.includes('-win-')) {
+    if (lower.endsWith('-setup.exe') || lower.endsWith('.exe')) {
+      return { platform: 'win32', arch, packageKind: 'nsis' };
+    }
+    if (lower.endsWith('.zip')) {
+      return { platform: 'win32', arch, packageKind: 'portable-zip' };
+    }
+  }
+
+  if (lower.includes('-mac-')) {
+    if (lower.endsWith('.dmg')) {
+      return { platform: 'darwin', arch, packageKind: 'dmg' };
+    }
+    if (lower.endsWith('.zip')) {
+      return { platform: 'darwin', arch, packageKind: 'mac-zip' };
+    }
+  }
+
+  if (lower.includes('-linux-')) {
+    if (lower.endsWith('.appimage')) {
+      return { platform: 'linux', arch, packageKind: 'appimage' };
+    }
+    if (lower.endsWith('.deb')) {
+      return { platform: 'linux', arch, packageKind: 'deb' };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 解析环境变量传入的更新要点（支持按换行符分隔多条，并自动去除前置列表符号）。
+ *
+ * @param {string | undefined} rawHighlights 环境变量 RELEASE_HIGHLIGHTS 原始文本。
+ * @returns {string[]} 清洗后的纯文本要点数组。
+ */
+function parseReleaseHighlights(rawHighlights) {
+  if (!rawHighlights) return [];
+  return rawHighlights
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*•\s]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 12);
+}
 
 /**
  * 校验发版标签与根目录、主进程版本号一致性，并将解析结果输出到 GitHub Actions `GITHUB_OUTPUT`。
@@ -86,13 +143,16 @@ function stageReleaseArtifacts() {
 }
 
 /**
- * 为已汇集的跨平台安装包生成 `SHA256SUMS.txt` 与 Release 下载说明正文 `release-body.md`。
+ * 为已汇集的跨平台安装包生成 `SHA256SUMS.txt`、更新清单 `latest.json` 与 Release 下载说明正文 `release-body.md`。
  */
 function prepareReleaseNotes() {
   const stageDir = resolve('release-assets');
   const version = (process.env.RELEASE_VERSION || JSON.parse(readFileSync(resolve('package.json'), 'utf8')).version)
     .toString()
     .trim();
+  const tag = (process.env.RELEASE_TAG || `v${version}`).toString().trim();
+  const prerelease = process.env.RELEASE_PRERELEASE === 'true' || version.includes('-');
+  const highlights = parseReleaseHighlights(process.env.RELEASE_HIGHLIGHTS);
 
   const files = readdirSync(stageDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && ALLOWED_ASSET_EXTENSIONS.has(extname(entry.name).toLowerCase()))
@@ -103,11 +163,41 @@ function prepareReleaseNotes() {
     throw new Error('release-assets/ 目录下没有任何平台安装包，无法发布 Release。');
   }
 
-  const checksumLines = files.map((fileName) => {
-    const hash = createHash('sha256').update(readFileSync(join(stageDir, fileName))).digest('hex');
-    return `${hash}  ${fileName}`;
-  });
+  const checksumLines = [];
+  const manifestAssets = [];
+
+  for (const fileName of files) {
+    const filePath = join(stageDir, fileName);
+    const content = readFileSync(filePath);
+    const hash = createHash('sha256').update(content).digest('hex');
+    checksumLines.push(`${hash}  ${fileName}`);
+
+    const classified = classifyReleaseAsset(fileName);
+    if (classified) {
+      manifestAssets.push({
+        platform: classified.platform,
+        arch: classified.arch,
+        packageKind: classified.packageKind,
+        fileName,
+        size: content.byteLength,
+        sha256: hash,
+      });
+    }
+  }
+
   writeFileSync(join(stageDir, 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`, 'utf8');
+
+  const manifest = {
+    schemaVersion: UPDATE_MANIFEST_SCHEMA_VERSION,
+    version,
+    tag,
+    publishedAt: new Date().toISOString(),
+    prerelease,
+    releaseUrl: `${GITHUB_RELEASES_BASE_URL}/tag/${tag}`,
+    highlights,
+    assets: manifestAssets,
+  };
+  writeFileSync(join(stageDir, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
   const releaseBody = [
     '### 安装包说明 · Downloads',
@@ -128,6 +218,7 @@ function prepareReleaseNotes() {
 
   writeFileSync(resolve('release-body.md'), releaseBody, 'utf8');
   console.log('Generated SHA256SUMS.txt:\n' + checksumLines.join('\n'));
+  console.log(`Generated latest.json with ${manifestAssets.length} platform asset(s) for ${tag}.`);
 }
 
 const command = process.argv[2];

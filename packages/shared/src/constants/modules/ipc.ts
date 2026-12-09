@@ -198,6 +198,71 @@ export const IPC_CHANNELS = {
    * 清空指定音乐视效项目的 AI 导演对话记录
    */
   MUSIC_DIRECTOR_CLEAR_MESSAGES: 'music:director:clear-messages',
+
+  /**
+   * 读取当前应用更新状态快照
+   */
+  UPDATE_GET_STATE: 'update:get-state',
+
+  /**
+   * 主进程向渲染进程推送应用更新状态与节流下载进度
+   */
+  UPDATE_STATE_CHANGED: 'update:state-changed',
+
+  /**
+   * 读取本地更新偏好设置与缓存占用大小
+   */
+  UPDATE_GET_PREFERENCES: 'update:get-preferences',
+
+  /**
+   * 校验并保存本地更新偏好设置
+   */
+  UPDATE_SET_PREFERENCES: 'update:set-preferences',
+
+  /**
+   * 手动触发检查远端最新版本
+   */
+  UPDATE_CHECK: 'update:check',
+
+  /**
+   * 下载当前匹配平台的更新安装包并校验 SHA-256
+   */
+  UPDATE_DOWNLOAD: 'update:download',
+
+  /**
+   * 取消进行中的更新包下载
+   */
+  UPDATE_CANCEL_DOWNLOAD: 'update:cancel-download',
+
+  /**
+   * 触发当前平台已校验更新包的本地安装引导
+   */
+  UPDATE_INSTALL: 'update:install',
+
+  /**
+   * 跳过当前发现版本的提醒通知
+   */
+  UPDATE_SKIP_VERSION: 'update:skip-version',
+
+  /**
+   * 清理本地更新缓存目录中的安装包与分片
+   */
+  UPDATE_CLEAR_CACHE: 'update:clear-cache',
+
+  /**
+   * 打开受信任白名单的 GitHub Releases 页面
+   */
+  UPDATE_OPEN_RELEASE_PAGE: 'update:open-release-page',
+
+  /**
+   * 在系统文件管理器中定位已通过校验的本地安装包
+   */
+  UPDATE_REVEAL_DOWNLOADED: 'update:reveal-downloaded',
+
+  /**
+   * 弹出系统文件选择框校验本地离线安装包 SHA-256
+   */
+  UPDATE_VERIFY_LOCAL_FILE: 'update:verify-local-file',
 } as const;
 
 /**

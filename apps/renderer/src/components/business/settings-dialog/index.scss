@@ -102,6 +102,14 @@
     font-variant-numeric: tabular-nums;
   }
 
+  &__nav-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+
   &__content {
     flex: 1;
     min-width: 0;
