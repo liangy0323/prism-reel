@@ -384,11 +384,12 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   document.querySelector('.base-dialog__close')?.click();
   await waitUntil(() => !document.querySelector('.settings-dialog'), '关闭设置弹窗失败。');
 
-  // 切换到「音乐视效」页面，验证 4×2 首发画廊、SQLite 项目创建、沉浸态侧栏收起与返回大厅恢复。
+  // 切换到「音乐视效」页面，验证零阻塞秒开 4×2 预烘焙画廊、SQLite 项目创建、沉浸态侧栏收起与返回大厅恢复。
   const musicNavLink = [...document.querySelectorAll('.layout-side__nav a')].find((el) =>
     el.textContent?.includes('音乐视效')
   );
   if (!musicNavLink) throw new Error('侧边栏缺少音乐视效入口。');
+  const startClickAt = Date.now();
   musicNavLink.click();
   await waitUntil(() => document.querySelector('.music-start'), '音乐视效起始页未渲染。');
 
@@ -396,10 +397,9 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!firstInspiration) throw new Error('音乐视效起始页缺少 4×2 场景灵感画廊卡片。');
   await waitUntil(() => {
     const imgs = [...document.querySelectorAll('.music-start__grid--inspirations .music-start__preview-img')];
-    return (
-      imgs.length === 8 && imgs.every((img) => img.src.startsWith('data:image/jpeg;base64,') && img.naturalWidth > 0)
-    );
-  }, '起始页 8 套首发 WebGL2 真实缩略图未成功渲染。');
+    return imgs.length === 8 && imgs.every((img) => img.complete && img.naturalWidth >= 600);
+  }, '起始页 8 套首发预烘焙实景缩略图未成功加载。');
+  const startOpenMs = Date.now() - startClickAt;
 
   firstInspiration.click();
   await waitUntil(() => document.querySelector('.music-studio'), '点击灵感未进入音乐视效制作页。');
@@ -472,6 +472,14 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     () => cinemaLineBtn.classList.contains('lyrics-popover__seg-btn--active'),
     '切换电影单行歌词模式失败。'
   );
+  const lyricScaleInput = document.querySelector('#studio-lyric-scale');
+  if (!lyricScaleInput) throw new Error('歌词弹层缺少「歌词大小」滑块控件。');
+  lyricScaleInput.value = '1.35';
+  lyricScaleInput.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitUntil(
+    () => document.querySelector('.lyrics-popover__scale-value')?.textContent?.trim() === '135%',
+    '拖动歌词大小滑块后百分比读数未更新为 135%。'
+  );
 
   // 打开「安全区」弹层并启用「抖音信息流」参考线。
   const safeAreaBtn = [...document.querySelectorAll('.music-studio__dock-btn')].find((el) =>
@@ -510,6 +518,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
       first.scene.aspectRatio === '9:16' &&
       first.scene.foregroundMode === 'vinyl-disc' &&
       first.scene.lyricStyle === 'cinema-line' &&
+      first.scene.lyricScale === 1.35 &&
       first.scene.safeAreaPreset === 'douyin' &&
       first.lyrics.length > 0
     ) {
@@ -523,6 +532,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     verifiedProject.scene.aspectRatio !== '9:16' ||
     verifiedProject.scene.foregroundMode !== 'vinyl-disc' ||
     verifiedProject.scene.lyricStyle !== 'cinema-line' ||
+    verifiedProject.scene.lyricScale !== 1.35 ||
     verifiedProject.scene.safeAreaPreset !== 'douyin' ||
     verifiedProject.lyrics.length === 0
   ) {
@@ -1173,6 +1183,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     exportedMp4Path,
     exportedClipSpanSec,
     exportDirInfo,
+    startOpenMs,
   };
 }
 
@@ -1296,6 +1307,7 @@ try {
     exportedMp4Path,
     exportedClipSpanSec,
     exportDirInfo,
+    startOpenMs,
   } = await inspectPackagedPage(workspace.webSocketDebuggerUrl, testWavPath, mockLlm.baseUrl);
   assert.equal(info.platform, 'win32');
   assert.ok(info.electronVersion);
@@ -1363,7 +1375,7 @@ try {
   );
 
   console.log(
-    `PrismReel 启动成功，工作台、主题、SQLite v3、T1~T5 与 V2-1~V2-5（7 态声场 + 2-Pass FBO + 智能封面 AI 择位 + AE 动态歌词 + AI 整曲情绪分镜，真实多段切景 MP4 ${actualDurationSec.toFixed(1)}s / ${(mp4Info.size / 1024).toFixed(1)} KB）全部通过。`
+    `PrismReel 启动成功（音乐视效首次打开 ${startOpenMs}ms），工作台、主题、SQLite v3、T1~T5 与 V2-1~V2-5（7 态声场 + 2-Pass FBO + 智能封面 AI 择位 + AE 动态歌词与字号缩放 + AI 整曲情绪分镜，真实多段切景 MP4 ${actualDurationSec.toFixed(1)}s / ${(mp4Info.size / 1024).toFixed(1)} KB）全部通过。`
   );
 } catch (error) {
   if (logs) console.error(logs);
