@@ -7,7 +7,7 @@
       @click="emit('openControl')"
     >
       <lucide-icon icon="Clapperboard" :size="12" aria-hidden="true" />
-      <span>分镜</span>
+      <span>当前分镜</span>
     </button>
 
     <div class="storyboard-ribbon__track">
@@ -36,16 +36,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { MUSIC_SECTION_KIND_META, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
+import { MUSIC_SECTION_KIND_META } from '@prism-reel/shared';
 import type { MusicStoryboardSection } from '@prism-reel/shared';
 
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 
-import { formatTimecode } from '../../../utils/format-helpers';
-
-const SHADER_TITLE_MAP = new Map<string, string>(
-  MUSIC_VISUAL_INSPIRATIONS.map((item) => [item.scene.shaderId, item.title])
-);
+import { formatTimecode, getShaderDisplayName } from '../../../utils/format-helpers';
 
 const props = defineProps<{
   /**
@@ -82,9 +78,7 @@ const emit = defineEmits<{
 const renderedSegments = computed(() =>
   props.sections.map((section) => {
     const meta = MUSIC_SECTION_KIND_META[section.kind];
-    const shaderName = section.scenePatch.shaderId
-      ? (SHADER_TITLE_MAP.get(section.scenePatch.shaderId) ?? '延续场景')
-      : '延续场景';
+    const shaderName = section.scenePatch.shaderId ? getShaderDisplayName(section.scenePatch.shaderId) : '延续项目基准';
     const weight = Math.max(0.5, section.endSec - section.startSec);
     return {
       section,
@@ -107,9 +101,8 @@ const activeSegmentSummary = computed<string>(() => {
   if (!current) {
     return '';
   }
-  const meta = MUSIC_SECTION_KIND_META[current.kind];
-  const shaderName = current.scenePatch.shaderId ? SHADER_TITLE_MAP.get(current.scenePatch.shaderId) : '';
-  return shaderName ? `${meta.shortLabel} · ${shaderName}` : meta.shortLabel;
+  const shaderName = current.scenePatch.shaderId ? getShaderDisplayName(current.scenePatch.shaderId) : '延续项目基准';
+  return `${current.label} · ${shaderName}`;
 });
 </script>
 

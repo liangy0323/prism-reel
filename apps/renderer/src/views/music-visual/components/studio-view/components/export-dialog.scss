@@ -61,10 +61,33 @@
     gap: 12px;
   }
 
+  &__label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
   &__label {
     font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
+  }
+
+  &__dir-setting-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity var(--transition-fast);
+
+    &:hover {
+      opacity: 0.82;
+      text-decoration: underline;
+    }
   }
 
   &__segments {

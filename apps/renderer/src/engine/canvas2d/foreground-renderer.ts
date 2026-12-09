@@ -3,11 +3,170 @@ import type { MusicVisualScene } from '@prism-reel/shared';
 import { resolveLyricTimelineState, splitEditorialPhrases } from '../lyrics/lrc-parser';
 import type { EngineAudioFrame, ForegroundOverlayContext, LyricTimelineState } from '../types';
 import { hexToRgb01 } from '../webgl/color';
-import { computeCameraTransform, resolvePostFxConfig } from '../webgl/post-fx';
+import { computeCameraTransform, computeTransitionBlend, resolvePostFxConfig } from '../webgl/post-fx';
+import type { ShaderTransitionSpec } from '../webgl/shader-renderer';
 
 const SERIF_FONT_STACK = '"Noto Serif SC", "Songti SC", "STSong", "PingFang SC", Georgia, serif';
 const SANS_FONT_STACK = '"PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif';
 const MONO_FONT_STACK = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
+
+/**
+ * 确定性文字可读性护航参数（同时作用于实时舞台与离线 MP4 合成，彻底防止高能亮边吃字）
+ */
+export interface TextLegibilityProfile {
+  /**
+   * 曲目主副标题柔和椭圆衬底中心压暗强度（0~0.72）
+   */
+  titleScrimAlpha: number;
+
+  /**
+   * 动态歌词区柔和椭圆衬底中心压暗强度（0~0.76）
+   */
+  lyricScrimAlpha: number;
+
+  /**
+   * 文本底层极细暗边护航描边透明度（0~0.62）
+   */
+  strokeAlpha: number;
+
+  /**
+   * 文本压暗投影透明度（0~0.92）
+   */
+  shadowAlpha: number;
+
+  /**
+   * 柔和压暗衬底基础深色 RGB（轻度融合当前场景底色，绝不显脏灰或生硬黑框）
+   */
+  scrimRgb: [number, number, number];
+}
+
+/**
+ * 具备高亮光束、亮色山脊、星环吸积盘或高反差亮斑的着色器护航加权表
+ */
+const HIGH_CONTRAST_SHADER_RISK: Readonly<Record<string, number>> = {
+  'golden-dusk': 0.34,
+  'neon-stage': 0.32,
+  'cosmic-nebula': 0.3,
+  'ink-landscape': 0.28,
+  'sonic-terrain': 0.32,
+  'vinyl-orbit': 0.3,
+  'spectrum-matrix': 0.3,
+  custom: 0.3,
+};
+
+/**
+ * 计算单个十六进制颜色的相对感知亮度（ITU-R BT.709，范围 0~1）
+ */
+const computeHexLuminance = (hex: string, fallback: [number, number, number]): number => {
+  const [r, g, b] = hexToRgb01(hex, fallback);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/**
+ * 按场景色板亮度、着色器高亮特征、实时节拍能量与转场闪白强度，确定性推导前景文字可读性护航配置
+ *
+ * @param scene 当前生效场景（含分镜覆盖后的着色器与色板）
+ * @param audio 当前帧音频能量特征
+ * @param transition 可选跨段转场描述符（用于 beat-flash 闪白瞬间瞬时托底）
+ */
+export const computeTextLegibilityProtection = (
+  scene: MusicVisualScene,
+  audio: Pick<EngineAudioFrame, 'bass' | 'mid' | 'high' | 'beat'>,
+  transition?: ShaderTransitionSpec | null
+): TextLegibilityProfile => {
+  const bgLuma = computeHexLuminance(scene.palette.bg, [0.04, 0.06, 0.1]);
+  const c1Luma = computeHexLuminance(scene.palette.c1, [0.1, 0.2, 0.3]);
+  const c2Luma = computeHexLuminance(scene.palette.c2, [0.22, 0.56, 0.54]);
+  const c3Luma = computeHexLuminance(scene.palette.c3, [0.06, 0.1, 0.16]);
+  const accentLuma = computeHexLuminance(scene.palette.accent, [0.43, 0.9, 0.72]);
+
+  const paletteBrightness = Math.min(
+    1,
+    bgLuma * 0.26 + Math.max(c1Luma, c2Luma) * 0.38 + c3Luma * 0.12 + accentLuma * 0.24
+  );
+  const shaderRisk = HIGH_CONTRAST_SHADER_RISK[scene.shaderId] ?? 0.2;
+  const bandEnergy = Math.min(1, audio.bass * 0.45 + audio.mid * 0.35 + audio.high * 0.2);
+  const beatPressure = Math.min(1, audio.beat * 0.62 + bandEnergy * 0.38);
+  const intensityFactor = Math.min(1.25, Math.max(0.75, 0.78 + scene.intensity * 0.26));
+
+  let flashIntensity = 0;
+  if (transition && transition.progress > 0 && transition.progress < 1) {
+    flashIntensity = computeTransitionBlend(transition.progress, transition.style).flashIntensity;
+  }
+
+  const basePressure = Math.min(
+    1,
+    (paletteBrightness * 0.44 + shaderRisk + beatPressure * 0.22) * intensityFactor + flashIntensity * 0.55
+  );
+
+  const [bgR, bgG, bgB] = hexToRgb01(scene.palette.bg, [0.03, 0.05, 0.08]);
+  // 衬底采用场景深暗色调与纯夜黑的 25/75 融合，确保羽化边缘自然融入画面、毫无脏块感
+  const scrimRgb: [number, number, number] = [
+    Math.round(bgR * 255 * 0.22 + 4),
+    Math.round(bgG * 255 * 0.22 + 6),
+    Math.round(bgB * 255 * 0.22 + 10),
+  ];
+
+  return {
+    titleScrimAlpha: Math.min(0.68, Math.max(0.24, 0.2 + basePressure * 0.42)),
+    lyricScrimAlpha: Math.min(0.74, Math.max(0.28, 0.24 + basePressure * 0.45)),
+    strokeAlpha: Math.min(0.6, Math.max(0.26, 0.22 + basePressure * 0.34)),
+    shadowAlpha: Math.min(0.92, Math.max(0.62, 0.58 + basePressure * 0.3)),
+    scrimRgb,
+  };
+};
+
+/**
+ * 在指定椭圆区域绘制四段平滑羽化的无边界压暗衬底，保护前景白字不被高能亮边切割
+ */
+const drawSoftLegibilityScrim = (
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  alpha: number,
+  rgb: [number, number, number]
+): void => {
+  if (rx <= 2 || ry <= 2 || alpha <= 0.01) {
+    return;
+  }
+
+  const [r, g, b] = rgb;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(rx, ry);
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`);
+  grad.addColorStop(0.42, `rgba(${r}, ${g}, ${b}, ${(alpha * 0.72).toFixed(3)})`);
+  grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${(alpha * 0.24).toFixed(3)})`);
+  grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+};
+
+/**
+ * 按最大宽度等比收窄字号（替代 Canvas maxWidth 强行横向压扁），确保超长歌名或竖屏长歌词清晰不畸变
+ */
+const resolveFitFontSize = (
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  weight: number,
+  baseSize: number,
+  minSize: number,
+  fontStack: string,
+  maxWidth: number
+): number => {
+  ctx.font = `${weight} ${baseSize}px ${fontStack}`;
+  const measured = ctx.measureText(text).width;
+  if (measured <= maxWidth || measured <= 1) {
+    return baseSize;
+  }
+  return Math.max(minSize, Math.floor((baseSize * maxWidth) / measured));
+};
 
 /**
  * 将十六进制颜色与指定透明度转换为 Canvas 2D 标准 `rgba(...)` 字符串
@@ -184,7 +343,8 @@ export class ForegroundCanvasRenderer {
     overlay: ForegroundOverlayContext,
     logicalWidth: number,
     logicalHeight: number,
-    pixelRatio = 2
+    pixelRatio = 2,
+    transition?: ShaderTransitionSpec | null
   ): boolean {
     const ctx = this.ctx;
     if (!ctx || this.isDisposed || logicalWidth <= 0 || logicalHeight <= 0) {
@@ -212,6 +372,7 @@ export class ForegroundCanvasRenderer {
     const centerX = isPortrait && scene.safeAreaPreset === 'douyin' ? w * 0.455 : w * 0.5;
     const accent = scene.palette.accent || scene.palette.c2 || '#6ee7b7';
     const hasVisibleLyrics = scene.lyricStyle !== 'hidden' && overlay.lyrics.length > 0;
+    const legibility = computeTextLegibilityProtection(scene, audio, transition);
 
     this.drawChannelWatermark(ctx, overlay.channelWatermark, w, h, unit, isPortrait);
 
@@ -253,10 +414,10 @@ export class ForegroundCanvasRenderer {
       this.drawSmartCover(ctx, scene, overlay, timeSec, audio, w, h, unit, accent, isPortrait);
     }
 
-    this.drawTrackEditorial(ctx, overlay, centerX, titleY, w, unit, accent, isPortrait);
+    this.drawTrackEditorial(ctx, scene, overlay, centerX, titleY, w, unit, accent, isPortrait, legibility);
 
     if (hasVisibleLyrics) {
-      this.drawLyrics(ctx, scene, overlay, timeSec, audio, centerX, w, h, unit, accent, isPortrait);
+      this.drawLyrics(ctx, scene, overlay, timeSec, audio, centerX, w, h, unit, accent, isPortrait, legibility);
     }
 
     if (hasFgParallax) {
@@ -947,17 +1108,19 @@ export class ForegroundCanvasRenderer {
   }
 
   /**
-   * 绘制电影级曲目主标题、歌手副标题与极细强调分割线
+   * 绘制电影级曲目主标题、歌手副标题与极细强调分割线（带自适应羽化局部衬底与轻描边护航，亮景不吃字）
    */
   private drawTrackEditorial(
     ctx: CanvasRenderingContext2D,
+    scene: MusicVisualScene,
     overlay: ForegroundOverlayContext,
     centerX: number,
     titleY: number,
     w: number,
     unit: number,
     accent: string,
-    isPortrait: boolean
+    isPortrait: boolean,
+    legibility: TextLegibilityProfile
   ): void {
     const title = overlay.trackTitle.trim() || '未命名音乐视效';
     const artist = overlay.artist.trim();
@@ -971,42 +1134,100 @@ export class ForegroundCanvasRenderer {
       subParts.push(fxTag);
     }
     const subText = subParts.join('  ·  ');
-    const maxTextWidth = w * (isPortrait ? 0.76 : 0.78);
+    const isDouyinPortrait = isPortrait && scene.safeAreaPreset === 'douyin';
+    const maxTextWidth = w * (isDouyinPortrait ? 0.7 : isPortrait ? 0.76 : 0.76);
 
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // 主标题
-    const titleFontSize = Math.round(unit * (isPortrait ? 0.068 : 0.064));
+    // 主标题自适配字号（杜绝长歌名在竖屏横向压扁）
+    const baseTitleSize = Math.round(unit * (isPortrait ? 0.066 : 0.064));
+    const minTitleSize = Math.round(unit * (isPortrait ? 0.042 : 0.04));
+    const titleFontSize = resolveFitFontSize(
+      ctx,
+      title,
+      600,
+      baseTitleSize,
+      minTitleSize,
+      SERIF_FONT_STACK,
+      maxTextWidth
+    );
     ctx.font = `600 ${titleFontSize}px ${SERIF_FONT_STACK}`;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
-    ctx.shadowBlur = 16;
+    const titleW = Math.min(maxTextWidth, ctx.measureText(title).width);
+
+    const subY = titleY + unit * (isPortrait ? 0.062 : 0.058);
+    const subFontSize = Math.round(unit * 0.024);
+    let subW = 0;
+    if (subText) {
+      ctx.font = `500 ${subFontSize}px ${SANS_FONT_STACK}`;
+      subW = Math.min(maxTextWidth, ctx.measureText(subText).width);
+    }
+
+    // 1. 曲目可读区域柔和局部衬底（无边框羽化椭圆，按背景亮度与强拍动态托底）
+    const scrimCenterY = subText ? titleY + unit * 0.032 : titleY + unit * 0.008;
+    const scrimRx = Math.min(w * 0.48, Math.max(unit * 0.3, Math.max(titleW, subW) * 0.72 + unit * 0.14));
+    const scrimRy = unit * (subText ? (isPortrait ? 0.132 : 0.118) : isPortrait ? 0.098 : 0.09);
+    drawSoftLegibilityScrim(
+      ctx,
+      centerX,
+      scrimCenterY,
+      scrimRx,
+      scrimRy,
+      legibility.titleScrimAlpha,
+      legibility.scrimRgb
+    );
+
+    // 2. 主标题（底层轻描边隔离亮边 + 柔和深阴影 + 洁白前景字）
+    ctx.font = `600 ${titleFontSize}px ${SERIF_FONT_STACK}`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(2, titleFontSize * 0.085);
+    ctx.strokeStyle = `rgba(4, 7, 12, ${legibility.strokeAlpha.toFixed(3)})`;
+    ctx.strokeText(title, centerX, titleY, maxTextWidth);
+
+    ctx.shadowColor = `rgba(0, 0, 0, ${legibility.shadowAlpha.toFixed(3)})`;
+    ctx.shadowBlur = 18;
     ctx.shadowOffsetY = 2;
-    ctx.fillStyle = '#f8fbfa';
+    ctx.fillStyle = '#fafdfc';
     ctx.fillText(title, centerX, titleY, maxTextWidth);
 
-    // 副标题（歌手 + 8D 标识）
-    const subY = titleY + unit * (isPortrait ? 0.064 : 0.058);
+    // 3. 副标题（歌手 + 声场标识）
     if (subText) {
-      ctx.font = `500 ${Math.round(unit * 0.024)}px ${SANS_FONT_STACK}`;
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = 'rgba(235, 243, 240, 0.78)';
+      const fitSubSize = resolveFitFontSize(
+        ctx,
+        subText,
+        500,
+        subFontSize,
+        Math.round(unit * 0.019),
+        SANS_FONT_STACK,
+        maxTextWidth
+      );
+      ctx.font = `500 ${fitSubSize}px ${SANS_FONT_STACK}`;
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.lineWidth = Math.max(1.5, fitSubSize * 0.12);
+      ctx.strokeStyle = `rgba(4, 7, 12, ${(legibility.strokeAlpha * 0.9).toFixed(3)})`;
+      ctx.strokeText(subText, centerX, subY, maxTextWidth);
+
+      ctx.shadowColor = `rgba(0, 0, 0, ${legibility.shadowAlpha.toFixed(3)})`;
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 1.5;
+      ctx.fillStyle = 'rgba(241, 248, 245, 0.88)';
       ctx.fillText(subText, centerX, subY, maxTextWidth);
     }
 
-    // 极细主题强调分割线
+    // 4. 极细主题强调分割线
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     const ruleW = unit * 0.072;
     const ruleY = subText ? subY + unit * 0.036 : titleY + unit * 0.054;
-    ctx.fillStyle = hexToRgba(accent, 0.64);
+    ctx.fillStyle = hexToRgba(accent, 0.78);
     ctx.fillRect(centerX - ruleW * 0.5, ruleY, ruleW, 1.8);
     ctx.restore();
   }
 
   /**
-   * 绘制单语同步动态歌词（升级景深离焦逐字流光 / 电影单行扫色 / AE 级杂志潮流爆发排版）
+   * 绘制单语同步动态歌词（升级景深离焦逐字流光 / 电影单行扫色 / AE 级杂志潮流爆发排版 + 自适应局部可读衬底）
    */
   private drawLyrics(
     ctx: CanvasRenderingContext2D,
@@ -1019,7 +1240,8 @@ export class ForegroundCanvasRenderer {
     h: number,
     unit: number,
     accent: string,
-    isPortrait: boolean
+    isPortrait: boolean,
+    legibility: TextLegibilityProfile
   ): void {
     const timeline = resolveLyricTimelineState(overlay.lyrics, timeSec, scene.lyricOffsetSec);
     if (timeline.activeIndex < 0) {
@@ -1027,15 +1249,30 @@ export class ForegroundCanvasRenderer {
     }
 
     const baseY = isPortrait ? h * 0.695 : h * 0.72;
-    const fontSize = Math.round(unit * (isPortrait ? 0.037 : 0.034));
-    const maxLineW = w * (isPortrait ? 0.74 : 0.72);
+    const baseFontSize = Math.round(unit * (isPortrait ? 0.037 : 0.034));
+    const minFontSize = Math.round(unit * (isPortrait ? 0.026 : 0.024));
+    const isDouyinPortrait = isPortrait && scene.safeAreaPreset === 'douyin';
+    const maxLineW = w * (isDouyinPortrait ? 0.68 : isPortrait ? 0.74 : 0.72);
 
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     if (scene.lyricStyle === 'editorial-kinetic') {
-      this.drawEditorialKineticLyrics(ctx, scene, overlay, timeline, audio, centerX, w, h, unit, accent, isPortrait);
+      this.drawEditorialKineticLyrics(
+        ctx,
+        scene,
+        overlay,
+        timeline,
+        audio,
+        centerX,
+        w,
+        h,
+        unit,
+        accent,
+        isPortrait,
+        legibility
+      );
       ctx.restore();
       return;
     }
@@ -1046,36 +1283,64 @@ export class ForegroundCanvasRenderer {
         const entryAlpha = 0.25 + timeline.transitionProgress * 0.75;
         const entryLift = (1 - timeline.transitionProgress) * 7;
         const y = baseY + entryLift;
-        ctx.font = `600 ${fontSize}px ${SERIF_FONT_STACK}`;
+        const fitSize = resolveFitFontSize(ctx, activeText, 600, baseFontSize, minFontSize, SERIF_FONT_STACK, maxLineW);
+        ctx.font = `600 ${fitSize}px ${SERIF_FONT_STACK}`;
+        const measuredW = Math.min(maxLineW, ctx.measureText(activeText).width);
+
+        // 电影单行局部柔和衬底（随入场淡入与背景亮度平滑护航）
+        drawSoftLegibilityScrim(
+          ctx,
+          centerX,
+          y + fitSize * 0.16,
+          Math.min(w * 0.48, Math.max(unit * 0.28, measuredW * 0.72 + unit * 0.13)),
+          Math.max(fitSize * 2.1, unit * 0.095),
+          legibility.lyricScrimAlpha * entryAlpha,
+          legibility.scrimRgb
+        );
+
         const drawnW = this.drawLiquidGlowText(
           ctx,
           activeText,
           centerX,
           y,
           maxLineW,
-          fontSize,
+          fitSize,
           timeline.lineProgress,
           accent,
           audio,
-          entryAlpha
+          entryAlpha,
+          legibility
         );
 
         // 电影单行下方克制的流光进度细丝
         const guideW = Math.min(maxLineW * 0.48, Math.max(unit * 0.14, drawnW * 0.42));
-        const guideY = y + fontSize * 0.88;
-        ctx.fillStyle = `rgba(255, 255, 255, ${(0.12 * entryAlpha).toFixed(3)})`;
+        const guideY = y + fitSize * 0.88;
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.14 * entryAlpha).toFixed(3)})`;
         ctx.fillRect(centerX - guideW * 0.5, guideY, guideW, 1.5);
-        ctx.fillStyle = hexToRgba(accent, 0.82 * entryAlpha);
+        ctx.fillStyle = hexToRgba(accent, 0.86 * entryAlpha);
         ctx.fillRect(centerX - guideW * 0.5, guideY, guideW * timeline.lineProgress, 1.5);
       }
       ctx.restore();
       return;
     }
 
-    // focus-depth：AE 级真实景深离焦虚化 + 当前句逐字/智能流光扫色
-    const lineStep = fontSize * 1.62;
+    // focus-depth：AE 级真实景深离焦虚化 + 当前句逐字/智能流光扫色 + 局部柔和护航衬底
+    const lineStep = baseFontSize * 1.62;
     const startIdx = Math.max(0, timeline.activeIndex - 2);
     const endIdx = Math.min(overlay.lyrics.length - 1, timeline.activeIndex + 2);
+
+    const activeSample = overlay.lyrics[timeline.activeIndex]?.text ?? '';
+    ctx.font = `600 ${baseFontSize}px ${SERIF_FONT_STACK}`;
+    const activeW = Math.min(maxLineW, ctx.measureText(activeSample).width);
+    drawSoftLegibilityScrim(
+      ctx,
+      centerX,
+      baseY,
+      Math.min(w * 0.48, Math.max(unit * 0.34, activeW * 0.72 + unit * 0.15)),
+      lineStep * 1.95,
+      legibility.lyricScrimAlpha,
+      legibility.scrimRgb
+    );
 
     for (let i = startIdx; i <= endIdx; i += 1) {
       const delta = i - timeline.displayIndex;
@@ -1091,26 +1356,35 @@ export class ForegroundCanvasRenderer {
       const beatPulse = isFocused ? 1 + audio.beat * 0.022 : 1;
       const scale = (1 - depth * 0.17) * beatPulse;
       const lineText = overlay.lyrics[i]!.text;
+      const fitSize = resolveFitFontSize(
+        ctx,
+        lineText,
+        isFocused ? 600 : 400,
+        baseFontSize,
+        minFontSize,
+        SERIF_FONT_STACK,
+        maxLineW
+      );
 
       ctx.save();
       ctx.translate(centerX, y);
       ctx.scale(scale, scale);
 
       if (isFocused) {
-        ctx.font = `600 ${fontSize}px ${SERIF_FONT_STACK}`;
+        ctx.font = `600 ${fitSize}px ${SERIF_FONT_STACK}`;
         const sweep = i === timeline.activeIndex ? timeline.lineProgress : delta < 0 ? 1 : 0;
-        this.drawLiquidGlowText(ctx, lineText, 0, 0, maxLineW, fontSize, sweep, accent, audio, alpha);
+        this.drawLiquidGlowText(ctx, lineText, 0, 0, maxLineW, fitSize, sweep, accent, audio, alpha, legibility);
       } else {
         // 上下非活跃句叠加真实光学景深离焦虚化（随距离平滑递进，上限 3.4px 保性能）
         const blurPx = Math.min(3.4, Math.max(0, (absDelta - 0.3) * 2.15));
         if (blurPx > 0.2) {
           ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
         }
-        ctx.font = `400 ${fontSize}px ${SERIF_FONT_STACK}`;
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
-        ctx.shadowBlur = 6;
-        const dimFactor = delta < 0 ? 0.82 : 0.94;
-        ctx.fillStyle = `rgba(232, 242, 238, ${(alpha * dimFactor).toFixed(3)})`;
+        ctx.font = `400 ${fitSize}px ${SERIF_FONT_STACK}`;
+        ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * 0.65).toFixed(3)})`;
+        ctx.shadowBlur = 8;
+        const dimFactor = delta < 0 ? 0.84 : 0.94;
+        ctx.fillStyle = `rgba(236, 245, 241, ${(alpha * dimFactor).toFixed(3)})`;
         ctx.fillText(lineText, 0, 0, maxLineW);
         ctx.filter = 'none';
       }
@@ -1122,7 +1396,7 @@ export class ForegroundCanvasRenderer {
   }
 
   /**
-   * 渲染逐字/智能流光扫色单行歌词（底层霜白未唱态 + 渐变裁切流光已唱层 + 主题色扫光前沿）
+   * 渲染逐字/智能流光扫色单行歌词（轻暗边护航 + 底层霜白未唱态 + 渐变裁切流光已唱层 + 主题色扫光前沿）
    *
    * @returns 实际绘制宽度（逻辑像素），供伴随装饰细线精确对齐
    */
@@ -1136,7 +1410,8 @@ export class ForegroundCanvasRenderer {
     sweepProgress: number,
     accent: string,
     audio: EngineAudioFrame,
-    alpha: number
+    alpha: number,
+    legibility: TextLegibilityProfile
   ): number {
     const measuredW = ctx.measureText(text).width;
     const drawnW = Math.max(1, Math.min(measuredW, maxWidth));
@@ -1150,12 +1425,17 @@ export class ForegroundCanvasRenderer {
       textLeft = x - drawnW;
     }
 
-    // 1. 未唱底层：通透霜白 + 电影压暗阴影，确保整句在扫色前就清晰可读
+    // 1. 未唱底层：极细暗边护航 + 清晰霜白 + 电影压暗阴影，确保亮景下整句在扫色前就清晰可读
     ctx.save();
-    ctx.shadowColor = `rgba(0, 0, 0, ${(0.64 * clampedAlpha).toFixed(3)})`;
-    ctx.shadowBlur = 14;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1.8, fontSize * 0.095);
+    ctx.strokeStyle = `rgba(4, 7, 12, ${(legibility.strokeAlpha * clampedAlpha).toFixed(3)})`;
+    ctx.strokeText(text, x, y, maxWidth);
+
+    ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * clampedAlpha).toFixed(3)})`;
+    ctx.shadowBlur = 16;
     ctx.shadowOffsetY = 2;
-    ctx.fillStyle = `rgba(234, 244, 240, ${(0.38 * clampedAlpha).toFixed(3)})`;
+    ctx.fillStyle = `rgba(238, 247, 243, ${(0.52 * clampedAlpha).toFixed(3)})`;
     ctx.fillText(text, x, y, maxWidth);
     ctx.restore();
 
@@ -1187,8 +1467,8 @@ export class ForegroundCanvasRenderer {
       grad.addColorStop(1, `rgba(255, 255, 255, ${clampedAlpha.toFixed(3)})`);
     }
 
-    ctx.shadowColor = hexToRgba(accent, (0.62 + audio.beat * 0.25) * clampedAlpha);
-    ctx.shadowBlur = 14 + audio.beat * 9;
+    ctx.shadowColor = hexToRgba(accent, (0.58 + audio.beat * 0.24) * clampedAlpha);
+    ctx.shadowBlur = 12 + audio.beat * 8;
     ctx.shadowOffsetY = 0;
     ctx.fillStyle = grad;
     ctx.fillText(text, x, y, maxWidth);
@@ -1199,7 +1479,7 @@ export class ForegroundCanvasRenderer {
 
   /**
    * 绘制 AE 级「杂志潮流爆发排版（editorial-kinetic）」：
-   * 上层细体节奏铺垫 + 编号微标 + 核心爆发衬线大字（强拍张力放大与流光扫色）+ 柔和下句预告
+   * 上层细体节奏铺垫 + 编号微标 + 核心爆发衬线大字（强拍张力放大与流光扫色）+ 柔和下句预告 + 局部护航衬底
    */
   private drawEditorialKineticLyrics(
     ctx: CanvasRenderingContext2D,
@@ -1212,7 +1492,8 @@ export class ForegroundCanvasRenderer {
     h: number,
     unit: number,
     accent: string,
-    isPortrait: boolean
+    isPortrait: boolean,
+    legibility: TextLegibilityProfile
   ): void {
     const activeLine = overlay.lyrics[timeline.activeIndex];
     if (!activeLine?.text) {
@@ -1232,7 +1513,8 @@ export class ForegroundCanvasRenderer {
 
     const entry = timeline.transitionProgress;
     const isEven = timeline.activeIndex % 2 === 0;
-    const maxLineW = w * (isPortrait ? 0.72 : 0.74);
+    const isDouyinPortrait = isPortrait && scene.safeAreaPreset === 'douyin';
+    const maxLineW = w * (isDouyinPortrait ? 0.68 : isPortrait ? 0.72 : 0.74);
     const baseY = isPortrait ? h * 0.675 : h * 0.7;
     const sideShift = isPortrait ? 0 : (isEven ? -1 : 1) * w * 0.032;
     const entrySlideX = isPortrait ? 0 : (1 - entry) * (isEven ? -26 : 26);
@@ -1240,8 +1522,42 @@ export class ForegroundCanvasRenderer {
     const entryAlpha = Math.min(1, 0.18 + entry * 0.82);
     const anchorX = centerX + sideShift;
 
+    // 预估核心爆发大字尺寸，用于先铺一层覆盖整组杂志排版的柔和椭圆衬底
+    const baseHeroSize = Math.round(unit * (isPortrait ? 0.056 : 0.055));
+    const heroFontSize = resolveFitFontSize(
+      ctx,
+      phrases.hero,
+      700,
+      baseHeroSize,
+      Math.round(unit * 0.03),
+      SERIF_FONT_STACK,
+      maxLineW
+    );
+    ctx.font = `700 ${heroFontSize}px ${SERIF_FONT_STACK}`;
+    const heroEstW = Math.min(maxLineW, ctx.measureText(phrases.hero).width);
+    drawSoftLegibilityScrim(
+      ctx,
+      anchorX,
+      baseY,
+      Math.min(w * 0.48, Math.max(unit * 0.34, heroEstW * 0.74 + unit * 0.15)),
+      unit * (isPortrait ? 0.165 : 0.16),
+      legibility.lyricScrimAlpha * Math.min(1, entryAlpha + 0.18),
+      legibility.scrimRgb
+    );
+
     // 1. 上层：杂志编号微标（01 //）与铺垫短语
-    const leadFontSize = Math.round(unit * (isPortrait ? 0.025 : 0.024));
+    const baseLeadFontSize = Math.round(unit * (isPortrait ? 0.025 : 0.024));
+    const leadFontSize = hasLead
+      ? resolveFitFontSize(
+          ctx,
+          phrases.lead,
+          500,
+          baseLeadFontSize,
+          Math.round(unit * 0.019),
+          SANS_FONT_STACK,
+          maxLineW * 0.84
+        )
+      : baseLeadFontSize;
     const leadY = baseY - unit * (isPortrait ? 0.068 : 0.066) + entryLiftY * 0.65;
     const indexTag = `${String(timeline.activeIndex + 1).padStart(2, '0')} //`;
 
@@ -1262,31 +1578,29 @@ export class ForegroundCanvasRenderer {
         leadSweep,
         accent,
         audio,
-        entryAlpha * 0.92
+        entryAlpha * 0.92,
+        legibility
       );
 
       // 左侧紧贴杂志序号角标
       const tagSize = Math.round(unit * 0.017);
       ctx.font = `600 ${tagSize}px ${MONO_FONT_STACK}`;
       ctx.textAlign = 'right';
-      ctx.fillStyle = hexToRgba(accent, 0.88 * entryAlpha);
+      ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * entryAlpha).toFixed(3)})`;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = hexToRgba(accent, 0.92 * entryAlpha);
       ctx.fillText(indexTag, -leadDrawnW * 0.5 - 10, 0);
     } else {
       const tagSize = Math.round(unit * 0.018);
       ctx.font = `600 ${tagSize}px ${MONO_FONT_STACK}`;
-      ctx.fillStyle = hexToRgba(accent, 0.85 * entryAlpha);
+      ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * entryAlpha).toFixed(3)})`;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = hexToRgba(accent, 0.9 * entryAlpha);
       ctx.fillText(`${indexTag} LYRIC`, 0, 0);
     }
     ctx.restore();
 
     // 2. 主层：超大高对比衬线爆发大字（按实际宽度自适配字号，杜绝横压畸变与越界）
-    let heroFontSize = Math.round(unit * (isPortrait ? 0.056 : 0.055));
-    ctx.font = `700 ${heroFontSize}px ${SERIF_FONT_STACK}`;
-    const rawHeroW = ctx.measureText(phrases.hero).width;
-    if (rawHeroW > maxLineW) {
-      heroFontSize = Math.max(Math.round(unit * 0.032), Math.floor((heroFontSize * maxLineW) / rawHeroW));
-    }
-
     const dropTension = 1 + audio.beat * 0.048 * Math.min(1.3, 0.6 + scene.intensity * 0.4);
     const kineticSkew = (1 - entry) * (isEven ? -0.1 : 0.1);
     const heroY = baseY + (hasLead ? unit * 0.008 : 0) + entryLiftY;
@@ -1311,15 +1625,16 @@ export class ForegroundCanvasRenderer {
       heroSweep,
       accent,
       audio,
-      entryAlpha
+      entryAlpha,
+      legibility
     );
 
     // 核心大字下方潮流强调横杠（随流光进度与鼓点伸展）
     const barY = heroFontSize * 0.72;
     const barTotalW = Math.min(maxLineW * 0.75, Math.max(unit * 0.16, heroDrawnW * 0.64));
-    ctx.fillStyle = `rgba(255, 255, 255, ${(0.14 * entryAlpha).toFixed(3)})`;
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.16 * entryAlpha).toFixed(3)})`;
     ctx.fillRect(-barTotalW * 0.5, barY, barTotalW, 2.2);
-    ctx.fillStyle = hexToRgba(accent, 0.92 * entryAlpha);
+    ctx.fillStyle = hexToRgba(accent, 0.94 * entryAlpha);
     ctx.fillRect(-barTotalW * 0.5, barY, barTotalW * Math.max(0.08, heroSweep), 2.2);
     ctx.restore();
 
@@ -1332,7 +1647,9 @@ export class ForegroundCanvasRenderer {
       ctx.font = `400 ${Math.round(unit * (isPortrait ? 0.022 : 0.021))}px ${SANS_FONT_STACK}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = `rgba(226, 238, 234, ${(0.28 * entryAlpha).toFixed(3)})`;
+      ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * 0.6 * entryAlpha).toFixed(3)})`;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = `rgba(232, 242, 238, ${(0.34 * entryAlpha).toFixed(3)})`;
       ctx.fillText(nextLine.text, anchorX, nextY, maxLineW * 0.84);
       ctx.filter = 'none';
       ctx.restore();

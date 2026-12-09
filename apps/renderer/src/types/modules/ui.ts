@@ -138,5 +138,6 @@ export interface ComposerSubmitPayload {
  *
  * - `appearance`：外观与深浅主题设置
  * - `models`：本地 AI 模型与 BYOK 密钥配置
+ * - `export`：视频默认导出目录与本地存储设置
  */
-export type SettingsSectionId = 'appearance' | 'models';
+export type SettingsSectionId = 'appearance' | 'models' | 'export';

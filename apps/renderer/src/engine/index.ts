@@ -32,7 +32,8 @@ export {
 } from './audio/synthetic-audio';
 export type { SyntheticAudioOptions } from './audio/synthetic-audio';
 export { buildProceduralHallImpulse, WebAudioMusicPlayer } from './audio/web-audio-player';
-export { ForegroundCanvasRenderer } from './canvas2d/foreground-renderer';
+export { computeTextLegibilityProtection, ForegroundCanvasRenderer } from './canvas2d/foreground-renderer';
+export type { TextLegibilityProfile } from './canvas2d/foreground-renderer';
 export {
   compressImageToCoverDataUrl,
   computeSmartCoverPlacement,

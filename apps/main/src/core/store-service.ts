@@ -15,6 +15,11 @@ const store = new Store() as unknown as PersistentStore;
 const THEME_STORE_KEY = 'themeMode';
 
 /**
+ * 用户自定义的默认视频导出目录键名（留空时回退到当前平台自动探测的推荐下载目录）
+ */
+const EXPORT_DIR_STORE_KEY = 'exportDirectory';
+
+/**
  * 读取主题偏好原值，交由主题服务判断缺失或旧数据是否可用。
  */
 export const readThemeMode = (): unknown => store.get(THEME_STORE_KEY);
@@ -26,4 +31,18 @@ export const readThemeMode = (): unknown => store.get(THEME_STORE_KEY);
  */
 export const persistThemeMode = (mode: ThemeMode): void => {
   store.set(THEME_STORE_KEY, mode);
+};
+
+/**
+ * 读取已持久化的自定义视频导出目录原值（未设置或已恢复默认时返回空字符串或 undefined）
+ */
+export const readExportDirectory = (): unknown => store.get(EXPORT_DIR_STORE_KEY);
+
+/**
+ * 持久化用户自定义的视频导出目录；传入空字符串表示恢复为跨平台默认规则
+ *
+ * @param dir 合法的绝对目录路径，或空字符串
+ */
+export const persistExportDirectory = (dir: string): void => {
+  store.set(EXPORT_DIR_STORE_KEY, dir);
 };

@@ -3,19 +3,34 @@ import type { AspectRatio, ThemePalette } from './scene';
 /**
  * 音乐视效背景着色器标识
  *
- * - `ocean-glow`：深夜海面微光流体
- * - `rain-glass`：雨夜玻璃霓虹散景
- * - `vinyl-orbit`：星际引力透镜黑洞吸积盘
- * - `prism-aurora`：流体丝绸极光折射
- * - `sonic-terrain`：3D 激光雷达全息声浪拓扑地形
- * - `spectrum-matrix`：全息 3D 频谱瀑布霓虹柱阵
+ * 8 套流派主力着色器：
+ * - `prism-aurora`：流体丝绸极光（通用 · 流行 / 氛围）
+ * - `neon-stage`：霓虹光柱舞台（电音 · EDM / 打击乐）
+ * - `velvet-bokeh`：午夜迷醉柔光（R&B · 都市深夜 / Slowed）
+ * - `molten-obsidian`：熔金黑曜冲击（嘻哈 · Hip-Hop / Trap）
+ * - `golden-dusk`：暮色丁达尔云海（民谣 · 吉他 / 治愈）
+ * - `cosmic-nebula`：深空引力星环（摇滚 · 后摇 / 史诗）
+ * - `ink-landscape`：墨韵玉岚山水（国风 · 钢琴 / 轻音乐）
+ * - `neon-rain-street`：港风霓虹雨街（Lo-Fi · 复古港风 / 爵士）
+ *
+ * 兼容历史 SQLite 项目的旧版着色器标识：
+ * - `ocean-glow` / `rain-glass` / `vinyl-orbit` / `sonic-terrain` / `spectrum-matrix`
+ *
+ * AI 自定义着色器：
  * - `custom`：由 AI 视觉导演生成的自定义 GLSL 300 es 片段着色器
  */
 export type MusicVisualShaderId =
+  | 'prism-aurora'
+  | 'neon-stage'
+  | 'velvet-bokeh'
+  | 'molten-obsidian'
+  | 'golden-dusk'
+  | 'cosmic-nebula'
+  | 'ink-landscape'
+  | 'neon-rain-street'
   | 'ocean-glow'
   | 'rain-glass'
   | 'vinyl-orbit'
-  | 'prism-aurora'
   | 'sonic-terrain'
   | 'spectrum-matrix'
   | 'custom';

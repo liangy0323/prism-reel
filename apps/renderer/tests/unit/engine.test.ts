@@ -2,11 +2,13 @@ import { describe, expect, it } from '@rstest/core';
 
 import {
   analyzePcmAudio,
+  BUILTIN_FRAGMENT_SHADERS,
   buildRuleBasedStoryboard,
   computeAudioFxDspParameters,
   computeCameraTransform,
   computeLineSweepProgress,
   computeSmartCoverPlacement,
+  computeTextLegibilityProtection,
   computeTransitionBlend,
   computeYuv420PackDimensions,
   COVER_LIQUID_FRAGMENT_SHADER,
@@ -35,7 +37,7 @@ import {
   splitEditorialPhrases,
   YUV420_PACK_FRAGMENT_SHADER,
 } from '../../src/engine';
-import { DEFAULT_MUSIC_VISUAL_SCENE } from '@prism-reel/shared';
+import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 
 describe('音乐视效纯 TS 渲染内核确定性契约', () => {
   it('能正确解析标准 LRC、多时间戳与纯文本，并双向格式化', () => {
@@ -563,5 +565,54 @@ describe('音乐视效纯 TS 渲染内核确定性契约', () => {
     });
     expect(legacyCover.enabled).toBe(true);
     expect(legacyCover.style).toBe('floating-card');
+  });
+
+  it('8 大音乐流派首发灵感与 5 套历史兼容着色器均符合 GLSL 300 es 契约且默认场景为流体丝绸极光', () => {
+    expect(DEFAULT_MUSIC_VISUAL_SCENE.shaderId).toBe('prism-aurora');
+    expect(MUSIC_VISUAL_INSPIRATIONS).toHaveLength(8);
+
+    const uniqueShaders = new Set(MUSIC_VISUAL_INSPIRATIONS.map((item) => item.scene.shaderId));
+    expect(uniqueShaders.size).toBe(8);
+    expect(MUSIC_VISUAL_INSPIRATIONS[0]!.scene.shaderId).toBe('prism-aurora');
+
+    for (const inspiration of MUSIC_VISUAL_INSPIRATIONS) {
+      const source = BUILTIN_FRAGMENT_SHADERS[inspiration.scene.shaderId as keyof typeof BUILTIN_FRAGMENT_SHADERS];
+      expect(source).toBeDefined();
+      expect(source).toContain('#version 300 es');
+      expect(source).toContain('out vec4 outColor');
+    }
+
+    // 历史项目 5 套内置着色器继续保留向后兼容
+    for (const legacyId of ['ocean-glow', 'rain-glass', 'vinyl-orbit', 'sonic-terrain', 'spectrum-matrix'] as const) {
+      expect(BUILTIN_FRAGMENT_SHADERS[legacyId]).toContain('#version 300 es');
+    }
+  });
+
+  it('前景文字可读性护航配置随背景亮度、高能鼓点与 beat-flash 闪切确定性动态增强', () => {
+    const calmDark = computeTextLegibilityProtection(
+      { ...DEFAULT_MUSIC_VISUAL_SCENE, shaderId: 'velvet-bokeh', intensity: 0.8 },
+      { bass: 0.12, mid: 0.14, high: 0.1, beat: 0.05 }
+    );
+    const brightPeak = computeTextLegibilityProtection(
+      {
+        ...DEFAULT_MUSIC_VISUAL_SCENE,
+        shaderId: 'golden-dusk',
+        intensity: 1.3,
+        palette: { bg: '#201824', c1: '#7e5548', c2: '#f4b96b', c3: '#3c2a3a', accent: '#fde68a' },
+      },
+      { bass: 0.85, mid: 0.88, high: 0.76, beat: 0.92 }
+    );
+    const flashMid = computeTextLegibilityProtection(
+      { ...DEFAULT_MUSIC_VISUAL_SCENE, shaderId: 'neon-stage', intensity: 1.2 },
+      { bass: 0.75, mid: 0.78, high: 0.72, beat: 0.85 },
+      { fromScene: DEFAULT_MUSIC_VISUAL_SCENE, progress: 0.5, style: 'beat-flash' }
+    );
+
+    expect(brightPeak.titleScrimAlpha).toBeGreaterThan(calmDark.titleScrimAlpha);
+    expect(brightPeak.lyricScrimAlpha).toBeGreaterThan(calmDark.lyricScrimAlpha);
+    expect(brightPeak.strokeAlpha).toBeGreaterThan(calmDark.strokeAlpha);
+    expect(flashMid.lyricScrimAlpha).toBeGreaterThan(calmDark.lyricScrimAlpha + 0.18);
+    expect(flashMid.titleScrimAlpha).toBeLessThanOrEqual(0.68);
+    expect(flashMid.lyricScrimAlpha).toBeLessThanOrEqual(0.74);
   });
 });

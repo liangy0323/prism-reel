@@ -77,6 +77,10 @@ const bridge: IpcBridge = {
    */
   export: {
     getCapabilities: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_CAPABILITIES),
+    getDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_GET_DIR),
+    pickDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PICK_DIR),
+    resetDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_RESET_DIR),
+    openDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_OPEN_DIR),
     pickSavePath: (options) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PICK_SAVE_PATH, options),
     start: (options) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_START, options),
     cancel: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_CANCEL),

@@ -248,9 +248,12 @@ export const computeSmartCoverPlacement = (
 
   // 1. 结合当前着色器视觉密度与前景主体形态选择最协调的封面融合样式
   let style: MusicCoverStyle = 'floating-card';
-  if (scene.shaderId === 'vinyl-orbit' || scene.shaderId === 'spectrum-matrix') {
+  if (scene.shaderId === 'cosmic-nebula' || scene.shaderId === 'vinyl-orbit' || scene.shaderId === 'spectrum-matrix') {
     style = 'corner-badge';
-  } else if (scene.shaderId === 'rain-glass' && scene.foregroundMode !== 'vinyl-disc') {
+  } else if (
+    (scene.shaderId === 'velvet-bokeh' || scene.shaderId === 'neon-rain-street' || scene.shaderId === 'rain-glass') &&
+    scene.foregroundMode !== 'vinyl-disc'
+  ) {
     style = 'vinyl-sleeve';
   } else if (scene.foregroundMode === 'vinyl-disc') {
     style = 'corner-badge';
@@ -266,22 +269,35 @@ export const computeSmartCoverPlacement = (
   };
 
   // 着色器焦点避让先验
-  if (scene.shaderId === 'vinyl-orbit') {
+  if (scene.shaderId === 'cosmic-nebula' || scene.shaderId === 'vinyl-orbit') {
     scores['top-left'] += 1.5;
     scores['top-right'] += 1.25;
     scores['center-top'] -= 2.2;
     scores['center-left'] -= 0.4;
-  } else if (scene.shaderId === 'sonic-terrain' || scene.shaderId === 'spectrum-matrix') {
+  } else if (scene.shaderId === 'ink-landscape' || scene.shaderId === 'golden-dusk') {
+    // 避让右上月轮与落日丁达尔光源
+    scores['top-left'] += 1.5;
+    scores['top-right'] -= 1.8;
+    scores['center-left'] += 0.9;
+  } else if (
+    scene.shaderId === 'neon-stage' ||
+    scene.shaderId === 'sonic-terrain' ||
+    scene.shaderId === 'spectrum-matrix'
+  ) {
     scores['top-left'] += 1.35;
     scores['top-right'] += 1.25;
     scores['center-top'] += hasCenterSubject ? -1.4 : 0.9;
     scores['bottom-left'] -= 1.2;
-  } else if (scene.shaderId === 'rain-glass') {
+  } else if (
+    scene.shaderId === 'velvet-bokeh' ||
+    scene.shaderId === 'neon-rain-street' ||
+    scene.shaderId === 'rain-glass'
+  ) {
     scores['bottom-left'] += isPortrait ? 0.3 : 1.15;
     scores['center-left'] += 1.0;
     scores['top-left'] += 0.85;
   } else {
-    // ocean-glow / prism-aurora / custom
+    // prism-aurora / molten-obsidian / ocean-glow / custom
     scores['center-left'] += isPortrait ? -0.4 : 1.15;
     scores['center-top'] += isPortrait && !hasCenterSubject ? 1.45 : -0.3;
     scores['top-left'] += 0.95;
@@ -352,10 +368,16 @@ export const computeSmartCoverPlacement = (
   let reason: string;
   if (isDouyinPortrait) {
     reason = `已严格避开抖音右侧图标栏与底部文案区，落位于${anchorNames[bestAnchor]}`;
-  } else if (scene.shaderId === 'vinyl-orbit') {
-    reason = `已避开星际黑洞中心奇点，采用紧凑徽标落位于${anchorNames[bestAnchor]}`;
-  } else if (scene.shaderId === 'sonic-terrain' || scene.shaderId === 'spectrum-matrix') {
-    reason = `已避开中下部 3D 声浪峰阵，落位于${anchorNames[bestAnchor]}`;
+  } else if (scene.shaderId === 'cosmic-nebula' || scene.shaderId === 'vinyl-orbit') {
+    reason = `已避开深空黑洞中心奇点，采用紧凑徽标落位于${anchorNames[bestAnchor]}`;
+  } else if (scene.shaderId === 'ink-landscape' || scene.shaderId === 'golden-dusk') {
+    reason = `已避开右上主光源与远景构图焦点，落位于${anchorNames[bestAnchor]}`;
+  } else if (
+    scene.shaderId === 'neon-stage' ||
+    scene.shaderId === 'sonic-terrain' ||
+    scene.shaderId === 'spectrum-matrix'
+  ) {
+    reason = `已避开舞台光束与底部反射主轴，落位于${anchorNames[bestAnchor]}`;
   } else if (usedCanvasMetrics) {
     reason = `已感知当前画布光影暗区与${hasLyrics ? '歌词排版' : '主视觉'}，优选${anchorNames[bestAnchor]}`;
   } else {

@@ -16,6 +16,7 @@
         @mouseup="sameTargetEvents.onMouseup"
       >
         <div
+          v-bind="$attrs"
           class="base-dialog"
           role="dialog"
           aria-modal="true"
@@ -77,6 +78,8 @@ import { useEscapeStack } from '@/composables/use-escape-stack';
 import { useSameTarget } from '@/composables/use-same-target';
 import { useScrollLock } from '@/composables/use-scroll-lock';
 import { useZIndex } from '@/composables/use-z-index';
+
+defineOptions({ inheritAttrs: false });
 
 const visible = defineModel<boolean>({ default: false });
 

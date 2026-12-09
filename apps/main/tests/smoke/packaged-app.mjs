@@ -369,10 +369,22 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error('删除本地模型记录失败。');
   }
 
+  // 验证「导出与存储」设置分栏与跨平台默认导出目录初始化（Windows 存在 D 盘时应指向 D:\prism-reel-download）。
+  const exportNavBtn = [...document.querySelectorAll('.settings-dialog__nav-item')].find((el) =>
+    el.textContent?.includes('导出与存储')
+  );
+  if (!exportNavBtn) throw new Error('设置弹窗缺少「导出与存储」导航项。');
+  exportNavBtn.click();
+  await waitUntil(() => document.querySelector('.export-panel'), '切换到「导出与存储」设置页失败。');
+  const exportDirInfo = await api.export.getDirectory();
+  if (!exportDirInfo?.directory || !exportDirInfo.directory.includes('prism-reel-download')) {
+    throw new Error(`默认导出目录初始化异常：${JSON.stringify(exportDirInfo)}`);
+  }
+
   document.querySelector('.base-dialog__close')?.click();
   await waitUntil(() => !document.querySelector('.settings-dialog'), '关闭设置弹窗失败。');
 
-  // 切换到「音乐视效」页面，验证起始页、SQLite 项目创建、沉浸态侧栏收起与返回大厅恢复。
+  // 切换到「音乐视效」页面，验证 4×2 首发画廊、SQLite 项目创建、沉浸态侧栏收起与返回大厅恢复。
   const musicNavLink = [...document.querySelectorAll('.layout-side__nav a')].find((el) =>
     el.textContent?.includes('音乐视效')
   );
@@ -380,14 +392,14 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   musicNavLink.click();
   await waitUntil(() => document.querySelector('.music-start'), '音乐视效起始页未渲染。');
 
-  const firstInspiration = document.querySelector('.music-start__tile-trigger');
-  if (!firstInspiration) throw new Error('音乐视效起始页缺少首发场景灵感。');
+  const firstInspiration = document.querySelector('.music-start__gallery-card');
+  if (!firstInspiration) throw new Error('音乐视效起始页缺少 4×2 场景灵感画廊卡片。');
   await waitUntil(() => {
     const imgs = [...document.querySelectorAll('.music-start__grid--inspirations .music-start__preview-img')];
     return (
-      imgs.length === 6 && imgs.every((img) => img.src.startsWith('data:image/jpeg;base64,') && img.naturalWidth > 0)
+      imgs.length === 8 && imgs.every((img) => img.src.startsWith('data:image/jpeg;base64,') && img.naturalWidth > 0)
     );
-  }, '起始页 6 套首发 WebGL2 真实缩略图未成功渲染。');
+  }, '起始页 8 套首发 WebGL2 真实缩略图未成功渲染。');
 
   firstInspiration.click();
   await waitUntil(() => document.querySelector('.music-studio'), '点击灵感未进入音乐视效制作页。');
@@ -415,7 +427,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   );
 
   const presetButtons = [...document.querySelectorAll('.director-panel__preset-btn')];
-  if (presetButtons.length < 6) throw new Error('制作页缺少 6 套着色器快捷切换按钮。');
+  if (presetButtons.length < 8) throw new Error('制作页缺少 8 套着色器快捷切换按钮。');
   presetButtons[3].click();
   await waitUntil(
     () => presetButtons[3].classList.contains('director-panel__preset-btn--active'),
@@ -588,6 +600,11 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   await waitUntil(() => document.querySelector('.dashboard-page'), '切回工作台失败。');
   musicNavLink.click();
   await waitUntil(() => document.querySelector('.music-start'), '切回音乐视效起始页失败。');
+  // 即使已存在历史作品，每次进入音乐视效起始页仍固定停留在「场景灵感」4×2 画廊。
+  await waitUntil(
+    () => Boolean(document.querySelector('.music-start__grid--inspirations')),
+    '存在历史作品时重新进入起始页未固定停留在「场景灵感」标签。'
+  );
   const openAudioProjectBtn = await (async () => {
     const tabBtn = [...document.querySelectorAll('.music-start__tab')].find((el) =>
       el.textContent?.includes('最近项目')
@@ -757,6 +774,24 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     '点击「AI 增强」未打开右侧无遮罩抽屉。'
   );
 
+  // 验证中窄屏下打开「AI 增强」抽屉会自动折叠左侧导演栏释放大舞台，且「暂隐看图 → 返回调节」全链路连贯。
+  await waitUntil(
+    () => Boolean(document.querySelector('.director-panel--collapsed')),
+    '默认窗口打开「AI 增强」抽屉后未自动收起左侧导演栏以扩大舞台预览。'
+  );
+  const peekBtn = document.querySelector('.ai-enhance-drawer__peek-btn');
+  if (!peekBtn) throw new Error('「AI 增强」抽屉顶栏缺少「暂隐看图」按钮。');
+  peekBtn.click();
+  await waitUntil(
+    () => Boolean(document.querySelector('.music-studio__peek-return-btn')) && !document.querySelector('.base-drawer--rtl'),
+    '点击「暂隐看图」后未收起抽屉或未展示「返回 AI 增强调节」悬浮胶囊。'
+  );
+  document.querySelector('.music-studio__peek-return-btn')?.click();
+  await waitUntil(
+    () => Boolean(document.querySelector('.base-drawer--rtl')) && !document.querySelector('.music-studio__peek-return-btn'),
+    '点击「返回 AI 增强调节」后未恢复打开抽屉。'
+  );
+
   const fxCards = [...document.querySelectorAll('.ai-enhance-drawer__fx-card')];
   if (fxCards.length !== 7) {
     throw new Error(`「AI 增强」声场预设数量异常：期望 7 个，实际 ${fxCards.length} 个。`);
@@ -880,6 +915,41 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (ribbonSegs.length < 2) {
     throw new Error(`底部极简分镜条段落数异常：${ribbonSegs.length}`);
   }
+  ribbonSegs[1].click();
+
+  // 验证「开启分镜 → 明确当前分镜/项目基准层级 → 恢复历史基准版本 → 跳到下一段」链路清晰且分镜层不丢失。
+  await waitUntil(() => {
+    const pill = document.querySelector('.music-studio__stage-layer-pill');
+    return Boolean(pill && pill.textContent?.includes('当前分镜'));
+  }, '开启分镜后舞台左上角未展示「当前分镜」层级状态胶囊。');
+
+  // 临时展开导演栏核验「分镜接管中」提示条与「项目基准版本」文案，随后点击「设为项目基准」并切到下一分镜段。
+  document.querySelector('.music-studio__director-expand-btn')?.click();
+  await waitUntil(
+    () =>
+      !document.querySelector('.director-panel--collapsed') &&
+      Boolean(document.querySelector('.director-panel__layer-banner')),
+    '展开导演栏后未展示「分镜接管中」层级说明条。'
+  );
+  const baseVersionBtn = document.querySelector('.director-panel__restore-btn');
+  if (!baseVersionBtn || !baseVersionBtn.textContent?.includes('项目基准版本')) {
+    throw new Error(`分镜开启时历史版本卡应标为「项目基准版本」，实际：${baseVersionBtn?.textContent}`);
+  }
+  if (!document.querySelector('.director-panel__preset-btn')) {
+    document.querySelector('.director-panel__ghost-btn')?.click();
+    await waitUntil(() => document.querySelector('.director-panel__preset-btn'), '展开快捷预设栏失败。');
+  }
+  document.querySelector('.director-panel__preset-btn')?.click();
+  await waitUntil(
+    () => Boolean(document.querySelector('.director-panel__restore-btn')?.textContent?.includes('设为项目基准')),
+    '分镜开启状态下切预设后，历史版本卡未变为「设为项目基准」。'
+  );
+  document.querySelector('.director-panel__restore-btn')?.click();
+  await waitUntil(() => {
+    const desc = document.querySelector('.director-panel__layer-desc')?.textContent ?? '';
+    return desc.includes('项目基准') && desc.includes('接管');
+  }, '分镜开启状态下恢复历史版本后未给出「已恢复项目基准、当前由分镜接管」说明。');
+  ribbonSegs[0].click();
   ribbonSegs[1].click();
 
   let syncedStoryboardProject = null;
@@ -1024,6 +1094,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     modelHint: savedModel.apiKeyHint,
     t4ShaderStatus: persistedDirectorMessages[1].shaderStatus,
     exportedMp4Path,
+    exportDirInfo,
   };
 }
 
@@ -1134,10 +1205,19 @@ try {
     if (!workspace) await delay(150);
   }
   assert.ok(workspace, '免安装应用未加载打包后的工作台。');
-  const { info, initialState, isAlwaysOnTop, hasUnrestrictedBridge, modelHint, t4ShaderStatus, exportedMp4Path } =
-    await inspectPackagedPage(workspace.webSocketDebuggerUrl, testWavPath, mockLlm.baseUrl);
+  const {
+    info,
+    initialState,
+    isAlwaysOnTop,
+    hasUnrestrictedBridge,
+    modelHint,
+    t4ShaderStatus,
+    exportedMp4Path,
+    exportDirInfo,
+  } = await inspectPackagedPage(workspace.webSocketDebuggerUrl, testWavPath, mockLlm.baseUrl);
   assert.equal(info.platform, 'win32');
   assert.ok(info.electronVersion);
+  assert.ok(exportDirInfo.directory.includes('prism-reel-download'), '默认导出目录未指向 prism-reel-download。');
   assert.equal(initialState.isAlwaysOnTop, false);
   assert.equal(isAlwaysOnTop, true);
   assert.equal(hasUnrestrictedBridge, false);
@@ -1166,9 +1246,10 @@ try {
     '第 4 次 AI 整曲分镜编排请求必须携带离线能量切分出的情绪段落清单。'
   );
 
-  // 实机核验导出的 MP4 文件：体积、ftyp/faststart(moov 在 mdat 之前)、解包 FFmpeg 全帧解码校验与 H.264/AAC 流参数。
+  // 实机核验导出的 MP4 文件：体积（防 CQP 失控飙升）、ftyp/faststart(moov 在 mdat 之前)、解包 FFmpeg 全帧解码校验与 H.264/AAC 流参数。
   const mp4Info = await stat(exportedMp4Path);
   assert.ok(mp4Info.size > 30_000, `导出的 MP4 体积异常过小：${mp4Info.size} bytes`);
+  assert.ok(mp4Info.size < 25 * 1024 * 1024, `VBR 控码异常：17.4s 720p 标准导出体积超出 25 MB（实测 ${(mp4Info.size / 1024 / 1024).toFixed(2)} MB）`);
   const mp4Bytes = await readFile(exportedMp4Path);
   assert.equal(mp4Bytes.subarray(4, 8).toString('ascii'), 'ftyp', '导出文件缺少合法 MP4 ftyp 容器头。');
   const moovOffset = mp4Bytes.indexOf(Buffer.from('moov'));

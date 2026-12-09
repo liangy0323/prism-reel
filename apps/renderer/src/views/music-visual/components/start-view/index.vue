@@ -2,13 +2,17 @@
   <div class="music-start">
     <base-scrollbar>
       <div class="music-start__container">
-        <section class="music-start__hero" :class="{ 'music-start__hero--empty': projectList.length === 0 }">
-          <h1 class="music-start__heading">为音乐赋予动态画面</h1>
+        <section class="music-start__hero">
+          <div class="music-start__header">
+            <h1 class="music-start__heading">为音乐赋予动态画面</h1>
+            <p class="music-start__subheading">拖入本地音乐或描述画面氛围，WebGL2 实时渲染电影级音乐视觉</p>
+          </div>
 
           <prompt-composer
             ref="composerRef"
             v-model="draftPrompt"
             class="music-start__composer"
+            :min-rows="4"
             :accept="audioAcceptRules"
             :max-files="1"
             placeholder="描述你想要的画面氛围与光影，或直接拖入一首 MP3 / WAV…（Enter 开始创作）"
@@ -37,33 +41,10 @@
                 />
                 <span>{{ draftAspectRatio }}</span>
               </button>
-
-              <button
-                type="button"
-                class="music-start__chip"
-                :class="{ 'music-start__chip--active': isDraft8DEnabled }"
-                :aria-pressed="isDraft8DEnabled"
-                @click="isDraft8DEnabled = !isDraft8DEnabled"
-              >
-                <lucide-icon icon="Headphones" :size="13" aria-hidden="true" />
-                <span>8D 环绕</span>
-              </button>
             </template>
           </prompt-composer>
 
           <input ref="audioInputRef" type="file" :accept="audioInputAccept" hidden @change="handleAudioFileChange" />
-
-          <div class="music-start__hints" aria-label="快速灵感词">
-            <button
-              v-for="item in inspirations"
-              :key="item.id"
-              type="button"
-              class="music-start__hint-link"
-              @click="handleApplyHint(item)"
-            >
-              {{ item.title }}
-            </button>
-          </div>
 
           <div v-if="errorMessage" class="music-start__error" role="status">
             <lucide-icon icon="CircleAlert" :size="15" aria-hidden="true" />
@@ -115,10 +96,10 @@
           </div>
 
           <div v-if="activeTab === 'inspirations'" class="music-start__grid music-start__grid--inspirations">
-            <article v-for="item in inspirations" :key="item.id" class="music-start__tile">
-              <button type="button" class="music-start__tile-trigger" @click="handleStartFromInspiration(item)">
+            <article v-for="item in inspirations" :key="item.id" class="music-start__tile music-start__tile--gallery">
+              <button type="button" class="music-start__gallery-card" @click="handleStartFromInspiration(item)">
                 <div
-                  class="music-start__preview"
+                  class="music-start__preview music-start__preview--cinema"
                   :style="inspirationThumbs[item.id] ? undefined : buildAmbientPreviewStyle(item.scene.palette)"
                 >
                   <img
@@ -127,10 +108,23 @@
                     :alt="item.title"
                     class="music-start__preview-img"
                   />
-                </div>
-                <div class="music-start__tile-body">
-                  <h3 class="music-start__tile-title">{{ item.title }}</h3>
-                  <p class="music-start__tile-desc">{{ item.subtitle }}</p>
+
+                  <span class="music-start__genre">
+                    <span
+                      class="music-start__genre-dot"
+                      :style="{ backgroundColor: item.scene.palette.accent }"
+                      aria-hidden="true"
+                    />
+                    <span>{{ item.tag }}</span>
+                  </span>
+
+                  <div class="music-start__overlay">
+                    <div class="music-start__overlay-meta">
+                      <h3 class="music-start__overlay-title">{{ item.title }}</h3>
+                      <p class="music-start__overlay-desc">{{ item.subtitle }}</p>
+                    </div>
+                    <span class="music-start__overlay-cta" aria-hidden="true">以此创作 →</span>
+                  </div>
                 </div>
               </button>
             </article>
@@ -142,12 +136,12 @@
               <span>正在读取本地项目…</span>
             </div>
 
-            <div v-else-if="projectList.length === 0" class="music-start__empty">
-              <p class="music-start__empty-title">还没有本地音乐视效项目</p>
-              <p class="music-start__empty-desc">
-                在上方输入画面氛围、拖入一首音乐，或直接点选一套真实 WebGL2 场景灵感即可立刻开始创作。
-              </p>
-            </div>
+            <base-empty
+              v-else-if="projectList.length === 0"
+              variant="music"
+              title="还没有本地音乐视效项目"
+              description="在上方输入画面氛围、拖入一首音乐，或直接点选一套真实 WebGL2 场景灵感即可立刻开始创作。"
+            />
 
             <div v-else class="music-start__grid music-start__grid--projects">
               <article v-for="project in projectList" :key="project.id" class="music-start__tile">
@@ -207,12 +201,12 @@
           </div>
 
           <div v-else>
-            <div v-if="templateList.length === 0" class="music-start__empty">
-              <p class="music-start__empty-title">还没有个人专属模板</p>
-              <p class="music-start__empty-desc">
-                进入任意制作页调出满意的视觉风格后，点击顶部「存为模板」，后续日更换歌一键复用。
-              </p>
-            </div>
+            <base-empty
+              v-if="templateList.length === 0"
+              variant="template"
+              title="还没有个人专属模板"
+              description="进入任意制作页调出满意的视觉风格后，点击顶部「存为模板」，后续日更换歌一键复用。"
+            />
 
             <div v-else class="music-start__grid music-start__grid--projects">
               <article v-for="tpl in templateList" :key="tpl.id" class="music-start__tile">
@@ -275,7 +269,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { storeToRefs } from 'pinia';
 import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
@@ -286,6 +280,7 @@ import type {
   MusicVisualTemplate,
 } from '@prism-reel/shared';
 
+import BaseEmpty from '@/components/base/base-empty/index.vue';
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
@@ -307,7 +302,7 @@ import {
 type LibraryTabId = 'inspirations' | 'projects' | 'templates';
 
 const musicVisualStore = useMusicVisualStore();
-const { projectList, templateList, isLoading, isLoaded, errorMessage } = storeToRefs(musicVisualStore);
+const { projectList, templateList, isLoading, errorMessage } = storeToRefs(musicVisualStore);
 const { createAndOpenProject, openProject, deleteProject, deleteTemplate, stagePendingAudioFile } = musicVisualStore;
 
 const modelStore = useModelStore();
@@ -322,18 +317,15 @@ const audioInputAccept = MUSIC_AUDIO_ACCEPT_RULES.join(',');
 
 const draftPrompt = ref('');
 const draftAspectRatio = ref<AspectRatio>('16:9');
-const isDraft8DEnabled = ref(true);
-const selectedInspiration = ref<MusicVisualInspiration | null>(null);
 const draftAttachments = ref<ComposerAttachment[]>([]);
 const activeTab = ref<LibraryTabId>('inspirations');
-const hasInitializedTab = ref(false);
 const pendingDeleteProjectId = ref<string | null>(null);
 const pendingDeleteTemplateId = ref<string | null>(null);
 const inspirationThumbs = shallowRef<Record<string, string>>({});
 
 const activeTabDescription = computed(() => {
   if (activeTab.value === 'inspirations') {
-    return '点击任意真实 WebGL2 画面，直接以此风格开始创作';
+    return '8 大流派真实 WebGL2 实时画面，点击任意卡片即刻以此风格创作';
   }
   if (activeTab.value === 'projects') {
     return '全部保存在本地 SQLite，编辑过程自动保存';
@@ -356,34 +348,40 @@ const resolveTemplateThumb = (template: MusicVisualTemplate): string => {
 };
 
 /**
- * 根据用户输入文本中的意象关键词自动挑选最贴合的首发 WebGL2 场景
+ * 根据用户输入文本中的音乐流派与意象关键词自动挑选最贴合的 8 大流派 WebGL2 场景
  */
 const matchInspirationByPrompt = (prompt: string): MusicVisualInspiration => {
-  if (/声浪|拓扑|雷达|山脊|波形|示波|线框|赛博|科幻|terrain|waveform|lidar|radar/i.test(prompt)) {
-    return inspirations.find((item) => item.id === 'sonic-terrain') ?? inspirations[0];
+  if (/电音|激光|光柱|舞台|打击|电子|EDM|techno|house|club/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'neon-stage') ?? inspirations[0]!;
   }
-  if (/频谱|声谱|均衡器|柱阵|矩阵|科技|全息|电子|激光|EDM|spectrum|equalizer/i.test(prompt)) {
-    return inspirations.find((item) => item.id === 'spectrum-matrix') ?? inspirations[0];
+  if (/R&B|rnb|soul|微醺|勃艮第|酒红|丝绒|散景|slowed|深夜/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'velvet-bokeh') ?? inspirations[0]!;
   }
-  if (/雨|玻璃|霓虹|黑胶|赛博|城市/.test(prompt)) {
-    return inspirations.find((item) => item.id === 'rain-glass') ?? inspirations[0];
+  if (/嘻哈|说唱|熔金|黑曜|火山|岩浆|火星|808|hip-?hop|trap|rap|燃/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'molten-obsidian') ?? inspirations[0]!;
   }
-  if (/日蚀|黑洞|星环|暖金|太阳|日冕/.test(prompt)) {
-    return inspirations.find((item) => item.id === 'vinyl-orbit') ?? inspirations[0];
+  if (/民谣|吉他|日落|黄昏|丁达尔|云海|治愈|温暖|folk|acoustic/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'golden-dusk') ?? inspirations[0]!;
   }
-  if (/极光|丝绸|流体|弥散|棱镜|光轨/.test(prompt)) {
-    return inspirations.find((item) => item.id === 'prism-aurora') ?? inspirations[0];
+  if (/摇滚|后摇|史诗|黑洞|星环|深空|宇宙|引力|rock|interstellar|ost/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'cosmic-nebula') ?? inspirations[0]!;
   }
-  return inspirations[0];
+  if (/国风|水墨|山水|古筝|钢琴|古典|轻音乐|月|江南|青绿|墨/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'ink-landscape') ?? inspirations[0]!;
+  }
+  if (/港风|复古|雨街|霓虹|爵士|胶片|王家卫|lo-?fi|jazz|city-?pop|retro/i.test(prompt)) {
+    return inspirations.find((item) => item.id === 'neon-rain-street') ?? inspirations[0]!;
+  }
+  return inspirations[0]!;
 };
 
 /**
- * 离屏渲染全部首发 WebGL2 电影级场景缩略图（仅挂载执行一次，零空转 GPU 开销）
+ * 离屏渲染全部 8 套流派 WebGL2 电影级场景缩略图（仅挂载执行一次，零空转 GPU 开销）
  */
 const hydrateInspirationThumbnails = (): void => {
   const nextMap: Record<string, string> = {};
   for (const item of inspirations) {
-    nextMap[item.id] = renderSceneThumbnail(item.scene);
+    nextMap[item.id] = renderSceneThumbnail(item.scene, 640, 360);
   }
   inspirationThumbs.value = nextMap;
 };
@@ -425,20 +423,10 @@ const handleToggleAspectRatio = (): void => {
 };
 
 /**
- * 点击输入框下方的快速灵感词，填充提示词并记录对应预设
- */
-const handleApplyHint = (inspiration: MusicVisualInspiration): void => {
-  selectedInspiration.value = inspiration;
-  draftPrompt.value = inspiration.prompt;
-  draftAspectRatio.value = inspiration.scene.aspectRatio;
-  composerRef.value?.focus();
-};
-
-/**
  * 提交创作指令与可选音频附件，立即在 SQLite 创建项目并带着真实 WebGL2 封面进入制作页
  */
 const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<void> => {
-  const matched = selectedInspiration.value ?? matchInspirationByPrompt(payload.prompt);
+  const matched = matchInspirationByPrompt(payload.prompt);
   const baseScene: MusicVisualScene = {
     ...DEFAULT_MUSIC_VISUAL_SCENE,
     ...matched.scene,
@@ -447,18 +435,17 @@ const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<voi
     moodPrompt: payload.prompt || matched.scene.moodPrompt,
   };
   const firstAudio = payload.attachments[0];
-  const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, isDraft8DEnabled.value) : null;
+  const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
 
   await createAndOpenProject({
     prompt: payload.prompt,
     scene: baseScene,
     audio: audioMeta,
-    coverDataUrl: renderSceneThumbnail(baseScene, 480, 300),
+    coverDataUrl: renderSceneThumbnail(baseScene, 480, 270),
     lastModelId: payload.modelId ?? activeModel.value?.id ?? null,
   });
 
-  selectedInspiration.value = null;
   draftAttachments.value = [];
 };
 
@@ -467,11 +454,12 @@ const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<voi
  */
 const handleStartFromInspiration = async (inspiration: MusicVisualInspiration): Promise<void> => {
   const firstAudio = draftAttachments.value[0];
-  const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, isDraft8DEnabled.value) : null;
+  const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
   const scene: MusicVisualScene = {
     ...inspiration.scene,
     palette: { ...inspiration.scene.palette },
+    aspectRatio: draftAspectRatio.value,
   };
 
   await createAndOpenProject({
@@ -479,7 +467,7 @@ const handleStartFromInspiration = async (inspiration: MusicVisualInspiration): 
     prompt: inspiration.prompt,
     scene,
     audio: audioMeta,
-    coverDataUrl: renderSceneThumbnail(scene, 480, 300),
+    coverDataUrl: renderSceneThumbnail(scene, 480, 270),
     lastModelId: activeModel.value?.id ?? null,
   });
 };
@@ -501,7 +489,7 @@ const handleStartFromTemplate = async (template: MusicVisualTemplate): Promise<v
     prompt: template.scene.moodPrompt,
     scene,
     audio: audioMeta,
-    coverDataUrl: template.coverDataUrl || renderSceneThumbnail(scene, 480, 300),
+    coverDataUrl: template.coverDataUrl || renderSceneThumbnail(scene, 480, 270),
     lastModelId: activeModel.value?.id ?? null,
   });
 };
@@ -529,18 +517,6 @@ const handleConfirmDeleteTemplate = async (id: string): Promise<void> => {
   await deleteTemplate(id);
   pendingDeleteTemplateId.value = null;
 };
-
-watch(
-  [isLoaded, () => projectList.value.length],
-  ([loaded, count]) => {
-    if (!loaded || hasInitializedTab.value) {
-      return;
-    }
-    hasInitializedTab.value = true;
-    activeTab.value = count > 0 ? 'projects' : 'inspirations';
-  },
-  { immediate: true }
-);
 
 onMounted(() => {
   hydrateInspirationThumbnails();

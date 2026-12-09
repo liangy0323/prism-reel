@@ -13,7 +13,8 @@
           <div class="export-dialog__summary-row">
             <span class="export-dialog__summary-label">导出规格</span>
             <span class="export-dialog__summary-value">
-              {{ aspectRatio }} · {{ resolvedDims.width }}×{{ resolvedDims.height }} · {{ selectedFps }}fps
+              {{ aspectRatio }} · {{ resolvedDims.width }}×{{ resolvedDims.height }} · {{ selectedFps }}fps ·
+              {{ estimatedSizeLabel }}
             </span>
           </div>
           <div class="export-dialog__summary-row">
@@ -28,7 +29,7 @@
 
         <p class="export-dialog__hint">
           <lucide-icon icon="ShieldCheck" :size="13" aria-hidden="true" />
-          <span>GPU 一步合成直出 YUV420p + 本地 FFmpeg 硬件编码（H.264 + AAC），自动隐藏平台安全区，零水印。</span>
+          <span>GPU 一步合成直出 YUV420p + 智能 VBR 控码硬件编码（H.264 + AAC），自动隐藏平台安全区，零水印。</span>
         </p>
 
         <div class="export-dialog__group">
@@ -125,19 +126,24 @@
         </div>
 
         <div class="export-dialog__group">
-          <label class="export-dialog__label" for="export-output-path">保存位置</label>
+          <div class="export-dialog__label-row">
+            <label class="export-dialog__label" for="export-output-path">保存位置</label>
+            <button type="button" class="export-dialog__dir-setting-btn" @click="handleOpenExportSettings">
+              修改默认目录
+            </button>
+          </div>
           <div class="export-dialog__path-box">
             <input
               id="export-output-path"
               v-model="selectedOutputPath"
               type="text"
               class="export-dialog__path-input"
-              :placeholder="`默认自动保存至系统「视频」目录 / ${suggestedFileName}`"
-              :title="selectedOutputPath || '默认自动保存至系统「视频」目录，可点击右侧更改位置'"
+              :placeholder="defaultSavePathPlaceholder"
+              :title="selectedOutputPath || defaultSavePathPlaceholder"
             />
             <button type="button" class="export-dialog__path-btn" @click="handlePickPath">
               <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
-              <span>更改位置</span>
+              <span>另选位置</span>
             </button>
           </div>
         </div>
@@ -264,6 +270,7 @@ import BaseDialog from '@/components/base/base-dialog/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { resolveExportDimensions, resolveExportedClipDurationSec } from '@/engine';
+import { useSettingsStore } from '@/stores';
 import type { ExportProgressSnapshot, ExportRunResult } from '@/utils';
 
 import { formatTimecode, getAudioFxPresetMeta } from '../../../utils/format-helpers';
@@ -306,12 +313,15 @@ const emit = defineEmits<{
   reset: [];
 }>();
 
+const settingsStore = useSettingsStore();
+
 const selectedResolution = ref<ExportResolutionPreset>('1080p');
 const selectedFps = ref<30 | 60>(30);
 const selectedQuality = ref<ExportQualityPreset>('high');
 const preferHardwareEncoder = ref<boolean>(true);
 const exportCapabilities = ref<ExportCapabilities | null>(null);
 const isProbingCapabilities = ref<boolean>(false);
+const defaultExportDir = ref<string>('');
 const noAudioDurationSec = ref<number>(15);
 const selectedOutputPath = ref<string>('');
 const isPickingPath = ref(false);
@@ -387,6 +397,32 @@ const effectiveDurationSec = computed<number>(() => {
 const estimatedTotalFrames = computed<number>(() =>
   Math.max(1, Math.round(effectiveDurationSec.value * selectedFps.value))
 );
+
+const estimatedSizeLabel = computed<string>(() => {
+  const is60 = selectedFps.value > 36;
+  const videoKbps =
+    selectedQuality.value === 'master'
+      ? is60
+        ? 18_000
+        : 14_000
+      : selectedQuality.value === 'standard'
+        ? is60
+          ? 6_000
+          : 4_500
+        : is60
+          ? 11_000
+          : 8_000;
+  const totalKbps = videoKbps + (props.hasAudioTrack ? 192 : 0);
+  const estMb = Math.max(1, (totalKbps * effectiveDurationSec.value) / 8 / 1024);
+  return `预计约 ${estMb >= 10 ? Math.round(estMb) : estMb.toFixed(1)} MB`;
+});
+
+const defaultSavePathPlaceholder = computed<string>(() => {
+  if (defaultExportDir.value) {
+    return `默认保存至 ${defaultExportDir.value} / ${props.suggestedFileName}`;
+  }
+  return `默认自动保存至默认导出目录 / ${props.suggestedFileName}`;
+});
 
 const clipRangeLabel = computed<string>(() => {
   if (!props.hasAudioTrack) {
@@ -497,6 +533,29 @@ const handleConfirmStart = (): void => {
 };
 
 /**
+ * 打开系统设置弹窗的「导出与存储」分区，供用户永久自定义默认导出文件夹
+ */
+const handleOpenExportSettings = (): void => {
+  settingsStore.openSettings('export');
+};
+
+/**
+ * 读取主进程当前生效的默认视频导出目录（Windows 优先 D:\prism-reel-download，macOS 为 ~/Downloads/prism-reel-download）
+ */
+const loadDefaultExportDirectory = async (): Promise<void> => {
+  const api = window.electronAPI?.export;
+  if (!api?.getDirectory) {
+    return;
+  }
+  try {
+    const info = await api.getDirectory();
+    defaultExportDir.value = info.directory;
+  } catch {
+    // 忽略 Web 预览态读取异常。
+  }
+};
+
+/**
  * 首次打开导出弹窗时探测并缓存本机可用 GPU 硬件编码器（NVENC / AMD AMF / Intel QSV / MediaFoundation）
  */
 const loadExportCapabilities = async (): Promise<void> => {
@@ -522,6 +581,16 @@ watch(
   (open) => {
     if (open) {
       void loadExportCapabilities();
+      void loadDefaultExportDirectory();
+    }
+  }
+);
+
+watch(
+  () => settingsStore.isOpen,
+  (open) => {
+    if (!open && visible.value) {
+      void loadDefaultExportDirectory();
     }
   }
 );

@@ -6,8 +6,15 @@ import { WebGLShaderRenderer } from './shader-renderer';
  * 离屏缩略图默认截帧时间（不同场景挑最佳视觉构图相位）
  */
 const DEFAULT_SCENE_CAPTURE_TIME: Record<string, number> = {
+  'prism-aurora': 7.4,
+  'neon-stage': 7.4,
+  'velvet-bokeh': 7.4,
+  'molten-obsidian': 7.4,
+  'golden-dusk': 7.4,
+  'cosmic-nebula': 7.4,
+  'ink-landscape': 7.4,
+  'neon-rain-street': 7.4,
   'ocean-glow': 7.4,
-  'prism-aurora': 9.2,
   'rain-glass': 11.4,
   'vinyl-orbit': 6.2,
   'sonic-terrain': 7.8,
@@ -65,9 +72,9 @@ const buildCacheKey = (scene: MusicVisualScene, width: number, height: number): 
  *
  * @param scene 音乐视效场景配置
  * @param width 截帧像素宽度，默认 640px 保证高清屏锐利清晰
- * @param height 截帧像素高度，默认 400px（16:10 画廊比例）
+ * @param height 截帧像素高度，默认 360px（16:9 电影画廊比例）
  */
-export const renderSceneThumbnail = (scene: MusicVisualScene, width = 640, height = 400): string => {
+export const renderSceneThumbnail = (scene: MusicVisualScene, width = 640, height = 360): string => {
   const key = buildCacheKey(scene, width, height);
   const cached = thumbnailCache.get(key);
   if (cached) {

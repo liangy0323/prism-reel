@@ -90,7 +90,8 @@ export class MusicVisualEngine {
       overlay,
       size.fgWidth,
       size.fgHeight,
-      size.pixelRatio
+      size.pixelRatio,
+      transition
     );
 
     return bgRendered || fgRendered;

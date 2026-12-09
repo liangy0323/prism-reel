@@ -50,6 +50,26 @@ export const IPC_CHANNELS = {
   EXPORT_CAPABILITIES: 'export:capabilities',
 
   /**
+   * 读取当前生效的视频默认导出目录配置
+   */
+  EXPORT_GET_DIR: 'export:get-dir',
+
+  /**
+   * 打开系统文件夹选择器更改默认视频导出目录
+   */
+  EXPORT_PICK_DIR: 'export:pick-dir',
+
+  /**
+   * 恢复当前操作系统推荐的默认视频导出目录
+   */
+  EXPORT_RESET_DIR: 'export:reset-dir',
+
+  /**
+   * 在系统文件管理器中打开当前默认视频导出目录
+   */
+  EXPORT_OPEN_DIR: 'export:open-dir',
+
+  /**
    * 弹出系统保存对话框选择 MP4 成片输出路径
    */
   EXPORT_PICK_SAVE_PATH: 'export:pick-save-path',

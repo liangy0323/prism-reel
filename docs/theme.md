@@ -7,7 +7,7 @@ PrismReel 的工作台目前支持 `dark` 和 `light`，默认使用深色。主
 | `dark`  | `#42b883`                | `#171717`                  | `#1c1c1c`                  | `#2c2c2c`                      |
 | `light` | `#17843a`                | `#f5f5f5`                  | `#fff`                     | `#e2e2e2`                      |
 
-Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，当前深色为 `#111`，浅色为 `#f5f5f5`。深色值与 Renderer 的页面底色存在差异，主题单测要求两处一致。
+Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，深色为 `#171717`，浅色为 `#f5f5f5`，与 Renderer 的 `--body-bg-color` 严格保持一致（由主题单测守卫）。
 
 ## 代码入口
 

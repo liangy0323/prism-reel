@@ -2,6 +2,7 @@
   <teleport to="body">
     <transition
       name="base-drawer-slide"
+      @enter="handleEnter"
       @after-enter="handleAfterEnter"
       @before-leave="handleBeforeLeave"
       @after-leave="handleAfterLeave"
@@ -16,6 +17,7 @@
         @mouseup="sameTargetEvents.onMouseup"
       >
         <aside
+          v-bind="$attrs"
           class="base-drawer"
           :class="`base-drawer--${props.direction}`"
           role="dialog"
@@ -53,7 +55,7 @@
           </button>
 
           <div v-if="isRendered" class="base-drawer__body" :class="{ 'base-drawer__body--flush': !props.bodyPadding }">
-            <base-scrollbar v-if="props.bodyPadding">
+            <base-scrollbar v-if="props.bodyPadding" ref="scrollbarRef">
               <div class="base-drawer__content">
                 <slot :close="requestClose" />
               </div>
@@ -71,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, useSlots, watch } from 'vue';
+import { computed, nextTick, ref, useId, useSlots, useTemplateRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
@@ -82,6 +84,8 @@ import { useScrollLock } from '@/composables/use-scroll-lock';
 import { useZIndex } from '@/composables/use-z-index';
 
 export type BaseDrawerDirection = 'rtl' | 'ltr' | 'ttb' | 'btt';
+
+defineOptions({ inheritAttrs: false });
 
 const visible = defineModel<boolean>({ default: false });
 
@@ -187,8 +191,10 @@ const slots = useSlots();
 const { nextZIndex } = useZIndex();
 
 const titleId = `base-drawer-title-${useId()}`;
+const scrollbarRef = useTemplateRef<InstanceType<typeof BaseScrollbar>>('scrollbarRef');
 const overlayZIndex = ref(2000);
 const isRendered = ref(false);
+let savedScrollTop = 0;
 
 const hasHeader = computed<boolean>(() => {
   return props.showHeader && Boolean(props.title || slots.header || props.showClose);
@@ -242,6 +248,21 @@ const sameTargetEvents = useSameTarget(() => {
 });
 
 /**
+ * 进场过渡开始时恢复上一次滚动位置（当未启用 destroyOnClose 时，支持暂隐预览后无缝回到原调节处）
+ */
+const handleEnter = (): void => {
+  if (props.destroyOnClose || savedScrollTop <= 0) {
+    return;
+  }
+  void nextTick(() => {
+    const wrap = scrollbarRef.value?.wrapRef;
+    if (wrap) {
+      wrap.scrollTop = savedScrollTop;
+    }
+  });
+};
+
+/**
  * 进场过渡完成通知
  */
 const handleAfterEnter = (): void => {
@@ -249,9 +270,10 @@ const handleAfterEnter = (): void => {
 };
 
 /**
- * 离场过渡开始通知
+ * 离场过渡开始通知并记录当前内容区滚动位置
  */
 const handleBeforeLeave = (): void => {
+  savedScrollTop = scrollbarRef.value?.wrapRef?.scrollTop ?? 0;
   emits('close');
 };
 
@@ -261,6 +283,7 @@ const handleBeforeLeave = (): void => {
 const handleAfterLeave = (): void => {
   if (props.destroyOnClose) {
     isRendered.value = false;
+    savedScrollTop = 0;
   }
   emits('closed');
 };

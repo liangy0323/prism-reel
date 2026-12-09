@@ -19,7 +19,16 @@ import type {
 
 import type { ComposerAttachment } from '@/types';
 
+const LEGACY_SHADER_LABELS: readonly [MusicVisualShaderId, string][] = [
+  ['ocean-glow', '暗夜海面波光'],
+  ['rain-glass', '雨夜窗景焦外'],
+  ['vinyl-orbit', '星际黑洞星环'],
+  ['sonic-terrain', '全息声浪拓扑'],
+  ['spectrum-matrix', '全息频谱矩阵'],
+];
+
 const SHADER_LABEL_MAP = new Map<MusicVisualShaderId, string>([
+  ...LEGACY_SHADER_LABELS,
   ...MUSIC_VISUAL_INSPIRATIONS.map((item): [MusicVisualShaderId, string] => [item.scene.shaderId, item.title]),
   ['custom', 'AI 自定义着色器'],
 ]);

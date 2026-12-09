@@ -66,6 +66,7 @@
         :has-audio-meta="Boolean(activeProject.audio)"
         :audio-title="activeProject.audio ? liveTrackTitle || activeProject.audio.trackTitle : '尚未导入本地音频'"
         :audio-subtitle="audioStatusSubtext"
+        :is-analyzing-audio="isAnalyzingAudio"
         :has-audio-error="Boolean(audioAnalysisError)"
         :messages="directorMessages"
         :active-version-id="activeVersionId"
@@ -75,6 +76,10 @@
         :streaming-text="directorStreamingText"
         :director-error="directorErrorMessage"
         :can-open-model-settings="directorErrorNeedsModelConfig"
+        :is-collapsed="isDirectorCollapsed"
+        :storyboard-active="hasActiveStoryboard"
+        :active-storyboard-summary="activeStoryboardSummary"
+        :base-edit-feedback="directorBaseFeedback"
         @select-preset="handleSwitchShaderPreset"
         @request-audio-pick="handleTriggerAudioPick"
         @submit="handleDirectorSubmit"
@@ -82,6 +87,8 @@
         @restore-version="handleRestoreVersion"
         @clear-history="handleClearDirectorHistory"
         @open-model-settings="handleOpenModelSettings"
+        @collapse="handleManualCollapseDirector"
+        @disable-storyboard="handleDisableStoryboard"
       />
 
       <input
@@ -98,6 +105,7 @@
           'music-studio__stage-area--dragover': isStageDragOver,
           'music-studio__stage-area--with-ribbon': hasActiveStoryboard,
           'music-studio__stage-area--drawer-open': isAiEnhanceDrawerOpen,
+          'music-studio__stage-area--director-collapsed': isDirectorCollapsed,
         }"
         aria-label="画布预览区"
         @dragenter.prevent="handleStageDragEnter"
@@ -105,6 +113,30 @@
         @dragleave="handleStageDragLeave"
         @drop.prevent="handleStageDrop"
       >
+        <div v-if="isDirectorCollapsed || isPeekingFromDrawer" class="music-studio__stage-floats">
+          <button
+            v-if="isDirectorCollapsed"
+            type="button"
+            class="music-studio__float-pill music-studio__director-expand-btn"
+            title="展开左侧 AI 视觉导演栏"
+            @click="handleManualExpandDirector"
+          >
+            <lucide-icon icon="PanelsTopLeft" :size="14" aria-hidden="true" />
+            <span>展开导演栏</span>
+          </button>
+
+          <button
+            v-if="isPeekingFromDrawer"
+            type="button"
+            class="music-studio__float-pill music-studio__peek-return-btn"
+            title="回到刚才正在调节的 AI 增强控制台"
+            @click="handleReturnFromPeekDrawer"
+          >
+            <lucide-icon icon="Sparkles" :size="14" aria-hidden="true" />
+            <span>返回 AI 增强调节</span>
+          </button>
+        </div>
+
         <div v-if="isStageDragOver" class="music-studio__drop-mask" aria-hidden="true">
           <lucide-icon icon="Music" :size="24" aria-hidden="true" />
           <span>松开鼠标导入音频，自动分析真实波形、8D 声场与同步歌词</span>
@@ -119,6 +151,20 @@
             <canvas ref="bgCanvasRef" class="music-studio__stage-canvas music-studio__stage-canvas--bg" />
             <canvas ref="fgCanvasRef" class="music-studio__stage-canvas music-studio__stage-canvas--fg" />
             <safe-area-overlay :preset="liveScene.safeAreaPreset" />
+            <div
+              v-if="hasActiveStoryboard && activeStoryboardSummary"
+              class="music-studio__stage-layer-pill"
+              role="status"
+            >
+              <lucide-icon icon="Clapperboard" :size="12" aria-hidden="true" />
+              <span>当前分镜 · {{ activeStoryboardSummary }}</span>
+            </div>
+            <transition name="music-studio-fade">
+              <div v-if="isAnalyzingAudio" class="music-studio__stage-loading" role="status" aria-live="polite">
+                <circle-loading :size="13" />
+                <span>正在解析音频波形与节拍，即将自动播放…</span>
+              </div>
+            </transition>
           </div>
         </div>
 
@@ -218,12 +264,15 @@
           </button>
 
           <button
-            v-if="hasRealAudioTrack"
             type="button"
             class="music-studio__icon-btn"
-            :class="{ 'music-studio__icon-btn--muted': isAudioMuted }"
-            :aria-label="isAudioMuted ? '取消静音' : '静音'"
-            :title="isAudioMuted ? '取消静音' : '静音'"
+            :class="{
+              'music-studio__icon-btn--muted': hasRealAudioTrack && isAudioMuted,
+              'music-studio__icon-btn--disabled': !hasRealAudioTrack,
+            }"
+            :disabled="!hasRealAudioTrack"
+            :aria-label="hasRealAudioTrack ? (isAudioMuted ? '取消静音' : '静音') : '导入音频后可调节音量'"
+            :title="hasRealAudioTrack ? (isAudioMuted ? '取消静音' : '静音') : '导入音频后可调节音量'"
             @click="handleToggleMute"
           >
             <lucide-icon :icon="isAudioMuted ? 'VolumeX' : 'Volume2'" :size="15" aria-hidden="true" />
@@ -355,6 +404,7 @@
       @seek-storyboard-section="handleSeekStoryboardSection"
       @cycle-storyboard-transition="handleCycleStoryboardTransition"
       @request-audio-pick="handleTriggerAudioPick"
+      @peek-stage="handlePeekStageFromDrawer"
     />
 
     <base-dialog v-model="isTemplateDialogOpen" title="存为个人模板" :width="440">
@@ -466,6 +516,7 @@ import type {
 } from '@prism-reel/shared';
 
 import BaseDialog from '@/components/base/base-dialog/index.vue';
+import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useClickOutside } from '@/composables/use-click-outside';
 import { useEscapeStack } from '@/composables/use-escape-stack';
@@ -512,6 +563,7 @@ import {
   formatTimecode,
   getAudioFxPresetMeta,
   getSafeAreaDisplayName,
+  getShaderDisplayName,
 } from '../../utils/format-helpers';
 import AiEnhanceDrawer from './components/ai-enhance-drawer.vue';
 import DirectorPanel from './components/director-panel.vue';
@@ -571,6 +623,10 @@ const isPlaying = ref(false);
 const isWebGLSupported = ref(true);
 const activePopover = ref<ActiveDockPopover>(null);
 const isAiEnhanceDrawerOpen = ref(false);
+const isDirectorCollapsed = ref(false);
+const autoCollapsedDirectorForDrawer = ref(false);
+const isPeekingFromDrawer = ref(false);
+const directorBaseFeedback = ref('');
 const displayTimeSec = ref(7.4);
 const panReadout = ref('L·R');
 const isStageDragOver = ref(false);
@@ -599,6 +655,24 @@ const liveStoryboard = computed<MusicVisualStoryboard>(() => resolveStoryboardCo
 const hasActiveStoryboard = computed<boolean>(
   () => liveStoryboard.value.enabled && liveStoryboard.value.sections.length > 0
 );
+const activeStoryboardSection = computed<MusicStoryboardSection | null>(() => {
+  if (!hasActiveStoryboard.value) {
+    return null;
+  }
+  return (
+    liveStoryboard.value.sections.find((item) => item.id === activeStoryboardSectionId.value) ??
+    liveStoryboard.value.sections[0] ??
+    null
+  );
+});
+const activeStoryboardSummary = computed<string>(() => {
+  const sec = activeStoryboardSection.value;
+  if (!sec) {
+    return '';
+  }
+  const shaderLabel = sec.scenePatch.shaderId ? getShaderDisplayName(sec.scenePatch.shaderId) : '延续项目基准';
+  return `${sec.label} · ${shaderLabel}`;
+});
 const isPlanningStoryboard = ref(false);
 const storyboardStatusMessage = ref('');
 const activeStoryboardSectionId = ref<string | null>(null);
@@ -1315,6 +1389,14 @@ const importAudioFileToStudio = async (file: File): Promise<void> => {
   if (!nextAudio.artist && liveArtist.value) {
     nextAudio.artist = liveArtist.value;
   }
+
+  // 立即进入平滑解析态并冻结舞台时间轴，避免在 Web Worker 解码前闪跳重绘造成视觉抖动
+  isAnalyzingAudio.value = true;
+  audioAnalysisError.value = '';
+  audioPlayer.pause();
+  isPlaying.value = false;
+  stopPlaybackLoop();
+
   liveTrackTitle.value = nextAudio.trackTitle;
   liveArtist.value = nextAudio.artist;
   lyricStatusMessage.value = '';
@@ -1331,9 +1413,16 @@ const importAudioFileToStudio = async (file: File): Promise<void> => {
     activeStoryboardSectionId.value = null;
     storyboardStatusMessage.value = '已切换新曲目，可重新一键生成匹配的整曲情绪分镜';
   }
-  requestStaticRedraw();
 
-  const rawBytes = await file.arrayBuffer();
+  let rawBytes: ArrayBuffer;
+  try {
+    rawBytes = await file.arrayBuffer();
+  } catch {
+    isAnalyzingAudio.value = false;
+    audioAnalysisError.value = '读取本地音频文件失败，请重新选择或拖入音频。';
+    return;
+  }
+
   await commitProjectPatchNow({
     audio: nextAudio,
     ...(staleStoryboardPatch ? { scene: staleStoryboardPatch } : {}),
@@ -1462,14 +1551,66 @@ const togglePopover = (target: Exclude<ActiveDockPopover, null>): void => {
 };
 
 /**
- * 切换右侧「AI 增强」无遮罩抽屉展开态（展开时自动收起底部小弹层以保持画面通透）
+ * 切换右侧「AI 增强」无遮罩抽屉展开态（展开时自动收起底部小弹层，中窄屏下自动临时收起左侧导演栏以释放大舞台）
  */
 const handleToggleAiEnhanceDrawer = (): void => {
   if (!isAiEnhanceDrawerOpen.value) {
     activePopover.value = null;
+    isPeekingFromDrawer.value = false;
   }
   isAiEnhanceDrawerOpen.value = !isAiEnhanceDrawerOpen.value;
 };
+
+/**
+ * 手动折叠左侧 AI 视觉导演栏，给舞台预览腾出更大宽度
+ */
+const handleManualCollapseDirector = (): void => {
+  isDirectorCollapsed.value = true;
+  autoCollapsedDirectorForDrawer.value = false;
+};
+
+/**
+ * 手动展开左侧 AI 视觉导演栏
+ */
+const handleManualExpandDirector = (): void => {
+  isDirectorCollapsed.value = false;
+  autoCollapsedDirectorForDrawer.value = false;
+};
+
+/**
+ * 从右侧「AI 增强」抽屉顶栏一键暂隐看大图（保留抽屉滚动位置与当前播放状态，点击右侧悬浮胶囊即可无缝返回）
+ */
+const handlePeekStageFromDrawer = (): void => {
+  isPeekingFromDrawer.value = true;
+  isAiEnhanceDrawerOpen.value = false;
+};
+
+/**
+ * 从全幅看图暂隐态一键回到「AI 增强」控制抽屉原调节处
+ */
+const handleReturnFromPeekDrawer = (): void => {
+  isPeekingFromDrawer.value = false;
+  activePopover.value = null;
+  isAiEnhanceDrawerOpen.value = true;
+};
+
+watch(isAiEnhanceDrawerOpen, (open) => {
+  if (open) {
+    isPeekingFromDrawer.value = false;
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1920;
+    if (viewportWidth < 1620 && !isDirectorCollapsed.value) {
+      isDirectorCollapsed.value = true;
+      autoCollapsedDirectorForDrawer.value = true;
+    }
+    return;
+  }
+
+  // 正常关闭抽屉时自动恢复因抽屉而临时收起的左侧导演栏；若处于「暂隐看图」模式则保持全幅大舞台。
+  if (!isPeekingFromDrawer.value && autoCollapsedDirectorForDrawer.value) {
+    isDirectorCollapsed.value = false;
+    autoCollapsedDirectorForDrawer.value = false;
+  }
+});
 
 /**
  * 切换实时预览与真实音频播放/暂停状态
@@ -1696,6 +1837,12 @@ const handleSwitchShaderPreset = async (inspiration: MusicVisualInspiration): Pr
   delete nextScene.customFragmentShader;
   liveScene.value = nextScene;
   activeVersionId.value = null;
+  if (hasActiveStoryboard.value) {
+    const segName = activeStoryboardSection.value?.label ?? '当前段落';
+    directorBaseFeedback.value = `已将「项目基准」切换为「${inspiration.title}」；当前画面仍由分镜「${segName}」接管，暂停分镜即可直接预览基准画面。`;
+  } else {
+    directorBaseFeedback.value = '';
+  }
   if (prevScene.shaderId !== nextScene.shaderId || prevScene.palette.c1 !== nextScene.palette.c1) {
     startShaderTransition(prevScene, 'crossfade');
   } else {
@@ -2404,6 +2551,7 @@ const handleDisableStoryboard = async (): Promise<void> => {
   liveScene.value = nextScene;
   activeStoryboardSectionId.value = null;
   storyboardStatusMessage.value = '';
+  directorBaseFeedback.value = '';
   requestStaticRedraw();
   await commitProjectPatchNow({
     scene: nextScene,
@@ -2957,6 +3105,12 @@ const executeDirectorPrompt = async (prompt: string, modelId: string | null): Pr
 
       finalScene = candidateScene;
       liveScene.value = cloneSceneDraft(candidateScene);
+      if (hasActiveStoryboard.value) {
+        const segName = activeStoryboardSection.value?.label ?? '当前段落';
+        directorBaseFeedback.value = `已按本轮导演指令更新「项目基准」；当前画面由分镜「${segName}」接管，暂停分镜即可预览基准场景。`;
+      } else {
+        directorBaseFeedback.value = '';
+      }
       const transitionStyle: MusicTransitionStyle =
         candidateScene.shaderId === 'custom' || candidateScene.shaderId !== baseSceneSnapshot.shaderId
           ? 'beat-flash'
@@ -3070,8 +3224,19 @@ const handleRestoreVersion = async (message: MusicDirectorMessage): Promise<void
 
   const prevScene = cloneSceneDraft(liveScene.value);
   const restored = cloneSceneDraft(message.sceneSnapshot);
+  // 若当前整曲分镜正在启用而历史快照尚未编排分镜，保留现有分镜层，让恢复历史版本明确作用于「项目基准层」。
+  if (prevScene.storyboard?.enabled && !restored.storyboard?.enabled) {
+    restored.storyboard = cloneSceneDraft(prevScene).storyboard;
+  }
   liveScene.value = restored;
   activeVersionId.value = message.id;
+  if (restored.storyboard?.enabled && restored.storyboard.sections.length > 0) {
+    const segName = activeStoryboardSection.value?.label ?? '当前段落';
+    const verLabel = message.versionTitle || message.versionLabel || '历史版本';
+    directorBaseFeedback.value = `已将「项目基准」恢复为「${verLabel}」；当前时间点仍由分镜「${segName}」接管，可随时暂停分镜对比基准。`;
+  } else {
+    directorBaseFeedback.value = '';
+  }
   void syncCoverImageCache(restored.cover?.enabled ? restored.cover.dataUrl : '');
   startShaderTransition(prevScene, 'crossfade');
 
@@ -3117,6 +3282,7 @@ const handleOpenTemplateDialog = (): void => {
     return;
   }
   closePopover();
+  isPeekingFromDrawer.value = false;
   isAiEnhanceDrawerOpen.value = false;
   templateError.value = '';
   templateName.value = current.name;
@@ -3183,6 +3349,7 @@ const handleOpenExportDialog = (): void => {
   }
   stopTransitionLoop();
   closePopover();
+  isPeekingFromDrawer.value = false;
   isAiEnhanceDrawerOpen.value = false;
   void flushPendingSave();
   if (exportStatus.value !== 'exporting') {

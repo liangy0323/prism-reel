@@ -1,5 +1,10 @@
 <template>
-  <aside class="director-panel" aria-label="AI 视觉导演">
+  <aside
+    class="director-panel"
+    :class="{ 'director-panel--collapsed': isCollapsed }"
+    :aria-hidden="isCollapsed || undefined"
+    aria-label="AI 视觉导演"
+  >
     <div class="director-panel__head">
       <div class="director-panel__head-left">
         <lucide-icon icon="Sparkles" :size="15" class="director-panel__head-icon" aria-hidden="true" />
@@ -10,7 +15,7 @@
         <button
           type="button"
           class="director-panel__ghost-btn"
-          :title="isQuickPresetsOpen ? '收起快捷预设' : '展开 6 套首发背景预设'"
+          :title="isQuickPresetsOpen ? '收起快捷预设' : '展开 8 套流派背景预设'"
           @click="isQuickPresetsOpen = !isQuickPresetsOpen"
         >
           <span>{{ isQuickPresetsOpen ? '收起预设' : '快捷预设' }}</span>
@@ -26,6 +31,16 @@
           @click="emit('clearHistory')"
         >
           <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          class="director-panel__icon-btn director-panel__icon-btn--neutral"
+          title="收起导演栏，扩大舞台预览"
+          aria-label="收起导演栏"
+          @click="emit('collapse')"
+        >
+          <lucide-icon icon="ChevronLeft" :size="15" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -46,9 +61,12 @@
         </div>
       </div>
 
-      <div class="director-panel__audio-card">
+      <div class="director-panel__audio-card" :class="{ 'director-panel__audio-card--analyzing': isAnalyzingAudio }">
         <div class="director-panel__audio-meta">
-          <lucide-icon icon="Music" :size="15" class="director-panel__audio-icon" aria-hidden="true" />
+          <span class="director-panel__audio-icon-slot" aria-hidden="true">
+            <circle-loading v-if="isAnalyzingAudio" :size="15" />
+            <lucide-icon v-else icon="Music" :size="15" class="director-panel__audio-icon" />
+          </span>
           <div class="director-panel__audio-copy">
             <span class="director-panel__audio-title">{{ audioTitle }}</span>
             <span
@@ -61,9 +79,39 @@
           </div>
         </div>
 
-        <button type="button" class="director-panel__audio-btn" @click="emit('requestAudioPick')">
-          {{ hasAudioMeta ? '更换音频' : '导入音频' }}
+        <button
+          type="button"
+          class="director-panel__audio-btn"
+          :disabled="isAnalyzingAudio"
+          @click="emit('requestAudioPick')"
+        >
+          {{ isAnalyzingAudio ? '解析中…' : hasAudioMeta ? '更换音频' : '导入音频' }}
         </button>
+      </div>
+
+      <div v-if="storyboardActive" class="director-panel__layer-banner" role="status">
+        <div class="director-panel__layer-top">
+          <span class="director-panel__layer-tag">
+            <lucide-icon icon="Clapperboard" :size="12" aria-hidden="true" />
+            <span>分镜接管中</span>
+          </span>
+          <span v-if="activeStoryboardSummary" class="director-panel__layer-seg" :title="activeStoryboardSummary">
+            {{ activeStoryboardSummary }}
+          </span>
+          <button
+            type="button"
+            class="director-panel__layer-pause"
+            title="暂停整曲分镜，直接预览项目基准画面"
+            @click="emit('disableStoryboard')"
+          >
+            暂停分镜
+          </button>
+        </div>
+        <p class="director-panel__layer-desc">
+          {{
+            baseEditFeedback || '切预设、发送指令或恢复版本将更新「项目基准」，各段落分镜会按时间轴优先覆盖对应时段。'
+          }}
+        </p>
       </div>
     </div>
 
@@ -130,9 +178,20 @@
                 type="button"
                 class="director-panel__restore-btn"
                 :disabled="activeVersionId === msg.id || isGenerating"
+                :title="
+                  storyboardActive ? '更新项目基准场景（当前整曲分镜生效中，暂停分镜后可查看基准画面）' : undefined
+                "
                 @click="emit('restoreVersion', msg)"
               >
-                {{ activeVersionId === msg.id ? '当前版本' : '恢复此版本' }}
+                {{
+                  activeVersionId === msg.id
+                    ? storyboardActive
+                      ? '项目基准版本'
+                      : '当前版本'
+                    : storyboardActive
+                      ? '设为项目基准'
+                      : '恢复此版本'
+                }}
               </button>
             </div>
           </div>
@@ -235,6 +294,11 @@ const props = defineProps<{
   audioSubtitle: string;
 
   /**
+   * 是否正在后台 Web Worker 解码与分析音频波形
+   */
+  isAnalyzingAudio: boolean;
+
+  /**
    * 音频卡片是否处于错误态
    */
   hasAudioError: boolean;
@@ -278,6 +342,26 @@ const props = defineProps<{
    * 失败原因是否需要引导打开设置页模型面板
    */
   canOpenModelSettings: boolean;
+
+  /**
+   * 是否折叠收起左侧导演栏（用于给右侧「AI 增强」抽屉腾出宽敞舞台预览空间）
+   */
+  isCollapsed?: boolean;
+
+  /**
+   * 当前是否开启了整曲情绪分镜覆盖层
+   */
+  storyboardActive?: boolean;
+
+  /**
+   * 当前时间点生效的分镜段落与着色器摘要
+   */
+  activeStoryboardSummary?: string;
+
+  /**
+   * 分镜接管状态下执行项目基准编辑后的即时说明文案
+   */
+  baseEditFeedback?: string;
 }>();
 
 const emit = defineEmits<{
@@ -288,6 +372,8 @@ const emit = defineEmits<{
   restoreVersion: [message: MusicDirectorMessage];
   clearHistory: [];
   openModelSettings: [];
+  collapse: [];
+  disableStoryboard: [];
 }>();
 
 const streamScrollRef = useTemplateRef<InstanceType<typeof BaseScrollbar>>('streamScrollRef');
@@ -301,8 +387,8 @@ const isQuickPresetsOpen = ref(true);
 
 const starterPromptChips: readonly StarterPromptChip[] = [
   {
-    label: '深紫霓虹雨夜 + 拟物黑胶，强化低频律动',
-    prompt: '把场景切换为深紫与洋红交织的午夜雨窗氛围，换上拟物黑胶唱片主体，低频鼓点律动增强到 1.35',
+    label: '港风霓虹雨街 + 拟物黑胶，强化低频律动',
+    prompt: '把场景切换为王家卫胶片质感的港风霓虹雨街，换上拟物黑胶唱片主体，低频鼓点律动增强到 1.35',
   },
   {
     label: '全新生成：暗夜赛博樱花粒子雨 WebGL2 着色器',
@@ -310,8 +396,8 @@ const starterPromptChips: readonly StarterPromptChip[] = [
       '请为我编写一个全新的自定义 WebGL2 着色器：暗夜极黑星空下飘落的发光樱花光瓣与柔和星尘，随低音鼓点呼吸闪烁并随 8D 声像微微漂移',
   },
   {
-    label: '暖金电影质感 + 纯净电影排版与单行字幕',
-    prompt: '把整体色调调成克制的暗金电影质感，切换为纯净电影前景与底部电影单行歌词，流速放缓更沉静',
+    label: '墨韵玉岚山水 + 纯净电影排版与单行字幕',
+    prompt: '切换到宋画水墨质感的墨韵玉岚山水，配合纯净电影前景与底部电影单行歌词，流速放缓更沉静',
   },
 ] as const;
 

@@ -112,22 +112,24 @@ export const buildRuleBasedStoryboard = (
   baseScene: MusicVisualScene,
   detectedSections: readonly DetectedAudioSection[]
 ): MusicVisualStoryboard => {
-  const baseBuiltin: BuiltinShaderId = baseScene.shaderId === 'custom' ? 'ocean-glow' : baseScene.shaderId;
+  const baseBuiltin: BuiltinShaderId = baseScene.shaderId === 'custom' ? 'prism-aurora' : baseScene.shaderId;
   const pickPalette = (shaderId: BuiltinShaderId): Partial<ThemePalette> => {
     const matched = INSPIRATION_PALETTE_MAP.get(shaderId);
     return matched ? { ...matched } : { ...baseScene.palette };
   };
 
   const chorusShader: BuiltinShaderId =
-    baseBuiltin === 'sonic-terrain'
-      ? 'spectrum-matrix'
-      : baseBuiltin === 'spectrum-matrix'
-        ? 'sonic-terrain'
-        : 'sonic-terrain';
+    baseBuiltin === 'neon-stage'
+      ? 'molten-obsidian'
+      : baseBuiltin === 'molten-obsidian'
+        ? 'cosmic-nebula'
+        : baseBuiltin === 'ink-landscape'
+          ? 'golden-dusk'
+          : 'neon-stage';
   const verseShader: BuiltinShaderId =
-    baseBuiltin === 'prism-aurora' ? 'ocean-glow' : baseBuiltin === 'rain-glass' ? 'rain-glass' : 'prism-aurora';
-  const preChorusShader: BuiltinShaderId = baseBuiltin === 'vinyl-orbit' ? 'prism-aurora' : 'vinyl-orbit';
-  const bridgeShader: BuiltinShaderId = baseBuiltin === 'rain-glass' ? 'prism-aurora' : 'rain-glass';
+    baseBuiltin === 'prism-aurora' ? 'velvet-bokeh' : baseBuiltin === 'velvet-bokeh' ? 'neon-rain-street' : baseBuiltin;
+  const preChorusShader: BuiltinShaderId = baseBuiltin === 'cosmic-nebula' ? 'molten-obsidian' : 'cosmic-nebula';
+  const bridgeShader: BuiltinShaderId = baseBuiltin === 'velvet-bokeh' ? 'prism-aurora' : 'velvet-bokeh';
 
   const preserveHiddenLyrics = baseScene.lyricStyle === 'hidden';
 

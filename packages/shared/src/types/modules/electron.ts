@@ -40,10 +40,14 @@ export type AppChannel = 'app:get-info';
 export type ThemeChannel = 'theme:set-mode';
 
 /**
- * 视频导出 IPC 通道。capabilities 探测硬件编码器，pick-save-path 选择保存位置，start 启动导出，cancel 取消导出，reveal-file 定位成片，port 移交导出端口。
+ * 视频导出 IPC 通道。capabilities 探测硬件编码器，get-dir / pick-dir / reset-dir / open-dir 管理默认导出目录，pick-save-path 选择保存位置，start 启动导出，cancel 取消导出，reveal-file 定位成片，port 移交导出端口。
  */
 export type ExportChannel =
   | 'export:capabilities'
+  | 'export:get-dir'
+  | 'export:pick-dir'
+  | 'export:reset-dir'
+  | 'export:open-dir'
   | 'export:pick-save-path'
   | 'export:start'
   | 'export:cancel'
@@ -158,6 +162,41 @@ export interface ExportVideoEncoderInfo {
 export interface ExportCapabilities {
   preferredEncoder: ExportVideoEncoderInfo;
   availableHardwareEncoders: ExportVideoEncoderInfo[];
+}
+
+/**
+ * 桌面端视频默认导出目录状态（含自定义路径与跨平台初始化默认路径）
+ */
+export interface ExportDirectoryInfo {
+  /**
+   * 当前生效的默认视频导出目录绝对路径
+   */
+  directory: string;
+
+  /**
+   * 按当前操作系统规则计算出的推荐默认目录（Windows 优先 D:\prism-reel-download，macOS 为 ~/Downloads/prism-reel-download）
+   */
+  defaultDirectory: string;
+
+  /**
+   * 当前目录是否由用户在设置面板中手动自定义
+   */
+  isCustom: boolean;
+}
+
+/**
+ * 更改默认视频导出目录的结果（含用户取消态与可写校验反馈）
+ */
+export interface ExportDirectoryPickResult extends ExportDirectoryInfo {
+  /**
+   * 用户是否取消了文件夹选择对话框
+   */
+  canceled: boolean;
+
+  /**
+   * 选中目录不可写或无权限时的可读中文提示
+   */
+  error?: string;
 }
 
 /**
@@ -423,6 +462,26 @@ export interface ExportAPI {
    * 探测并返回当前设备可用的 GPU 硬件编码器与导出能力（主进程结果缓存）
    */
   getCapabilities: () => Promise<ExportCapabilities>;
+
+  /**
+   * 读取当前生效的视频默认导出目录及跨平台推荐默认路径
+   */
+  getDirectory: () => Promise<ExportDirectoryInfo>;
+
+  /**
+   * 打开系统原生文件夹选择器，校验可写后更新并持久化默认导出目录
+   */
+  pickDirectory: () => Promise<ExportDirectoryPickResult>;
+
+  /**
+   * 将默认导出目录重置为当前操作系统的推荐默认目录
+   */
+  resetDirectory: () => Promise<ExportDirectoryInfo>;
+
+  /**
+   * 在系统文件管理器中打开当前默认视频导出目录
+   */
+  openDirectory: () => Promise<boolean>;
 
   /**
    * 打开系统原生保存对话框选择导出 MP4 路径

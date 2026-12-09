@@ -115,7 +115,7 @@ export class OffscreenMusicCompositor {
       throw new Error('WebGL2 背景离屏纹理渲染失败。');
     }
 
-    // 2. 绘制前景 HiDPI Canvas 2D，并以预乘 Alpha 上传至 GPU 纹理槽
+    // 2. 绘制前景 HiDPI Canvas 2D（同步传入转场信息以在强拍闪切时保护文字对比度），并以预乘 Alpha 上传至 GPU 纹理槽
     this.fgRenderer.renderFrame(
       timeSec,
       audioFrame,
@@ -123,7 +123,8 @@ export class OffscreenMusicCompositor {
       overlay,
       dims.logicalWidth,
       dims.logicalHeight,
-      dims.pixelRatio
+      dims.pixelRatio,
+      transition
     );
     this.syncForegroundTexture(gl, dims.width, dims.height);
 
@@ -186,7 +187,8 @@ export class OffscreenMusicCompositor {
       overlay,
       dims.logicalWidth,
       dims.logicalHeight,
-      dims.pixelRatio
+      dims.pixelRatio,
+      transition
     );
 
     ctx.fillStyle = scene.palette.bg || '#05080f';

@@ -32,6 +32,7 @@
           <div class="settings-dialog__panel">
             <appearance-panel v-if="activeSection === 'appearance'" />
             <models-panel v-else-if="activeSection === 'models'" />
+            <export-panel v-else-if="activeSection === 'export'" />
           </div>
         </base-scrollbar>
       </main>
@@ -51,6 +52,7 @@ import { useModelStore, useSettingsStore } from '@/stores';
 import type { SettingsSectionId } from '@/types';
 
 import AppearancePanel from './components/appearance-panel.vue';
+import ExportPanel from './components/export-panel.vue';
 import ModelsPanel from './components/models-panel.vue';
 
 /**
@@ -76,6 +78,7 @@ interface SettingsNavItem {
 const navItems: readonly SettingsNavItem[] = [
   { id: 'appearance', label: '主题', icon: 'Palette' },
   { id: 'models', label: '模型', icon: 'Cpu' },
+  { id: 'export', label: '导出与存储', icon: 'FolderOpen' },
 ];
 
 const settingsStore = useSettingsStore();

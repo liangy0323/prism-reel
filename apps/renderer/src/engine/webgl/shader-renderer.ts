@@ -731,7 +731,7 @@ export class WebGLShaderRenderer {
   }
 
   /**
-   * 解析当前场景所需的已编译程序；自定义 GLSL 异常时回退暗夜海面波光
+   * 解析当前场景所需的已编译程序；自定义 GLSL 异常时回退流体丝绸极光
    */
   private resolveProgram(scene: MusicVisualScene, customCacheKey: string): CompiledShaderProgram | null {
     if (scene.shaderId === 'custom' && scene.customFragmentShader) {
@@ -741,8 +741,8 @@ export class WebGLShaderRenderer {
       }
     }
 
-    const builtinKey = scene.shaderId === 'custom' ? 'ocean-glow' : scene.shaderId;
-    const source = BUILTIN_FRAGMENT_SHADERS[builtinKey] ?? BUILTIN_FRAGMENT_SHADERS['ocean-glow'];
+    const builtinKey = scene.shaderId === 'custom' ? 'prism-aurora' : scene.shaderId;
+    const source = BUILTIN_FRAGMENT_SHADERS[builtinKey] ?? BUILTIN_FRAGMENT_SHADERS['prism-aurora'];
     const result = this.compileProgram(builtinKey, source);
     if (!result.ok) {
       return null;

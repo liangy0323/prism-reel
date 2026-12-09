@@ -9,6 +9,7 @@ const {
   getVideoEncoderInfo,
   isAllowedExportAudioExtension,
   resolveUnpackedFfmpegPath,
+  resolveVideoBitrateProfile,
   resolveVideoQualityFlags,
   sanitizeExportFileName,
 } = require('../../dist/core/ffmpeg-args.js');
@@ -72,7 +73,9 @@ describe('主进程 FFmpeg 导出参数与路径解析（ffmpeg-args）', () => 
     assert.ok(wavMuxArgs.includes('C:\\tmp\\8d.wav'));
     assert.ok(wavMuxArgs.includes('aac'));
     assert.ok(wavMuxArgs.includes('-shortest'));
-    assert.ok(wavMuxArgs.includes('15'));
+    assert.ok(wavMuxArgs.includes('16'));
+    assert.ok(wavMuxArgs.includes('-maxrate') && wavMuxArgs.includes('20000k'));
+    assert.ok(wavMuxArgs.includes('-g') && wavMuxArgs.includes('60'));
     assert.ok(!wavMuxArgs.includes('-an'));
   });
 
@@ -101,9 +104,33 @@ describe('主进程 FFmpeg 导出参数与路径解析（ffmpeg-args）', () => 
     assert.ok(filterChain.includes('apulsator=mode=sine:hz=0.160'));
     assert.ok(filterChain.includes('afade=t=in:st=0:d=2.000'));
     assert.ok(filterChain.includes('afade=t=out:st=13.000:d=2.000'));
-    assert.deepEqual(resolveVideoQualityFlags('standard'), { preset: 'superfast', crf: '21' });
-    assert.deepEqual(resolveVideoQualityFlags('high'), { preset: 'veryfast', crf: '18' });
-    assert.deepEqual(resolveVideoQualityFlags('master'), { preset: 'medium', crf: '15' });
+    assert.deepEqual(resolveVideoQualityFlags('standard'), { preset: 'superfast', crf: '22' });
+    assert.deepEqual(resolveVideoQualityFlags('high'), { preset: 'veryfast', crf: '19' });
+    assert.deepEqual(resolveVideoQualityFlags('master'), { preset: 'medium', crf: '16' });
+    assert.deepEqual(resolveVideoBitrateProfile('high', 30), {
+      targetKbps: 8000,
+      maxKbps: 12000,
+      bufKbps: 16000,
+      gopFrames: 60,
+    });
+    assert.deepEqual(resolveVideoBitrateProfile('high', 60), {
+      targetKbps: 11000,
+      maxKbps: 16000,
+      bufKbps: 22000,
+      gopFrames: 120,
+    });
+    assert.deepEqual(resolveVideoBitrateProfile('standard', 30), {
+      targetKbps: 4500,
+      maxKbps: 6500,
+      bufKbps: 9000,
+      gopFrames: 60,
+    });
+    assert.deepEqual(resolveVideoBitrateProfile('master', 60), {
+      targetKbps: 18000,
+      maxKbps: 26000,
+      bufKbps: 36000,
+      gopFrames: 120,
+    });
   });
 
   it('支持 GPU 直出 yuv420p 输入管道与多厂商 GPU 硬件 H.264 编码器参数构造', () => {
@@ -120,14 +147,19 @@ describe('主进程 FFmpeg 导出参数与路径解析（ffmpeg-args）', () => 
     const pixIdx = amfArgs.indexOf('-pixel_format');
     assert.equal(amfArgs[pixIdx + 1], 'yuv420p');
     assert.ok(amfArgs.includes('h264_amf'));
-    assert.ok(amfArgs.includes('-rc') && amfArgs.includes('cqp'));
+    assert.ok(amfArgs.includes('-rc') && amfArgs.includes('vbr_peak'));
+    assert.ok(amfArgs.includes('-b:v') && amfArgs.includes('8000k'));
+    assert.ok(amfArgs.includes('-maxrate') && amfArgs.includes('12000k'));
+    assert.ok(amfArgs.includes('-bufsize') && amfArgs.includes('16000k'));
+    assert.ok(amfArgs.includes('-g') && amfArgs.includes('60'));
     assert.equal(getVideoEncoderInfo('h264_amf').isHardware, true);
     assert.equal(getVideoEncoderInfo('libx264').isHardware, false);
 
-    assert.ok(buildVideoEncoderArgs('h264_nvenc', 'high').includes('h264_nvenc'));
-    assert.ok(buildVideoEncoderArgs('h264_qsv', 'standard').includes('h264_qsv'));
-    assert.ok(buildVideoEncoderArgs('h264_mf', 'master').includes('h264_mf'));
-    assert.ok(buildVideoEncoderArgs('h264_videotoolbox', 'high').includes('h264_videotoolbox'));
+    const nvenc60 = buildVideoEncoderArgs('h264_nvenc', 'high', 60);
+    assert.ok(nvenc60.includes('h264_nvenc') && nvenc60.includes('16000k') && nvenc60.includes('120'));
+    assert.ok(buildVideoEncoderArgs('h264_qsv', 'standard', 30).includes('h264_qsv'));
+    assert.ok(buildVideoEncoderArgs('h264_mf', 'master', 30).includes('h264_mf'));
+    assert.ok(buildVideoEncoderArgs('h264_videotoolbox', 'high', 30).includes('h264_videotoolbox'));
   });
 
   it('构建多声场 source-file 兜底滤镜（Slowed + Reverb、Lo-Fi、重低音）', () => {

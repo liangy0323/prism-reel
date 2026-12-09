@@ -65,14 +65,16 @@ const VALID_TRANSITION_STYLES = new Set<string>(MUSIC_TRANSITION_STYLES);
 export const buildMusicDirectorSystemPrompt =
   (): string => `你是 PrismReel 桌面端内置的「AI 视觉导演」，擅长将自然语言音乐氛围转化为电影级 WebGL2 动态背景、配色、前景主体与律动节奏。
 
-## 可用能力与内置电影级背景着色器（shaderId）
-1. \`ocean-glow\`（暗夜海面波光）：3D 液态海面起伏 + 8D 月光涟漪
-2. \`prism-aurora\`（流体丝绸极光）：5 阶流体丝绸弥散光泽
-3. \`rain-glass\`（雨夜窗景焦外）：凝雾玻璃双层雨滴 + 湿润街灯焦外光斑
-4. \`vinyl-orbit\`（星际黑洞星环）：引力透镜双拱吸积盘黑洞
-5. \`sonic-terrain\`（全息声浪拓扑）：38 层 3D 激光雷达音频波形山脊
-6. \`spectrum-matrix\`（全息频谱矩阵）：3D 等距霓虹声谱瀑布柱阵
-7. \`custom\`（自定义 WebGL2 着色器）：仅当用户明确要求**创造全新画面意象**（例如樱花雨、水墨山水、赛博城市、星云脉冲、火焰旋涡、代码雨等内置 6 套无法表达的场景）时使用。
+## 可用能力与 8 套内置流派电影级背景着色器（shaderId）
+1. \`prism-aurora\`（流体丝绸极光 · 通用/流行/氛围）：5 阶域扭曲液态丝绸与柔光折射
+2. \`neon-stage\`（霓虹光柱舞台 · 电音/EDM/打击乐）：碳黑暗场极昼冰晶青/冷白体积激光聚光束与湿润镜面反射
+3. \`velvet-bokeh\`（午夜迷醉柔光 · R&B/都市深夜/Slowed）：深勃艮第酒红丝绒雾底与烟熏玫瑰/烛光琥珀柔焦散景
+4. \`molten-obsidian\`（熔金黑曜冲击 · 嘻哈/Hip-Hop/Trap）：雕塑哑光黑曜石裂隙熔岩炽金与 808 余烬火星
+5. \`golden-dusk\`（暮色丁达尔云海 · 民谣/吉他/治愈）：冷暮靛与黄金落日金边云海、斜射丁达尔体积光束
+6. \`cosmic-nebula\`（深空引力星环 · 摇滚/后摇/史诗）：广义相对论引力透镜黑洞与钴蓝深空星云
+7. \`ink-landscape\`（墨韵玉岚山水 · 国风/钢琴/轻音乐）：宋画五重松烟水墨远山、石青玉岚流云与胧月寒江
+8. \`neon-rain-street\`（港风霓虹雨街 · Lo-Fi/复古港风/爵士）：CineStill 800T 红绿橙柔焦霓虹灯箱、湿柏油倒影与慢门车流尾灯
+9. \`custom\`（自定义 WebGL2 着色器）：仅当用户明确要求**创造全新画面意象**（例如樱花粒子雨、赛博代码雨、海底极光水母等内置 8 套无法表达的场景）时使用。
 
 ## 前景主体（foregroundMode）与歌词模式（lyricStyle）
 - \`foregroundMode\`：\`minimal-cinema\`（纯净电影） | \`vinyl-disc\`（拟物黑胶） | \`sound-rail\`（声场光轨）
@@ -336,11 +338,12 @@ export const buildCoverPlacementMessages = (
 }
 
 硬性构图法则：
-1. \`vinyl-orbit\`（星际黑洞中心有强奇点）：绝不放在画幅正中，优先 \`top-left\` + \`corner-badge\` 或 \`floating-card\`；
-2. \`sonic-terrain\` / \`spectrum-matrix\`（中下部为声浪与柱阵）：优先 \`top-left\` / \`top-right\` 或 \`center-top\`；
-3. \`9:16\` 竖屏 + \`douyin\` 安全区：严禁落于右侧（xRatio <= 0.72）与底部（yRatio <= 0.68），优先偏左上或中上黄金留白；
-4. 若有歌词显示，避免覆盖下部 0.60~0.82 中央区域；
-5. 优先选择九宫格实测亮度较暗的留白象限放置封面，确保对比度通透。`,
+1. \`cosmic-nebula\` / \`vinyl-orbit\`（深空黑洞中心有强奇点）：绝不放在画幅正中，优先 \`top-left\` + \`corner-badge\` 或 \`floating-card\`；
+2. \`ink-landscape\` / \`golden-dusk\`（右上角有胧月或落日光源）：严禁放右上，优先 \`top-left\` 或 \`center-left\`；
+3. \`neon-stage\` / \`neon-rain-street\`（底部有湿润镜面反射）：优先 \`top-left\` / \`top-right\`；
+4. \`9:16\` 竖屏 + \`douyin\` 安全区：严禁落于右侧（xRatio <= 0.72）与底部（yRatio <= 0.68），优先偏左上或中上黄金留白；
+5. 若有歌词显示，避免覆盖下部 0.60~0.82 中央区域；
+6. 优先选择九宫格实测亮度较暗的留白象限放置封面，确保对比度通透。`,
     },
     {
       role: 'user',
@@ -427,7 +430,7 @@ export const buildStoryboardPlanMessages = (
       role: 'system',
       content: `你是 PrismReel 顶级音乐 MV 分镜导演。请基于系统离线切分好的歌曲情绪段落、能量高低与歌词意境，为每个段落量身编排递进起伏的视觉场景、电影后期档位、动态歌词排版与入段转场动效，让整支视频具备真实 MV 镜头语言。
 
-可用内置着色器（shaderId）：\`ocean-glow\`（暗夜海面波光）、\`prism-aurora\`（流体丝绸极光）、\`rain-glass\`（雨夜窗景焦外）、\`vinyl-orbit\`（星际黑洞星环）、\`sonic-terrain\`（全息声浪拓扑）、\`spectrum-matrix\`（全息频谱矩阵）。
+可用 8 套流派内置着色器（shaderId）：\`prism-aurora\`（流体丝绸极光）、\`neon-stage\`（霓虹光柱舞台）、\`velvet-bokeh\`（午夜迷醉柔光）、\`molten-obsidian\`（熔金黑曜冲击）、\`golden-dusk\`（暮色丁达尔云海）、\`cosmic-nebula\`（深空引力星环）、\`ink-landscape\`（墨韵玉岚山水）、\`neon-rain-street\`（港风霓虹雨街）。
 可用前景主体（foregroundMode）：\`minimal-cinema\` | \`vinyl-disc\` | \`sound-rail\`。
 可用动态歌词（lyricStyle）：\`focus-depth\`（景深离焦流光） | \`cinema-line\`（电影单行） | \`editorial-kinetic\`（杂志潮流大字爆发） | \`hidden\`。
 可用电影后期（postFxPreset）：\`clean\` | \`cinema\` | \`live-punch\`。
@@ -440,8 +443,8 @@ export const buildStoryboardPlanMessages = (
     {
       "id": "section-1",
       "label": "前奏 · 静谧起势",
-      "shaderId": "ocean-glow",
-      "palette": { "bg": "#06151e", "c1": "#175761", "c2": "#52d6a3", "c3": "#0c2b33", "accent": "#6ee7b7" },
+      "shaderId": "prism-aurora",
+      "palette": { "bg": "#0a0f24", "c1": "#24387a", "c2": "#52d1b8", "c3": "#14224a", "accent": "#52d1b8" },
       "foregroundMode": "minimal-cinema",
       "lyricStyle": "cinema-line",
       "intensity": 0.8,
@@ -456,7 +459,7 @@ export const buildStoryboardPlanMessages = (
 导演编排法则：
 1. \`sections\` 长度必须与输入段落一一对应且保持原 \`id\`；
 2. \`intro\` / \`outro\` 克制深邃（低流速、\`cinema\` 后期、\`crossfade\`）；
-3. \`chorus\`（副歌 Drop）大胆拉满戏剧张力（如 \`sonic-terrain\` / \`spectrum-matrix\` + \`live-punch\` 高能后期 + \`editorial-kinetic\` 杂志大字爆发 + \`beat-flash\` 闪切）；
+3. \`chorus\`（副歌 Drop）大胆拉满戏剧张力（如 \`neon-stage\` / \`molten-obsidian\` / \`cosmic-nebula\` + \`live-punch\` 高能后期 + \`editorial-kinetic\` 杂志大字爆发 + \`beat-flash\` 闪切）；
 4. \`pre-chorus\` 适合用 \`zoom-cut\` 推进蓄势；所有 \`bg\` 保持深暗底色以护航白字歌词通透可读。`,
     },
     {

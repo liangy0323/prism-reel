@@ -177,32 +177,112 @@ export const getVideoEncoderInfo = (encoder: ExportVideoEncoderKind): ExportVide
 };
 
 /**
- * 将 CPU libx264 画质档位映射为高效预设与 CRF 值（在保持视觉无损观感的前提下大幅提速）
+ * 各画质档位对应的目标码率、峰值码率、VBV 缓冲与 2 秒 GOP 参数（彻底杜绝恒定 QP 遇到胶片颗粒时体积飙升至 800MB）
+ */
+export interface VideoBitrateProfile {
+  /**
+   * 目标平均码率（kbps）
+   */
+  targetKbps: number;
+
+  /**
+   * VBR 峰值上限码率（kbps）
+   */
+  maxKbps: number;
+
+  /**
+   * VBV 码率缓冲窗口（kbps）
+   */
+  bufKbps: number;
+
+  /**
+   * 关键帧间隔（约 2 秒，兼顾压缩率与抖音/B 站拖动解码兼容性）
+   */
+  gopFrames: number;
+}
+
+/**
+ * 将 CPU libx264 画质档位映射为高效预设与 CRF 值（配合 VBV 峰值上限在视觉无损前提下严控体积）
  */
 export const resolveVideoQualityFlags = (quality: ExportQualityPreset): { preset: string; crf: string } => {
   if (quality === 'master') {
-    return { preset: 'medium', crf: '15' };
+    return { preset: 'medium', crf: '16' };
   }
   if (quality === 'standard') {
-    return { preset: 'superfast', crf: '21' };
+    return { preset: 'superfast', crf: '22' };
   }
-  return { preset: 'veryfast', crf: '18' };
+  return { preset: 'veryfast', crf: '19' };
 };
 
 /**
- * 依据所选视频编码器与画质档位生成对应的 H.264 编码参数片段（同时供主进程硬件探测与正式导出复用，确保探测即生效）
+ * 按画质档位与目标帧率计算贴合抖音 / B 站 / YouTube 1080p 甜点区的 VBR 控码配置
+ *
+ * @param quality 导出画质档位
+ * @param fps 目标输出帧率
  */
-export const buildVideoEncoderArgs = (encoder: ExportVideoEncoderKind, quality: ExportQualityPreset): string[] => {
+export const resolveVideoBitrateProfile = (quality: ExportQualityPreset, fps = 30): VideoBitrateProfile => {
+  const safeFps = Math.min(60, Math.max(15, Math.round(Number.isFinite(fps) ? fps : 30)));
+  const isHighFps = safeFps > 36;
+  const gopFrames = Math.max(30, safeFps * 2);
+
+  if (quality === 'master') {
+    return isHighFps
+      ? { targetKbps: 18_000, maxKbps: 26_000, bufKbps: 36_000, gopFrames }
+      : { targetKbps: 14_000, maxKbps: 20_000, bufKbps: 28_000, gopFrames };
+  }
+
+  if (quality === 'standard') {
+    return isHighFps
+      ? { targetKbps: 6_000, maxKbps: 9_000, bufKbps: 12_000, gopFrames }
+      : { targetKbps: 4_500, maxKbps: 6_500, bufKbps: 9_000, gopFrames };
+  }
+
+  return isHighFps
+    ? { targetKbps: 11_000, maxKbps: 16_000, bufKbps: 22_000, gopFrames }
+    : { targetKbps: 8_000, maxKbps: 12_000, bufKbps: 16_000, gopFrames };
+};
+
+/**
+ * 依据所选视频编码器、画质档位与帧率生成对应的 H.264 VBR 控码参数片段（同时供主进程硬件探测与正式导出复用，确保探测即生效）
+ */
+export const buildVideoEncoderArgs = (
+  encoder: ExportVideoEncoderKind,
+  quality: ExportQualityPreset,
+  fps = 30
+): string[] => {
+  const profile = resolveVideoBitrateProfile(quality, fps);
+  const targetRate = `${profile.targetKbps}k`;
+  const maxRate = `${profile.maxKbps}k`;
+  const bufSize = `${profile.bufKbps}k`;
+  const gop = String(profile.gopFrames);
+
   if (encoder === 'h264_nvenc') {
     const preset = quality === 'master' ? 'p6' : quality === 'standard' ? 'p2' : 'p4';
-    const cq = quality === 'master' ? '16' : quality === 'standard' ? '22' : '19';
-    return ['-c:v', 'h264_nvenc', '-preset', preset, '-rc', 'vbr', '-cq', cq, '-b:v', '0', '-pix_fmt', 'yuv420p'];
+    const cq = quality === 'master' ? '18' : quality === 'standard' ? '24' : '21';
+    return [
+      '-c:v',
+      'h264_nvenc',
+      '-preset',
+      preset,
+      '-rc',
+      'vbr',
+      '-cq',
+      cq,
+      '-b:v',
+      targetRate,
+      '-maxrate',
+      maxRate,
+      '-bufsize',
+      bufSize,
+      '-g',
+      gop,
+      '-pix_fmt',
+      'yuv420p',
+    ];
   }
 
   if (encoder === 'h264_amf') {
     const amfQuality = quality === 'master' ? 'quality' : quality === 'standard' ? 'speed' : 'balanced';
-    const qpI = quality === 'master' ? '16' : quality === 'standard' ? '22' : '19';
-    const qpP = quality === 'master' ? '18' : quality === 'standard' ? '24' : '21';
     return [
       '-c:v',
       'h264_amf',
@@ -211,11 +291,15 @@ export const buildVideoEncoderArgs = (encoder: ExportVideoEncoderKind, quality: 
       '-quality',
       amfQuality,
       '-rc',
-      'cqp',
-      '-qp_i',
-      qpI,
-      '-qp_p',
-      qpP,
+      'vbr_peak',
+      '-b:v',
+      targetRate,
+      '-maxrate',
+      maxRate,
+      '-bufsize',
+      bufSize,
+      '-g',
+      gop,
       '-pix_fmt',
       'yuv420p',
     ];
@@ -223,22 +307,78 @@ export const buildVideoEncoderArgs = (encoder: ExportVideoEncoderKind, quality: 
 
   if (encoder === 'h264_qsv') {
     const preset = quality === 'master' ? 'medium' : quality === 'standard' ? 'veryfast' : 'fast';
-    const globalQuality = quality === 'master' ? '16' : quality === 'standard' ? '22' : '19';
-    return ['-c:v', 'h264_qsv', '-preset', preset, '-global_quality', globalQuality, '-pix_fmt', 'yuv420p'];
+    const globalQuality = quality === 'master' ? '18' : quality === 'standard' ? '24' : '21';
+    return [
+      '-c:v',
+      'h264_qsv',
+      '-preset',
+      preset,
+      '-global_quality',
+      globalQuality,
+      '-maxrate',
+      maxRate,
+      '-bufsize',
+      bufSize,
+      '-g',
+      gop,
+      '-pix_fmt',
+      'yuv420p',
+    ];
   }
 
   if (encoder === 'h264_mf') {
-    const mfQuality = quality === 'master' ? '92' : quality === 'standard' ? '72' : '82';
-    return ['-c:v', 'h264_mf', '-rate_control', 'quality', '-quality', mfQuality, '-pix_fmt', 'yuv420p'];
+    return [
+      '-c:v',
+      'h264_mf',
+      '-rate_control',
+      'vbr',
+      '-b:v',
+      targetRate,
+      '-maxrate',
+      maxRate,
+      '-bufsize',
+      bufSize,
+      '-g',
+      gop,
+      '-pix_fmt',
+      'yuv420p',
+    ];
   }
 
   if (encoder === 'h264_videotoolbox') {
-    const qv = quality === 'master' ? '78' : quality === 'standard' ? '56' : '68';
-    return ['-c:v', 'h264_videotoolbox', '-q:v', qv, '-pix_fmt', 'yuv420p'];
+    return [
+      '-c:v',
+      'h264_videotoolbox',
+      '-b:v',
+      targetRate,
+      '-maxrate',
+      maxRate,
+      '-bufsize',
+      bufSize,
+      '-g',
+      gop,
+      '-pix_fmt',
+      'yuv420p',
+    ];
   }
 
   const { preset, crf } = resolveVideoQualityFlags(quality);
-  return ['-c:v', 'libx264', '-preset', preset, '-crf', crf, '-pix_fmt', 'yuv420p'];
+  return [
+    '-c:v',
+    'libx264',
+    '-preset',
+    preset,
+    '-crf',
+    crf,
+    '-maxrate',
+    maxRate,
+    '-bufsize',
+    bufSize,
+    '-g',
+    gop,
+    '-pix_fmt',
+    'yuv420p',
+  ];
 };
 
 /**
@@ -291,8 +431,8 @@ export const buildFfmpegExportArgs = (input: BuildFfmpegExportArgsInput): string
     args.push('-map', '1:a:0');
   }
 
-  // 视频编码：H.264 + yuv420p + faststart，兼容抖音、B 站、小红书、微信与系统播放器
-  args.push(...buildVideoEncoderArgs(encoder, input.quality), '-color_range', 'tv', '-movflags', '+faststart');
+  // 视频编码：H.264 VBR 峰值控码 + yuv420p + 2 秒 GOP + faststart，兼容抖音、B 站、小红书与系统播放器
+  args.push(...buildVideoEncoderArgs(encoder, input.quality, fps), '-color_range', 'tv', '-movflags', '+faststart');
 
   if (hasAudio) {
     if (input.audioMode === 'source-file') {

@@ -1,21 +1,33 @@
 <template>
   <base-drawer
     v-model="visible"
+    title="AI 增强控制面板"
     direction="rtl"
     :size="432"
     :offset-top="98"
     :modal="false"
     :close-on-click-modal="false"
     :lock-scroll="false"
-    aria-label="AI 增强控制面板"
   >
-    <template #header>
-      <div class="ai-enhance-drawer__title-group">
-        <span class="ai-enhance-drawer__title">
-          <lucide-icon icon="Sparkles" :size="15" class="ai-enhance-drawer__title-icon" aria-hidden="true" />
-          <span>AI 增强</span>
-        </span>
-        <span class="ai-enhance-drawer__sub">空间声场、电影后期、智能封面与整曲分镜控制台</span>
+    <template #header="{ titleId }">
+      <div class="ai-enhance-drawer__header-row">
+        <div class="ai-enhance-drawer__title-group">
+          <span :id="titleId" class="ai-enhance-drawer__title">
+            <lucide-icon icon="Sparkles" :size="15" class="ai-enhance-drawer__title-icon" aria-hidden="true" />
+            <span>AI 增强</span>
+          </span>
+          <span class="ai-enhance-drawer__sub">空间声场、电影后期、智能封面与整曲分镜控制台</span>
+        </div>
+
+        <button
+          type="button"
+          class="ai-enhance-drawer__peek-btn"
+          title="暂时收起抽屉查看全幅舞台（保留当前滚动与调节位置）"
+          @click="emit('peekStage')"
+        >
+          <lucide-icon icon="Eye" :size="13" aria-hidden="true" />
+          <span>暂隐看图</span>
+        </button>
       </div>
     </template>
 
@@ -685,6 +697,7 @@ const emit = defineEmits<{
   seekStoryboardSection: [section: MusicStoryboardSection];
   cycleStoryboardTransition: [sectionId: string];
   requestAudioPick: [];
+  peekStage: [];
 }>();
 
 const coverUploadInputRef = useTemplateRef<HTMLInputElement>('coverUploadInputRef');

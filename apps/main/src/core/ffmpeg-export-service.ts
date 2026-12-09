@@ -24,6 +24,7 @@ import type {
   ExportVideoEncoderKind,
 } from '@prism-reel/shared';
 
+import { getActiveExportDirectory } from './export-dir-service';
 import {
   buildFfmpegExportArgs,
   buildVideoEncoderArgs,
@@ -264,19 +265,14 @@ const cleanupExportFiles = async (tempAudioPath: string | null, partialOutputPat
 };
 
 /**
- * 弹出系统保存对话框供用户挑选 MP4 输出位置
+ * 弹出系统保存对话框供用户挑选 MP4 输出位置（默认定位至已配置的导出目录，Windows 优先 D:\prism-reel-download）
  */
 export const pickExportSavePath = async (
   win: BrowserWindow,
   options?: ExportPickSavePathOptions
 ): Promise<ExportPickSavePathResult> => {
   const safeName = sanitizeExportFileName(options?.suggestedFileName);
-  let defaultDir: string;
-  try {
-    defaultDir = app.getPath('videos');
-  } catch {
-    defaultDir = app.getPath('desktop');
-  }
+  const defaultDir = getActiveExportDirectory();
 
   const result = await dialog.showSaveDialog(win, {
     title: '导出高清 MP4 成片',
@@ -399,11 +395,7 @@ export const startExportSession = async (
     if (envDir && isAbsolute(envDir)) {
       defaultDir = normalize(envDir);
     } else {
-      try {
-        defaultDir = app.getPath('videos');
-      } catch {
-        defaultDir = tmpdir();
-      }
+      defaultDir = getActiveExportDirectory();
     }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const baseName = sanitizeExportFileName(options.suggestedFileName).replace(/\.mp4$/i, '');
