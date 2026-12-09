@@ -1,0 +1,209 @@
+.tune-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(412px, calc(100vw - 48px));
+  padding: 14px;
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-popover);
+
+  &__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  &__title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__title {
+    color: var(--text-color);
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+
+  &__sub {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+
+  &__close {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-hover);
+      color: var(--text-color);
+    }
+  }
+
+  &__section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  &__label {
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  &__mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  &__mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid var(--card-border-color);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      border-color var(--transition-fast),
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+
+    &:hover {
+      border-color: var(--border-strong);
+      color: var(--text-color);
+    }
+
+    &--active {
+      border-color: var(--color-primary-border);
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+  }
+
+  &__slider-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__slider-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__value {
+    color: var(--text-color);
+    font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__range {
+    width: 100%;
+    height: 4px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  &__palette-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__reset-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 0.72rem;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__palette-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  &__swatch-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 9px;
+    border: 1px solid var(--card-border-color);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    cursor: pointer;
+    transition: border-color var(--transition-fast);
+
+    &:hover {
+      border-color: var(--border-strong);
+    }
+  }
+
+  &__swatch-preview {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border: 1px solid rgb(255 255 255 / 18%);
+    border-radius: 6px;
+  }
+
+  &__swatch-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  &__swatch-name {
+    color: var(--text-color);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  &__swatch-hex {
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+  }
+
+  &__color-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+}

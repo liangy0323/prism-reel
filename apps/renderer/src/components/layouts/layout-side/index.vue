@@ -5,6 +5,10 @@
         <lucide-icon icon="LayoutDashboard" :size="16" aria-hidden="true" />
         <span class="layout-side__label">工作台</span>
       </router-link>
+      <router-link to="/music-visual" class="layout-side__item" active-class="layout-side__item--active">
+        <lucide-icon icon="Disc3" :size="16" aria-hidden="true" />
+        <span class="layout-side__label">音乐视效</span>
+      </router-link>
     </nav>
 
     <div class="layout-side__footer">

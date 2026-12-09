@@ -3,12 +3,42 @@ import type { UtilityProcess, WebContents } from 'electron';
 import { IPC_CHANNELS } from '@prism-reel/shared';
 
 import { AGENT_SERVICE_NAME } from '@/constants';
+import { getDecryptedModelCredentials } from '@/core/model-service';
+import type { AgentMainToWorkerMessage, AgentWorkerToMainMessage } from '@/types';
 import { getAgentWorkerPath } from '@/utils';
 
 /**
  * 当前运行中的导演进程，首次连接时创建，并在该进程退出后清空。
  */
 let agentProcess: UtilityProcess | null = null;
+
+/**
+ * 处理来自 UtilityProcess 的内部凭据解析请求（明文密钥仅经主进程与工作进程私有父端口在内存流转）
+ */
+const handleWorkerInternalMessage = (child: UtilityProcess, rawMessage: unknown): void => {
+  if (!rawMessage || typeof rawMessage !== 'object') {
+    return;
+  }
+
+  const message = rawMessage as Partial<AgentWorkerToMainMessage>;
+  if (message.type !== 'resolve-credentials' || typeof message.lookupId !== 'string') {
+    return;
+  }
+
+  let credentials: ReturnType<typeof getDecryptedModelCredentials>;
+  try {
+    credentials = getDecryptedModelCredentials(typeof message.modelId === 'string' ? message.modelId : null);
+  } catch {
+    credentials = null;
+  }
+
+  const reply: AgentMainToWorkerMessage = {
+    type: 'credentials-resolved',
+    lookupId: message.lookupId,
+    credentials,
+  };
+  child.postMessage(reply);
+};
 
 /**
  * 取得可复用的导演进程，首次调用时启动独立进程。子进程退出后，下次连接会重新创建。
@@ -22,6 +52,10 @@ const ensureAgentProcess = (): UtilityProcess => {
 
   const child = utilityProcess.fork(getAgentWorkerPath(), [], {
     serviceName: AGENT_SERVICE_NAME,
+  });
+
+  child.on('message', (message) => {
+    handleWorkerInternalMessage(child, message);
   });
 
   child.on('exit', () => {
@@ -44,7 +78,7 @@ export const connectAgentToRenderer = (webContents: WebContents): boolean => {
   const child = ensureAgentProcess();
   const { port1, port2 } = new MessageChannelMain();
 
-  child.postMessage({ type: 'init-port' }, [port1]);
+  child.postMessage({ type: 'init-port' } satisfies AgentMainToWorkerMessage, [port1]);
   webContents.postMessage(IPC_CHANNELS.AGENT_PORT, null, [port2]);
   return true;
 };

@@ -1,0 +1,128 @@
+import type { CSSProperties } from 'vue';
+import { DEFAULT_AUDIO_TRIM_RANGE, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
+import type {
+  MusicVisualAudioMeta,
+  MusicVisualSafeAreaPreset,
+  MusicVisualShaderId,
+  ThemePalette,
+} from '@prism-reel/shared';
+
+import type { ComposerAttachment } from '@/types';
+
+const SHADER_LABEL_MAP = new Map<MusicVisualShaderId, string>([
+  ...MUSIC_VISUAL_INSPIRATIONS.map((item): [MusicVisualShaderId, string] => [item.scene.shaderId, item.title]),
+  ['custom', 'AI 自定义着色器'],
+]);
+
+const SAFE_AREA_LABEL_MAP: Record<MusicVisualSafeAreaPreset, string> = {
+  none: '安全区',
+  douyin: '抖音安全区',
+  bilibili: 'B 站安全区',
+  xiaohongshu: '小红书安全区',
+};
+
+/**
+ * 解析着色器 ID 对应的中文展示名
+ *
+ * @param shaderId 场景着色器标识
+ */
+export const getShaderDisplayName = (shaderId: MusicVisualShaderId): string => {
+  return SHADER_LABEL_MAP.get(shaderId) ?? shaderId;
+};
+
+/**
+ * 解析安全区预设对应的中文短标签
+ *
+ * @param preset 平台安全区预设
+ */
+export const getSafeAreaDisplayName = (preset: MusicVisualSafeAreaPreset): string => {
+  return SAFE_AREA_LABEL_MAP[preset];
+};
+
+/**
+ * 将秒数格式化为 `MM:SS` 时间码，用于制作页底部时间轴与进度展示
+ *
+ * @param seconds 时间（秒）
+ */
+export const formatTimecode = (seconds: number): string => {
+  const safe = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
+/**
+ * 将时间戳格式化为克制的相对时间文本
+ *
+ * @param timestamp 毫秒级时间戳
+ */
+export const formatRelativeTime = (timestamp: number): string => {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) {
+    return '';
+  }
+
+  const diffMs = Math.max(0, Date.now() - timestamp);
+  const diffMinutes = Math.floor(diffMs / 60_000);
+  if (diffMinutes < 1) {
+    return '刚刚';
+  }
+  if (diffMinutes < 60) {
+    return `${diffMinutes} 分钟前`;
+  }
+
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) {
+    return `${diffHours} 小时前`;
+  }
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) {
+    return '昨天';
+  }
+  if (diffDays < 7) {
+    return `${diffDays} 天前`;
+  }
+
+  const date = new Date(timestamp);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+};
+
+/**
+ * 在尚未生成真实 WebGL2 截帧前，按场景色板构造克制的哑光预览底图样式
+ *
+ * @param palette 场景五色色板
+ */
+export const buildAmbientPreviewStyle = (palette: ThemePalette): CSSProperties => ({
+  backgroundColor: palette.bg,
+  backgroundImage: [
+    `radial-gradient(68% 68% at 24% 28%, ${palette.c1}88 0%, transparent 72%)`,
+    `radial-gradient(60% 62% at 78% 26%, ${palette.c2}70 0%, transparent 70%)`,
+    `radial-gradient(74% 64% at 54% 88%, ${palette.c3}99 0%, transparent 76%)`,
+  ].join(', '),
+});
+
+/**
+ * 从拖拽或选择的音频附件构造初始 MusicVisualAudioMeta，自动尝试按「歌手 - 歌名」拆分展示文案
+ *
+ * @param attachment 通用输入框或文件选择器提供的音频附件
+ * @param enable8D 当前是否默认开启 8D 环绕声场
+ */
+export const buildAudioMetaFromAttachment = (
+  attachment: ComposerAttachment,
+  enable8D: boolean
+): MusicVisualAudioMeta => {
+  const baseName = attachment.name.replace(/\.[^.]+$/, '').trim() || '未命名曲目';
+  const splitMatch = baseName.match(/^(.+?)\s*[-—–]\s*(.+)$/);
+
+  return {
+    fileName: attachment.name,
+    localPath: attachment.localPath,
+    durationSec: 0,
+    artist: splitMatch?.[1]?.trim() ?? '',
+    trackTitle: splitMatch?.[2]?.trim() ?? baseName,
+    trim: { ...DEFAULT_AUDIO_TRIM_RANGE },
+    enable8D,
+    panSpeedHz: 0.16,
+    reverbMix: 0.28,
+  };
+};

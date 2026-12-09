@@ -6,6 +6,7 @@ import {
   DEFAULT_THEME_MODE,
   IPC_CHANNELS,
   MODEL_PROVIDER_PRESETS,
+  MUSIC_VISUAL_INSPIRATIONS,
   THEME_BACKGROUND_COLORS,
 } from '../src';
 
@@ -24,7 +25,13 @@ describe('@prism-reel/shared barrel exports', () => {
     expect(IPC_CHANNELS.EXPORT_PORT).toBe('export:port');
     expect(IPC_CHANNELS.MODELS_LIST).toBe('models:list');
     expect(IPC_CHANNELS.MODELS_SAVE).toBe('models:save');
+    expect(IPC_CHANNELS.MUSIC_PROJECTS_CREATE).toBe('music:projects:create');
+    expect(IPC_CHANNELS.MUSIC_TEMPLATES_SAVE).toBe('music:templates:save');
+    expect(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES).toBe('music:director:list-messages');
+    expect(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE).toBe('music:director:append-message');
+    expect(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES).toBe('music:director:clear-messages');
     expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'deepseek')).toBe(true);
     expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'qwen')).toBe(true);
+    expect(MUSIC_VISUAL_INSPIRATIONS.length).toBe(6);
   });
 });

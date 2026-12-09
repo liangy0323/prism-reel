@@ -11,7 +11,7 @@ const DATABASE_FILENAME = 'prism-reel.db';
 /**
  * 当前数据库 Schema 版本号，后续新增项目表或会话表时在此按序增量迁移
  */
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 3;
 
 let databaseInstance: DatabaseSync | null = null;
 
@@ -53,6 +53,63 @@ const applySchemaMigrations = (db: DatabaseSync): void => {
 
       CREATE INDEX IF NOT EXISTS idx_ai_models_default_updated
         ON ai_models (is_default DESC, updated_at DESC);
+    `);
+    db.exec('PRAGMA user_version = 1');
+  }
+
+  if (version < 2) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS music_projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        scene_json TEXT NOT NULL,
+        audio_json TEXT NOT NULL DEFAULT '',
+        lyrics_json TEXT NOT NULL DEFAULT '[]',
+        cover_data_url TEXT NOT NULL DEFAULT '',
+        last_model_id TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_music_projects_updated
+        ON music_projects (updated_at DESC, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS music_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        scene_json TEXT NOT NULL,
+        enable_8d INTEGER NOT NULL DEFAULT 0,
+        cover_data_url TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_music_templates_updated
+        ON music_templates (updated_at DESC, created_at DESC);
+    `);
+    db.exec('PRAGMA user_version = 2');
+  }
+
+  if (version < 3) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS music_director_messages (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        reasoning TEXT NOT NULL DEFAULT '',
+        version_label TEXT NOT NULL DEFAULT '',
+        version_title TEXT NOT NULL DEFAULT '',
+        scene_snapshot_json TEXT NOT NULL DEFAULT '',
+        shader_status TEXT NOT NULL DEFAULT 'none',
+        model_name TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES music_projects (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_music_director_project_created
+        ON music_director_messages (project_id, created_at ASC);
     `);
     db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
   }

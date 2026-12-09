@@ -1,4 +1,5 @@
 import type { PORT_BRIDGE_TAG } from '../../constants/modules/ipc';
+import type { MusicDirectorScenePatch, MusicVisualScene } from './music-visual';
 import type { ScenePatch, SceneSpec } from './scene';
 
 /**
@@ -22,7 +23,7 @@ export interface PortBridgeWindowMessage {
 export type ExportRendererMessage =
   | {
       /**
-       * 单帧原始像素数据（buffer 必须通过 Transferable 零拷贝移交）
+       * 单帧原始 RGBA 二进制像素数据（经 MessagePort 原生二进制通道投递，禁止 Base64/JSON 编码）
        */
       type: 'frame';
       /**
@@ -77,6 +78,12 @@ export type ExportMainMessage =
     }
   | {
       /**
+       * 全部原始帧已送入 FFmpeg，正在进行音视频封装与 faststart 索引写入
+       */
+      type: 'finalizing';
+    }
+  | {
+      /**
        * 视频合成导出完成
        */
       type: 'done';
@@ -88,6 +95,10 @@ export type ExportMainMessage =
        * 总耗时（毫秒）
        */
       durationMs: number;
+      /**
+       * 输出 MP4 文件体积（字节）
+       */
+      fileSizeBytes: number;
     }
   | {
       /**
@@ -99,6 +110,56 @@ export type ExportMainMessage =
        */
       message: string;
     };
+
+/**
+ * 发往 AI 导演的精简历史消息上下文条目
+ */
+export interface AgentChatHistoryTurn {
+  /**
+   * 发言角色
+   */
+  role: 'user' | 'assistant';
+
+  /**
+   * 文本内容
+   */
+  content: string;
+}
+
+/**
+ * 音乐视效 AI 导演请求的曲目氛围上下文（纯轻量化元数据，绝不包含音频二进制）
+ */
+export interface AgentMusicAudioContext {
+  /**
+   * 曲目主标题
+   */
+  trackTitle: string;
+
+  /**
+   * 歌手或创作者名
+   */
+  artist: string;
+
+  /**
+   * 音频时长（秒）
+   */
+  durationSec: number;
+
+  /**
+   * 估算曲目速度（BPM）
+   */
+  bpm: number;
+
+  /**
+   * 是否开启 8D 环绕
+   */
+  enable8D: boolean;
+
+  /**
+   * 可选精选 3~4 句代表性歌词摘要，帮助 AI 理解歌曲意境
+   */
+  lyricSnippet?: string;
+}
 
 /**
  * 渲染进程经直连 MessagePort 发送给 AI 导演进程的消息协议
@@ -116,21 +177,74 @@ export type AgentClientMessage =
     }
   | {
       /**
-       * 向 AI 导演下发自然语言编排指令
+       * 通用场景编排指令（保留向后兼容）
        */
       type: 'direct';
+      requestId: string;
+      prompt: string;
+      currentScene: SceneSpec;
+    }
+  | {
       /**
-       * 本次请求唯一 ID，用于关联流式分片与结果
+       * 向音乐视效 AI 导演下发自然语言场景与自定义 WebGL2 着色器指令
        */
+      type: 'music-direct';
       requestId: string;
       /**
-       * 用户输入的导演指令文本
+       * 用户选用的本地模型配置 ID；为空时由主进程自动解析默认模型
+       */
+      modelId: string | null;
+      /**
+       * 本轮用户输入指令
        */
       prompt: string;
       /**
+       * 最近若干轮对话历史上下文
+       */
+      history: AgentChatHistoryTurn[];
+      /**
        * 当前舞台完整场景快照
        */
-      currentScene: SceneSpec;
+      currentScene: MusicVisualScene;
+      /**
+       * 当前曲目与声场精简上下文
+       */
+      audioContext: AgentMusicAudioContext;
+    }
+  | {
+      /**
+       * 自定义 GLSL 编译报错后的静默自动修复请求
+       */
+      type: 'music-repair';
+      requestId: string;
+      modelId: string | null;
+      /**
+       * 触发该着色器生成的用户原始指令
+       */
+      originalPrompt: string;
+      /**
+       * 上一次编译失败的完整 GLSL 300 es 片段着色器源码
+       */
+      failedShader: string;
+      /**
+       * WebGL2 编译器返回的具体错误日志
+       */
+      compileError: string;
+      /**
+       * 当前第几次自愈尝试（从 1 开始）
+       */
+      attempt: number;
+      /**
+       * 当前舞台完整场景快照
+       */
+      currentScene: MusicVisualScene;
+    }
+  | {
+      /**
+       * 主动中止正在进行中的流式生成请求
+       */
+      type: 'cancel';
+      requestId: string;
     };
 
 /**
@@ -138,68 +252,76 @@ export type AgentClientMessage =
  */
 export type AgentServerMessage =
   | {
-      /**
-       * 连通性探针响应
-       */
       type: 'pong';
-      /**
-       * 服务端响应时间戳
-       */
       timestamp: number;
-      /**
-       * 导演模块版本号
-       */
       agentVersion: string;
+    }
+  | {
+      /**
+       * 阶段进度状态提示（如连接模型、编译自检中）
+       */
+      type: 'status';
+      requestId: string;
+      message: string;
+      modelName?: string;
+    }
+  | {
+      /**
+       * 思考链增量文本（适配 DeepSeek Reasoner 等推理模型）
+       */
+      type: 'reasoning-delta';
+      requestId: string;
+      chunk: string;
     }
   | {
       /**
        * 自然语言流式回复分片
        */
       type: 'text-delta';
-      /**
-       * 对应的请求 ID
-       */
       requestId: string;
-      /**
-       * 增量文本片段
-       */
       chunk: string;
     }
   | {
       /**
-       * 导演产出的结构化场景更新补丁
+       * 通用导演产出的结构化场景更新补丁（保留向后兼容）
        */
       type: 'scene-patch';
+      requestId: string;
+      patch: ScenePatch;
+    }
+  | {
       /**
-       * 对应的请求 ID
+       * 音乐视效 AI 导演最终产出的结构化场景与自定义 GLSL 补丁
        */
+      type: 'music-result';
       requestId: string;
       /**
-       * 待合并到舞台的场景补丁
+       * 清洗后的纯中文创意说明文本（不含原始 JSON/GLSL 代码块）
        */
-      patch: ScenePatch;
+      replyText: string;
+      /**
+       * 解析并校验后的结构化场景补丁；纯问答时可为 null
+       */
+      patch: MusicDirectorScenePatch | null;
+      /**
+       * 实际执行的模型展示名
+       */
+      modelName: string;
     }
   | {
       /**
        * 当前请求流式输出结束
        */
       type: 'done';
-      /**
-       * 对应的请求 ID
-       */
       requestId: string;
+      aborted?: boolean;
     }
   | {
       /**
        * 请求处理失败
        */
       type: 'error';
-      /**
-       * 可选的关联请求 ID
-       */
       requestId?: string;
-      /**
-       * 可读错误描述
-       */
+      code?: 'NO_MODEL' | 'AUTH_ERROR' | 'NETWORK_ERROR' | 'ABORTED' | 'UNKNOWN';
       message: string;
     };

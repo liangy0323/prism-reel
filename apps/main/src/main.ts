@@ -3,6 +3,7 @@ import { app, BrowserWindow } from 'electron';
 import { disposeAgentProcess } from '@/agent';
 import { DEV_APP_USER_MODEL_ID, PROD_APP_USER_MODEL_ID } from '@/constants';
 import { closeDatabase } from '@/core/database-service';
+import { disposeActiveExport } from '@/core/ffmpeg-export-service';
 import { createMainWindow, getMainWindow } from '@/core/window-manager';
 import { registerIpcHandlers } from '@/ipc';
 import { isDev } from '@/utils';
@@ -26,6 +27,7 @@ if (!gotTheLock) {
   });
 
   app.on('before-quit', () => {
+    disposeActiveExport();
     disposeAgentProcess();
     closeDatabase();
   });

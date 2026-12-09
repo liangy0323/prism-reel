@@ -306,11 +306,19 @@ export const setDefaultModelProfile = (rawId: unknown): ModelProfile[] => {
 /**
  * 读取指定模型的解密凭据，仅供主进程向 AI 导演 UtilityProcess 注入内存使用
  *
- * @param id 模型配置唯一 ID
+ * @param id 模型配置唯一 ID；传入空值或未命中时自动回退当前默认模型
  */
-export const getDecryptedModelCredentials = (id: string): ResolvedModelCredentials | null => {
+export const getDecryptedModelCredentials = (id?: string | null): ResolvedModelCredentials | null => {
   const db = getDatabase();
-  const row = findModelRowById(db, id);
+  let row = typeof id === 'string' && id.trim() ? findModelRowById(db, id.trim()) : null;
+
+  if (!row) {
+    const rawDefault = db
+      .prepare('SELECT * FROM ai_models ORDER BY is_default DESC, updated_at DESC, created_at DESC LIMIT 1')
+      .get() as Record<string, unknown> | undefined;
+    row = rawDefault ? parseModelProfileRow(rawDefault) : null;
+  }
+
   if (!row) {
     return null;
   }

@@ -39,3 +39,6 @@ components.d.ts
 *.mp4
 *.mov
 *.webm
+
+# Local docs
+/docs/**/local-*

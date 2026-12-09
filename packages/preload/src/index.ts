@@ -76,8 +76,10 @@ const bridge: IpcBridge = {
    * 视频导出控制
    */
   export: {
+    pickSavePath: (options) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PICK_SAVE_PATH, options),
     start: (options) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_START, options),
     cancel: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_CANCEL),
+    revealFile: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_REVEAL_FILE, filePath),
   },
 
   /**
@@ -95,6 +97,25 @@ const bridge: IpcBridge = {
     save: (input) => ipcRenderer.invoke(IPC_CHANNELS.MODELS_SAVE, input),
     delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.MODELS_DELETE, id),
     setDefault: (id) => ipcRenderer.invoke(IPC_CHANNELS.MODELS_SET_DEFAULT, id),
+  },
+
+  /**
+   * 音乐视效项目与个人模板持久化
+   */
+  musicVisual: {
+    listProjects: () => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_PROJECTS_LIST),
+    getProject: (id) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_PROJECTS_GET, id),
+    createProject: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_PROJECTS_CREATE, input),
+    updateProject: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_PROJECTS_UPDATE, input),
+    deleteProject: (id) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_PROJECTS_DELETE, id),
+    listTemplates: () => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_TEMPLATES_LIST),
+    saveTemplate: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_TEMPLATES_SAVE, input),
+    deleteTemplate: (id) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_TEMPLATES_DELETE, id),
+    readAudioFile: (localPath) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_AUDIO_READ, localPath),
+    resolveLyrics: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_LYRICS_RESOLVE, input),
+    listDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES, projectId),
+    appendDirectorMessage: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE, input),
+    clearDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES, projectId),
   },
 };
 

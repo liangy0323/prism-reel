@@ -1,0 +1,43 @@
+import { IPC_CHANNELS } from '@prism-reel/shared';
+
+import { readLocalAudioFile, resolveMusicLyrics } from '@/core/music-audio-service';
+import {
+  appendMusicDirectorMessage,
+  clearMusicDirectorMessages,
+  createMusicProject,
+  deleteMusicProject,
+  deleteMusicTemplate,
+  getMusicProject,
+  listMusicDirectorMessages,
+  listMusicProjects,
+  listMusicTemplates,
+  saveMusicTemplate,
+  updateMusicProject,
+} from '@/core/music-project-service';
+
+import { handleRendererRequest } from '../renderer';
+
+/**
+ * 注册音乐视效项目、个人模板、本地音频读取、自动歌词与 AI 导演历史消息的 IPC 处理器
+ */
+export const registerMusicVisualHandlers = (): void => {
+  handleRendererRequest(IPC_CHANNELS.MUSIC_PROJECTS_LIST, () => listMusicProjects());
+  handleRendererRequest(IPC_CHANNELS.MUSIC_PROJECTS_GET, (_win, id: unknown) => getMusicProject(id));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_PROJECTS_CREATE, (_win, input: unknown) => createMusicProject(input));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_PROJECTS_UPDATE, (_win, input: unknown) => updateMusicProject(input));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_PROJECTS_DELETE, (_win, id: unknown) => deleteMusicProject(id));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_TEMPLATES_LIST, () => listMusicTemplates());
+  handleRendererRequest(IPC_CHANNELS.MUSIC_TEMPLATES_SAVE, (_win, input: unknown) => saveMusicTemplate(input));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_TEMPLATES_DELETE, (_win, id: unknown) => deleteMusicTemplate(id));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_AUDIO_READ, (_win, localPath: unknown) => readLocalAudioFile(localPath));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_LYRICS_RESOLVE, (_win, input: unknown) => resolveMusicLyrics(input));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES, (_win, projectId: unknown) =>
+    listMusicDirectorMessages(projectId)
+  );
+  handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE, (_win, input: unknown) =>
+    appendMusicDirectorMessage(input)
+  );
+  handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES, (_win, projectId: unknown) =>
+    clearMusicDirectorMessages(projectId)
+  );
+};

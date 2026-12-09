@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
 
 import { dashboard } from './modules/dashboard';
+import { musicVisual } from './modules/music-visual';
 
 import type { RouteRecordRaw } from 'vue-router';
 
@@ -13,7 +14,7 @@ const routes: RouteRecordRaw[] = [
     name: 'WorkspaceLayout',
     component: () => import('@/layouts/index.vue'),
     redirect: '/dashboard',
-    children: [dashboard],
+    children: [dashboard, musicVisual],
   },
 ];
 

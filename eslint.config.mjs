@@ -235,7 +235,12 @@ export default ts.config(
    * 架构边界守卫 #4：Agent UtilityProcess 工作入口保持纯 Node 运行时，禁止引入 electron
    */
   {
-    files: ['apps/main/src/agent/worker.ts', 'apps/main/src/agent/mastra/**/*.ts'],
+    files: [
+      'apps/main/src/agent/worker.ts',
+      'apps/main/src/agent/modules/director-prompt.ts',
+      'apps/main/src/agent/modules/llm-stream.ts',
+      'apps/main/src/agent/mastra/**/*.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

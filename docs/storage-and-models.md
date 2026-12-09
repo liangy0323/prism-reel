@@ -8,11 +8,11 @@
 
 PrismReel 坚持 **100% 开源本地优先、零外部数据库、零原生 C++ 编译依赖** 原则，主进程按读写时机与数据结构复杂度将本地持久化分为两层：
 
-| 存储层                       | 文件位置（`app.getPath('userData')`） | 技术实现                                        | 适用场景                                                         |
-| ---------------------------- | ------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| **轻量首帧配置**             | `config.json`                         | `electron-store`                                | 启动前同步读取的简单偏好（如 `themeMode`，用于冷启动零白屏底色） |
-| **结构化业务与模型数据库**   | `prism-reel.db`                       | **Electron 45 内置 Node 24 原生 `node:sqlite`** | AI 模型配置（`ai_models`），以及后续本地项目、模板与会话历史表   |
-| **敏感凭据加密（BYOK Key）** | 仅存密文至 `prism-reel.db`            | Electron `safeStorage`（DPAPI / Keychain 等）   | 所有第三方模型 API Key 必须先经系统级安全存储加密后再落库        |
+| 存储层                       | 文件位置（`app.getPath('userData')`） | 技术实现                                        | 适用场景                                                                                                        |
+| ---------------------------- | ------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **轻量首帧配置**             | `config.json`                         | `electron-store`                                | 启动前同步读取的简单偏好（如 `themeMode`，用于冷启动零白屏底色）                                                |
+| **结构化业务与模型数据库**   | `prism-reel.db`                       | **Electron 45 内置 Node 24 原生 `node:sqlite`** | AI 模型配置（`ai_models`）、音乐视效项目（`music_projects`）与个人模板（`music_templates`），以及后续会话历史表 |
+| **敏感凭据加密（BYOK Key）** | 仅存密文至 `prism-reel.db`            | Electron `safeStorage`（DPAPI / Keychain 等）   | 所有第三方模型 API Key 必须先经系统级安全存储加密后再落库                                                       |
 
 ### 为什么选择内置 `node:sqlite`？
 
@@ -53,6 +53,35 @@ CREATE INDEX IF NOT EXISTS idx_ai_models_default_updated
 3. 删除当前默认模型且仍有其余模型时，自动将最近更新的一条提升为新默认模型。
 4. 编辑已有模型时，若未填写新 `apiKey` 且未显式勾选清除密钥，保留既有 `api_key_encrypted` 与 `api_key_hint`。
 
+### `v2`：`music_projects` 与 `music_templates` 表
+
+```sql
+CREATE TABLE IF NOT EXISTS music_projects (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  scene_json TEXT NOT NULL,
+  audio_json TEXT NOT NULL DEFAULT '',
+  lyrics_json TEXT NOT NULL DEFAULT '[]',
+  cover_data_url TEXT NOT NULL DEFAULT '',
+  last_model_id TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS music_templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  scene_json TEXT NOT NULL,
+  enable_8d INTEGER NOT NULL DEFAULT 0,
+  cover_data_url TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+```
+
+由 [music-project-service.ts](../apps/main/src/core/music-project-service.ts) 对所有写入载荷做边界校验（画幅、着色器标识、色板色值、数值区间与封面体积上限），历史或异常 JSON 读取时安全回退默认值，不阻塞工作台列表加载。
+
 ---
 
 ## 3. BYOK 密钥安全红线
@@ -78,12 +107,12 @@ flowchart LR
     Service --> DB["database-service.ts (node:sqlite)"]
 ```
 
-| 职责                      | 关键文件                                                                                                                                                                                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 共享类型、厂商预设与通道  | [model.ts (types)](../packages/shared/src/types/modules/model.ts) · [model.ts (constants)](../packages/shared/src/constants/modules/model.ts) · [ipc.ts](../packages/shared/src/constants/modules/ipc.ts)                                          |
-| 安全 Preload 桥接         | [packages/preload/src/index.ts](../packages/preload/src/index.ts)                                                                                                                                                                                  |
-| 主进程 SQLite、加密与服务 | [database-service.ts](../apps/main/src/core/database-service.ts) · [secret-service.ts](../apps/main/src/core/secret-service.ts) · [model-service.ts](../apps/main/src/core/model-service.ts)                                                       |
-| 主进程 IPC 注册           | [models.ts (ipc)](../apps/main/src/ipc/modules/models.ts) · [ipc/index.ts](../apps/main/src/ipc/index.ts)                                                                                                                                          |
-| 渲染端状态与通用零件      | [models.ts (store)](../apps/renderer/src/stores/modules/models.ts) · [settings-dialog](../apps/renderer/src/components/business/settings-dialog/index.vue) · [prompt-composer](../apps/renderer/src/components/business/prompt-composer/index.vue) |
+| 职责                      | 关键文件                                                                                                                                                                                                                                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 共享类型、厂商预设与通道  | [model.ts (types)](../packages/shared/src/types/modules/model.ts) · [model.ts (constants)](../packages/shared/src/constants/modules/model.ts) · [ipc.ts](../packages/shared/src/constants/modules/ipc.ts)                                                                                                                           |
+| 安全 Preload 桥接         | [packages/preload/src/index.ts](../packages/preload/src/index.ts)                                                                                                                                                                                                                                                                   |
+| 主进程 SQLite、加密与服务 | [database-service.ts](../apps/main/src/core/database-service.ts) · [secret-service.ts](../apps/main/src/core/secret-service.ts) · [model-service.ts](../apps/main/src/core/model-service.ts) · [music-project-service.ts](../apps/main/src/core/music-project-service.ts)                                                           |
+| 主进程 IPC 注册           | [models.ts (ipc)](../apps/main/src/ipc/modules/models.ts) · [music-visual.ts (ipc)](../apps/main/src/ipc/modules/music-visual.ts) · [ipc/index.ts](../apps/main/src/ipc/index.ts)                                                                                                                                                   |
+| 渲染端状态与通用零件      | [models.ts (store)](../apps/renderer/src/stores/modules/models.ts) · [music-visual.ts (store)](../apps/renderer/src/stores/modules/music-visual.ts) · [settings-dialog](../apps/renderer/src/components/business/settings-dialog/index.vue) · [prompt-composer](../apps/renderer/src/components/business/prompt-composer/index.vue) |
 
 > 纯浏览器调试模式（无 `window.electronAPI`）下，`useModelStore` 仅在当前页面会话内存中维护临时副本以便调试界面，刷新即重置，同样不落盘任何密钥。

@@ -6,12 +6,14 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc && tsc-alias",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && node --test tests/unit/*.test.mjs"
   },
   "dependencies": {
     "@prism-reel/preload": "workspace:*",
     "@prism-reel/shared": "workspace:*",
-    "electron-store": "catalog:"
+    "electron-store": "catalog:",
+    "ffmpeg-static": "catalog:"
   },
   "devDependencies": {
     "electron": "catalog:",

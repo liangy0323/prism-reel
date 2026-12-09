@@ -1,0 +1,102 @@
+import type { MusicVisualScene } from '@prism-reel/shared';
+
+import { WebGLShaderRenderer } from './shader-renderer';
+
+/**
+ * 离屏缩略图默认截帧时间（不同场景挑最佳视觉构图相位）
+ */
+const DEFAULT_SCENE_CAPTURE_TIME: Record<string, number> = {
+  'ocean-glow': 7.4,
+  'prism-aurora': 9.2,
+  'rain-glass': 11.4,
+  'vinyl-orbit': 6.2,
+  'sonic-terrain': 7.8,
+  'spectrum-matrix': 6.8,
+};
+
+const MAX_THUMBNAIL_CACHE_ENTRIES = 48;
+
+let offscreenRenderer: WebGLShaderRenderer | null = null;
+const thumbnailCache = new Map<string, string>();
+
+/**
+ * 获取或懒创建单例离屏 WebGL2 缩略图渲染器，避免每张卡片独立占用 WebGL 上下文
+ */
+const getOffscreenRenderer = (): WebGLShaderRenderer | null => {
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  if (!offscreenRenderer) {
+    const canvas = document.createElement('canvas');
+    offscreenRenderer = new WebGLShaderRenderer(canvas, true);
+  }
+
+  return offscreenRenderer.isSupported ? offscreenRenderer : null;
+};
+
+/**
+ * 计算自定义着色器源码的轻量级 32 位哈希，避免相同长度的不同 GLSL 命中旧缩略图缓存
+ */
+const hashShaderSource = (source: string): string => {
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i += 1) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${source.length}-${(hash >>> 0).toString(36)}`;
+};
+
+/**
+ * 构造场景缩略图缓存键，色板或着色器变更后自动失效重绘
+ */
+const buildCacheKey = (scene: MusicVisualScene, width: number, height: number): string => {
+  const { palette } = scene;
+  const customSig =
+    scene.shaderId === 'custom' && scene.customFragmentShader ? hashShaderSource(scene.customFragmentShader) : '0';
+  return `${scene.shaderId}:${customSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
+};
+
+/**
+ * 为指定音乐视效场景生成真实 WebGL2 离屏截帧 Data URL，并按场景特征做内存缓存
+ *
+ * @param scene 音乐视效场景配置
+ * @param width 截帧像素宽度，默认 640px 保证高清屏锐利清晰
+ * @param height 截帧像素高度，默认 400px（16:10 画廊比例）
+ */
+export const renderSceneThumbnail = (scene: MusicVisualScene, width = 640, height = 400): string => {
+  const key = buildCacheKey(scene, width, height);
+  const cached = thumbnailCache.get(key);
+  if (cached) {
+    return cached;
+  }
+
+  const renderer = getOffscreenRenderer();
+  if (!renderer) {
+    return '';
+  }
+
+  const timeSec = DEFAULT_SCENE_CAPTURE_TIME[scene.shaderId] ?? 7.4;
+  const dataUrl = renderer.captureThumbnail(scene, width, height, timeSec);
+  if (!dataUrl) {
+    return '';
+  }
+
+  if (thumbnailCache.size >= MAX_THUMBNAIL_CACHE_ENTRIES) {
+    const oldestKey = thumbnailCache.keys().next().value;
+    if (oldestKey) {
+      thumbnailCache.delete(oldestKey);
+    }
+  }
+  thumbnailCache.set(key, dataUrl);
+  return dataUrl;
+};
+
+/**
+ * 释放离屏缩略图渲染器与缓存（供应用销毁或测试清理使用）
+ */
+export const disposeThumbnailRenderer = (): void => {
+  offscreenRenderer?.dispose();
+  offscreenRenderer = null;
+  thumbnailCache.clear();
+};

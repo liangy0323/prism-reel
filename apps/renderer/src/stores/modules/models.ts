@@ -2,6 +2,8 @@ import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import type { ModelProfile, SaveModelProfileInput } from '@prism-reel/shared';
 
+import { toIpcPayload } from '@/utils';
+
 /**
  * 在非 Electron 纯浏览器预览态下生成脱敏掩码（仅驻内存，严禁写入 localStorage）
  */
@@ -115,7 +117,7 @@ export const useModelStore = defineStore('models', () => {
     try {
       const modelsApi = window.electronAPI?.models;
       if (modelsApi) {
-        const saved = await modelsApi.save(input);
+        const saved = await modelsApi.save(toIpcPayload(input));
         const list = await modelsApi.list();
         modelList.value = list;
         isLoaded.value = true;

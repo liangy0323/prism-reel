@@ -45,6 +45,11 @@ export const IPC_CHANNELS = {
   WINDOW_CLOSE: 'window:close',
 
   /**
+   * 弹出系统保存对话框选择 MP4 成片输出路径
+   */
+  EXPORT_PICK_SAVE_PATH: 'export:pick-save-path',
+
+  /**
    * 启动视频导出任务
    */
   EXPORT_START: 'export:start',
@@ -53,6 +58,11 @@ export const IPC_CHANNELS = {
    * 取消进行中的视频导出任务
    */
   EXPORT_CANCEL: 'export:cancel',
+
+  /**
+   * 在系统文件管理器中定位已导出的成片文件
+   */
+  EXPORT_REVEAL_FILE: 'export:reveal-file',
 
   /**
    * 主进程向渲染进程传递导出专用 MessagePort 的通道
@@ -88,6 +98,71 @@ export const IPC_CHANNELS = {
    * 将指定 ID 设为工作台默认模型并返回刷新后的模型列表
    */
   MODELS_SET_DEFAULT: 'models:set-default',
+
+  /**
+   * 读取本地 SQLite 全部音乐视效项目列表
+   */
+  MUSIC_PROJECTS_LIST: 'music:projects:list',
+
+  /**
+   * 按 ID 读取单条音乐视效项目详情
+   */
+  MUSIC_PROJECTS_GET: 'music:projects:get',
+
+  /**
+   * 新建一条本地音乐视效项目
+   */
+  MUSIC_PROJECTS_CREATE: 'music:projects:create',
+
+  /**
+   * 增量更新本地音乐视效项目
+   */
+  MUSIC_PROJECTS_UPDATE: 'music:projects:update',
+
+  /**
+   * 删除指定 ID 的本地音乐视效项目
+   */
+  MUSIC_PROJECTS_DELETE: 'music:projects:delete',
+
+  /**
+   * 读取全部个人保存的音乐视效模板
+   */
+  MUSIC_TEMPLATES_LIST: 'music:templates:list',
+
+  /**
+   * 新增或更新一条音乐视效模板
+   */
+  MUSIC_TEMPLATES_SAVE: 'music:templates:save',
+
+  /**
+   * 删除指定 ID 的音乐视效模板
+   */
+  MUSIC_TEMPLATES_DELETE: 'music:templates:delete',
+
+  /**
+   * 安全读取白名单本地音频文件字节流（供重新打开项目时自动恢复真实波形与播放）
+   */
+  MUSIC_AUDIO_READ: 'music:audio:read',
+
+  /**
+   * 触发三级单语歌词与音频元数据自动解析（音频内嵌标签 / 同名 .lrc / 免费 LRCLIB）
+   */
+  MUSIC_LYRICS_RESOLVE: 'music:lyrics:resolve',
+
+  /**
+   * 读取指定音乐视效项目的 AI 导演历史对话与版本记录
+   */
+  MUSIC_DIRECTOR_LIST_MESSAGES: 'music:director:list-messages',
+
+  /**
+   * 追加一条音乐视效 AI 导演对话或版本快照记录
+   */
+  MUSIC_DIRECTOR_APPEND_MESSAGE: 'music:director:append-message',
+
+  /**
+   * 清空指定音乐视效项目的 AI 导演对话记录
+   */
+  MUSIC_DIRECTOR_CLEAR_MESSAGES: 'music:director:clear-messages',
 } as const;
 
 /**
