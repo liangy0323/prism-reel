@@ -196,6 +196,7 @@
             :artist="liveArtist"
             :channel-watermark="liveScene.channelWatermark"
             :lyric-style="liveScene.lyricStyle"
+            :lyric-scale="liveScene.lyricScale ?? DEFAULT_LYRIC_SCALE"
             :lyric-offset-sec="liveScene.lyricOffsetSec"
             :lyrics="liveLyrics"
             :is-resolving-lyrics="isResolvingLyrics"
@@ -204,6 +205,7 @@
             @update:artist="handleUpdateArtist"
             @update:channel-watermark="handleUpdateChannelWatermark"
             @update:lyric-style="handleUpdateLyricStyle"
+            @update:lyric-scale="handleUpdateLyricScale"
             @update:lyric-offset-sec="handleUpdateLyricOffset"
             @update:lyrics="handleUpdateLyrics"
             @auto-match="handleManualAutoMatchLyrics"
@@ -479,6 +481,7 @@ import { storeToRefs } from 'pinia';
 import {
   DEFAULT_AUDIO_FX_INTENSITY,
   DEFAULT_AUDIO_TRIM_RANGE,
+  DEFAULT_LYRIC_SCALE,
   DEFAULT_MUSIC_VISUAL_SCENE,
   DEFAULT_SLOWED_PLAYBACK_RATE,
   MUSIC_AUDIO_ACCEPT_RULES,
@@ -2453,6 +2456,19 @@ const handleUpdateLyricOffset = (lyricOffsetSec: number): void => {
   const nextScene: MusicVisualScene = {
     ...cloneSceneDraft(liveScene.value),
     lyricOffsetSec,
+  };
+  liveScene.value = nextScene;
+  requestStaticRedraw();
+  scheduleDebouncedSave({ scene: nextScene });
+};
+
+/**
+ * 调整歌词字号缩放倍率并实时重绘，同步防抖持久化到本地 SQLite
+ */
+const handleUpdateLyricScale = (lyricScale: number): void => {
+  const nextScene: MusicVisualScene = {
+    ...cloneSceneDraft(liveScene.value),
+    lyricScale,
   };
   liveScene.value = nextScene;
   requestStaticRedraw();

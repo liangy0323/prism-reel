@@ -269,7 +269,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
@@ -295,6 +295,7 @@ import {
   formatRelativeTime,
   getShaderDisplayName,
 } from '../../utils/format-helpers';
+import { getStaticInspirationThumb, INSPIRATION_THUMB_MAP } from '../../utils/inspiration-thumbs';
 
 /**
  * 起始页下半区资源标签类型
@@ -321,7 +322,10 @@ const draftAttachments = ref<ComposerAttachment[]>([]);
 const activeTab = ref<LibraryTabId>('inspirations');
 const pendingDeleteProjectId = ref<string | null>(null);
 const pendingDeleteTemplateId = ref<string | null>(null);
-const inspirationThumbs = shallowRef<Record<string, string>>({});
+const inspirationThumbs = INSPIRATION_THUMB_MAP;
+const asyncThumbMap = shallowRef<Record<string, string>>({});
+let thumbHydrationRaf = 0;
+let thumbHydrationSeq = 0;
 
 const activeTabDescription = computed(() => {
   if (activeTab.value === 'inspirations') {
@@ -334,18 +338,90 @@ const activeTabDescription = computed(() => {
 });
 
 /**
- * 为尚未持久化封面截图的项目实时生成真实 WebGL2 缩略图
+ * 取消挂起中的分帧离屏缩略图补齐任务
  */
-const resolveProjectThumb = (project: MusicVisualProject): string => {
-  return project.coverDataUrl || renderSceneThumbnail(project.scene);
+const cancelPendingThumbHydration = (): void => {
+  thumbHydrationSeq += 1;
+  if (thumbHydrationRaf !== 0) {
+    cancelAnimationFrame(thumbHydrationRaf);
+    thumbHydrationRaf = 0;
+  }
 };
 
 /**
- * 为尚未持久化封面截图的个人模板实时生成真实 WebGL2 缩略图
+ * 按帧异步补齐缺省封面的自定义或旧版着色器缩略图，严禁在模板渲染或首屏挂载期间同步阻塞主线程
+ */
+const scheduleMissingThumbs = (items: ReadonlyArray<{ id: string; scene: MusicVisualScene }>): void => {
+  cancelPendingThumbHydration();
+  const pending = items.filter((item) => !asyncThumbMap.value[item.id]);
+  if (pending.length === 0) {
+    return;
+  }
+
+  const seq = thumbHydrationSeq;
+  let index = 0;
+
+  const step = (): void => {
+    if (seq !== thumbHydrationSeq || index >= pending.length) {
+      thumbHydrationRaf = 0;
+      return;
+    }
+    const target = pending[index]!;
+    index += 1;
+    const dataUrl = renderSceneThumbnail(target.scene, 480, 270);
+    if (dataUrl && seq === thumbHydrationSeq) {
+      asyncThumbMap.value = {
+        ...asyncThumbMap.value,
+        [target.id]: dataUrl,
+      };
+    }
+    if (index < pending.length && seq === thumbHydrationSeq) {
+      thumbHydrationRaf = requestAnimationFrame(step);
+    } else {
+      thumbHydrationRaf = 0;
+    }
+  };
+
+  thumbHydrationRaf = requestAnimationFrame(step);
+};
+
+/**
+ * 解析项目卡片缩略图：优先已持久化封面，其次复用预烘焙流派实景图与异步补齐缓存，零同步 WebGL 阻塞
+ */
+const resolveProjectThumb = (project: MusicVisualProject): string => {
+  return project.coverDataUrl || asyncThumbMap.value[project.id] || getStaticInspirationThumb(project.scene.shaderId);
+};
+
+/**
+ * 解析个人模板卡片缩略图：优先已持久化封面，其次复用预烘焙流派实景图与异步补齐缓存，零同步 WebGL 阻塞
  */
 const resolveTemplateThumb = (template: MusicVisualTemplate): string => {
-  return template.coverDataUrl || renderSceneThumbnail(template.scene);
+  return (
+    template.coverDataUrl || asyncThumbMap.value[template.id] || getStaticInspirationThumb(template.scene.shaderId)
+  );
 };
+
+watch(
+  [activeTab, projectList, templateList],
+  ([tab, projects, templates]) => {
+    if (tab === 'projects') {
+      const missing = projects.filter(
+        (item) => !item.coverDataUrl && !getStaticInspirationThumb(item.scene.shaderId) && !asyncThumbMap.value[item.id]
+      );
+      scheduleMissingThumbs(missing);
+      return;
+    }
+    if (tab === 'templates') {
+      const missing = templates.filter(
+        (item) => !item.coverDataUrl && !getStaticInspirationThumb(item.scene.shaderId) && !asyncThumbMap.value[item.id]
+      );
+      scheduleMissingThumbs(missing);
+      return;
+    }
+    cancelPendingThumbHydration();
+  },
+  { immediate: true }
+);
 
 /**
  * 根据用户输入文本中的音乐流派与意象关键词自动挑选最贴合的 8 大流派 WebGL2 场景
@@ -373,17 +449,6 @@ const matchInspirationByPrompt = (prompt: string): MusicVisualInspiration => {
     return inspirations.find((item) => item.id === 'neon-rain-street') ?? inspirations[0]!;
   }
   return inspirations[0]!;
-};
-
-/**
- * 离屏渲染全部 8 套流派 WebGL2 电影级场景缩略图（仅挂载执行一次，零空转 GPU 开销）
- */
-const hydrateInspirationThumbnails = (): void => {
-  const nextMap: Record<string, string> = {};
-  for (const item of inspirations) {
-    nextMap[item.id] = renderSceneThumbnail(item.scene, 640, 360);
-  }
-  inspirationThumbs.value = nextMap;
 };
 
 /**
@@ -442,7 +507,7 @@ const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<voi
     prompt: payload.prompt,
     scene: baseScene,
     audio: audioMeta,
-    coverDataUrl: renderSceneThumbnail(baseScene, 480, 270),
+    coverDataUrl: getStaticInspirationThumb(baseScene.shaderId) ? '' : renderSceneThumbnail(baseScene, 480, 270),
     lastModelId: payload.modelId ?? activeModel.value?.id ?? null,
   });
 
@@ -467,7 +532,7 @@ const handleStartFromInspiration = async (inspiration: MusicVisualInspiration): 
     prompt: inspiration.prompt,
     scene,
     audio: audioMeta,
-    coverDataUrl: renderSceneThumbnail(scene, 480, 270),
+    coverDataUrl: '',
     lastModelId: activeModel.value?.id ?? null,
   });
 };
@@ -489,7 +554,8 @@ const handleStartFromTemplate = async (template: MusicVisualTemplate): Promise<v
     prompt: template.scene.moodPrompt,
     scene,
     audio: audioMeta,
-    coverDataUrl: template.coverDataUrl || renderSceneThumbnail(scene, 480, 270),
+    coverDataUrl:
+      template.coverDataUrl || (getStaticInspirationThumb(scene.shaderId) ? '' : renderSceneThumbnail(scene, 480, 270)),
     lastModelId: activeModel.value?.id ?? null,
   });
 };
@@ -518,8 +584,8 @@ const handleConfirmDeleteTemplate = async (id: string): Promise<void> => {
   pendingDeleteTemplateId.value = null;
 };
 
-onMounted(() => {
-  hydrateInspirationThumbnails();
+onBeforeUnmount(() => {
+  cancelPendingThumbHydration();
 });
 </script>
 

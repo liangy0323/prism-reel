@@ -67,6 +67,38 @@
       </div>
     </div>
 
+    <div
+      class="lyrics-popover__slider-group"
+      :class="{ 'lyrics-popover__slider-group--disabled': lyricStyle === 'hidden' }"
+    >
+      <div class="lyrics-popover__slider-head">
+        <label class="lyrics-popover__label" for="studio-lyric-scale">歌词大小</label>
+        <div class="lyrics-popover__slider-meta">
+          <span class="lyrics-popover__scale-value">{{ formattedScale }}</span>
+          <button
+            type="button"
+            class="lyrics-popover__mini-btn"
+            :disabled="lyricStyle === 'hidden' || isDefaultScale"
+            @click="emit('update:lyricScale', defaultLyricScale)"
+          >
+            重置
+          </button>
+        </div>
+      </div>
+      <input
+        id="studio-lyric-scale"
+        type="range"
+        class="lyrics-popover__range"
+        :min="minLyricScale"
+        :max="maxLyricScale"
+        step="0.05"
+        :value="normalizedScale"
+        :disabled="lyricStyle === 'hidden'"
+        aria-label="歌词大小缩放"
+        @input="handleScaleInput"
+      />
+    </div>
+
     <div class="lyrics-popover__row">
       <span class="lyrics-popover__label">时间偏移微调</span>
       <div class="lyrics-popover__offset-group">
@@ -135,11 +167,12 @@
 
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue';
+import { DEFAULT_LYRIC_SCALE, MAX_LYRIC_SCALE, MIN_LYRIC_SCALE } from '@prism-reel/shared';
 import type { LyricLine, MusicVisualLyricStyle } from '@prism-reel/shared';
 
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import { DEMO_MUSIC_LYRICS, formatLrcText, parseLrcText } from '@/engine';
+import { DEMO_MUSIC_LYRICS, formatLrcText, parseLrcText, resolveLyricScale } from '@/engine';
 
 interface LyricStyleOption {
   value: MusicVisualLyricStyle;
@@ -173,6 +206,11 @@ const props = defineProps<{
   lyricOffsetSec: number;
 
   /**
+   * 歌词字号缩放倍率（0.7~1.6，默认 1.0）
+   */
+  lyricScale?: number;
+
+  /**
    * 当前单语歌词时间轴
    */
   lyrics: readonly LyricLine[];
@@ -193,6 +231,7 @@ const emit = defineEmits<{
   'update:artist': [value: string];
   'update:channelWatermark': [value: string];
   'update:lyricStyle': [value: MusicVisualLyricStyle];
+  'update:lyricScale': [value: number];
   'update:lyricOffsetSec': [value: number];
   'update:lyrics': [value: LyricLine[]];
   autoMatch: [];
@@ -209,6 +248,14 @@ const lyricStyleOptions: readonly LyricStyleOption[] = [
   { value: 'editorial-kinetic', label: '杂志爆发' },
   { value: 'hidden', label: '隐藏' },
 ] as const;
+
+const defaultLyricScale = DEFAULT_LYRIC_SCALE;
+const minLyricScale = MIN_LYRIC_SCALE;
+const maxLyricScale = MAX_LYRIC_SCALE;
+
+const normalizedScale = computed<number>(() => resolveLyricScale(props.lyricScale));
+const formattedScale = computed<string>(() => `${Math.round(normalizedScale.value * 100)}%`);
+const isDefaultScale = computed<boolean>(() => Math.abs(normalizedScale.value - DEFAULT_LYRIC_SCALE) < 0.005);
 
 const formattedOffset = computed<string>(() => {
   if (props.lyricOffsetSec === 0) {
@@ -244,6 +291,18 @@ const handleTextFieldInput = (field: 'trackTitle' | 'artist' | 'channelWatermark
   } else {
     emit('update:channelWatermark', value);
   }
+};
+
+/**
+ * 响应歌词字号缩放滑块拖拽，规整至 [0.7, 1.6] 并实时驱动舞台重绘
+ */
+const handleScaleInput = (event: Event): void => {
+  const raw = Number((event.target as HTMLInputElement | null)?.value);
+  if (!Number.isFinite(raw)) {
+    return;
+  }
+  const next = Math.round(resolveLyricScale(raw) * 100) / 100;
+  emit('update:lyricScale', next);
 };
 
 /**

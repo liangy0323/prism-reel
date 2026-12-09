@@ -3,11 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_AUDIO_FX_INTENSITY,
   DEFAULT_AUDIO_TRIM_RANGE,
+  DEFAULT_LYRIC_SCALE,
   DEFAULT_MUSIC_COVER_ASSET,
   DEFAULT_MUSIC_COVER_PLACEMENT,
   DEFAULT_MUSIC_POST_FX,
   DEFAULT_MUSIC_VISUAL_SCENE,
   DEFAULT_SLOWED_PLAYBACK_RATE,
+  MAX_LYRIC_SCALE,
+  MIN_LYRIC_SCALE,
   MUSIC_AUDIO_FX_PRESET_IDS,
   MUSIC_COVER_ANCHORS,
   MUSIC_COVER_SOURCES,
@@ -378,6 +381,11 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
     foregroundMode,
     lyricStyle,
     lyricOffsetSec: clampNumber(candidate.lyricOffsetSec, -30, 30, base.lyricOffsetSec),
+    lyricScale:
+      Math.round(
+        clampNumber(candidate.lyricScale, MIN_LYRIC_SCALE, MAX_LYRIC_SCALE, base.lyricScale ?? DEFAULT_LYRIC_SCALE) *
+          100
+      ) / 100,
     safeAreaPreset,
     channelWatermark: sanitizeText(candidate.channelWatermark, 40, base.channelWatermark),
     moodPrompt: sanitizeText(candidate.moodPrompt, 1200, base.moodPrompt),

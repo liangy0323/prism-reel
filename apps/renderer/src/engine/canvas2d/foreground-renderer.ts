@@ -1,3 +1,4 @@
+import { DEFAULT_LYRIC_SCALE, MAX_LYRIC_SCALE, MIN_LYRIC_SCALE } from '@prism-reel/shared';
 import type { MusicVisualScene } from '@prism-reel/shared';
 
 import { resolveLyricTimelineState, splitEditorialPhrases } from '../lyrics/lrc-parser';
@@ -9,6 +10,18 @@ import type { ShaderTransitionSpec } from '../webgl/shader-renderer';
 const SERIF_FONT_STACK = '"Noto Serif SC", "Songti SC", "STSong", "PingFang SC", Georgia, serif';
 const SANS_FONT_STACK = '"PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif';
 const MONO_FONT_STACK = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
+
+/**
+ * 规整歌词字号缩放倍率，统一约束在合法区间 [0.7, 1.6]，缺失或非有限数值时兜底为 1.0
+ *
+ * @param rawScale 场景中保存的歌词缩放倍率
+ */
+export const resolveLyricScale = (rawScale?: number): number => {
+  if (typeof rawScale !== 'number' || !Number.isFinite(rawScale)) {
+    return DEFAULT_LYRIC_SCALE;
+  }
+  return Math.min(MAX_LYRIC_SCALE, Math.max(MIN_LYRIC_SCALE, rawScale));
+};
 
 /**
  * 确定性文字可读性护航参数（同时作用于实时舞台与离线 MP4 合成，彻底防止高能亮边吃字）
@@ -1248,9 +1261,11 @@ export class ForegroundCanvasRenderer {
       return;
     }
 
+    const lyricScale = resolveLyricScale(scene.lyricScale);
+    const minScaleFactor = Math.min(1.15, lyricScale);
     const baseY = isPortrait ? h * 0.695 : h * 0.72;
-    const baseFontSize = Math.round(unit * (isPortrait ? 0.037 : 0.034));
-    const minFontSize = Math.round(unit * (isPortrait ? 0.026 : 0.024));
+    const baseFontSize = Math.round(unit * (isPortrait ? 0.037 : 0.034) * lyricScale);
+    const minFontSize = Math.round(unit * (isPortrait ? 0.026 : 0.024) * minScaleFactor);
     const isDouyinPortrait = isPortrait && scene.safeAreaPreset === 'douyin';
     const maxLineW = w * (isDouyinPortrait ? 0.68 : isPortrait ? 0.74 : 0.72);
 
@@ -1325,7 +1340,7 @@ export class ForegroundCanvasRenderer {
     }
 
     // focus-depth：AE 级真实景深离焦虚化 + 当前句逐字/智能流光扫色 + 局部柔和护航衬底
-    const lineStep = baseFontSize * 1.62;
+    const lineStep = Math.min(baseFontSize * 1.62, h * (isPortrait ? 0.068 : 0.092));
     const startIdx = Math.max(0, timeline.activeIndex - 2);
     const endIdx = Math.min(overlay.lyrics.length - 1, timeline.activeIndex + 2);
 
@@ -1523,13 +1538,16 @@ export class ForegroundCanvasRenderer {
     const anchorX = centerX + sideShift;
 
     // 预估核心爆发大字尺寸，用于先铺一层覆盖整组杂志排版的柔和椭圆衬底
-    const baseHeroSize = Math.round(unit * (isPortrait ? 0.056 : 0.055));
+    const lyricScale = resolveLyricScale(scene.lyricScale);
+    const minScaleFactor = Math.min(1.15, lyricScale);
+    const verticalSpread = Math.min(1.32, Math.max(0.82, 0.52 + lyricScale * 0.48));
+    const baseHeroSize = Math.round(unit * (isPortrait ? 0.056 : 0.055) * lyricScale);
     const heroFontSize = resolveFitFontSize(
       ctx,
       phrases.hero,
       700,
       baseHeroSize,
-      Math.round(unit * 0.03),
+      Math.round(unit * 0.03 * minScaleFactor),
       SERIF_FONT_STACK,
       maxLineW
     );
@@ -1540,25 +1558,25 @@ export class ForegroundCanvasRenderer {
       anchorX,
       baseY,
       Math.min(w * 0.48, Math.max(unit * 0.34, heroEstW * 0.74 + unit * 0.15)),
-      unit * (isPortrait ? 0.165 : 0.16),
+      unit * (isPortrait ? 0.165 : 0.16) * verticalSpread,
       legibility.lyricScrimAlpha * Math.min(1, entryAlpha + 0.18),
       legibility.scrimRgb
     );
 
     // 1. 上层：杂志编号微标（01 //）与铺垫短语
-    const baseLeadFontSize = Math.round(unit * (isPortrait ? 0.025 : 0.024));
+    const baseLeadFontSize = Math.round(unit * (isPortrait ? 0.025 : 0.024) * lyricScale);
     const leadFontSize = hasLead
       ? resolveFitFontSize(
           ctx,
           phrases.lead,
           500,
           baseLeadFontSize,
-          Math.round(unit * 0.019),
+          Math.round(unit * 0.019 * minScaleFactor),
           SANS_FONT_STACK,
           maxLineW * 0.84
         )
       : baseLeadFontSize;
-    const leadY = baseY - unit * (isPortrait ? 0.068 : 0.066) + entryLiftY * 0.65;
+    const leadY = baseY - unit * (isPortrait ? 0.068 : 0.066) * verticalSpread + entryLiftY * 0.65;
     const indexTag = `${String(timeline.activeIndex + 1).padStart(2, '0')} //`;
 
     ctx.save();
@@ -1583,7 +1601,7 @@ export class ForegroundCanvasRenderer {
       );
 
       // 左侧紧贴杂志序号角标
-      const tagSize = Math.round(unit * 0.017);
+      const tagSize = Math.round(unit * 0.017 * Math.min(1.3, Math.max(0.8, lyricScale)));
       ctx.font = `600 ${tagSize}px ${MONO_FONT_STACK}`;
       ctx.textAlign = 'right';
       ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * entryAlpha).toFixed(3)})`;
@@ -1591,7 +1609,7 @@ export class ForegroundCanvasRenderer {
       ctx.fillStyle = hexToRgba(accent, 0.92 * entryAlpha);
       ctx.fillText(indexTag, -leadDrawnW * 0.5 - 10, 0);
     } else {
-      const tagSize = Math.round(unit * 0.018);
+      const tagSize = Math.round(unit * 0.018 * Math.min(1.3, Math.max(0.8, lyricScale)));
       ctx.font = `600 ${tagSize}px ${MONO_FONT_STACK}`;
       ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * entryAlpha).toFixed(3)})`;
       ctx.shadowBlur = 8;
@@ -1641,10 +1659,10 @@ export class ForegroundCanvasRenderer {
     // 3. 底层：极克制的下一句虚化节奏预告，衔接整曲呼吸律动
     const nextLine = overlay.lyrics[timeline.activeIndex + 1];
     if (nextLine?.text) {
-      const nextY = baseY + unit * (isPortrait ? 0.078 : 0.082);
+      const nextY = baseY + unit * (isPortrait ? 0.078 : 0.082) * verticalSpread;
       ctx.save();
       ctx.filter = 'blur(1.2px)';
-      ctx.font = `400 ${Math.round(unit * (isPortrait ? 0.022 : 0.021))}px ${SANS_FONT_STACK}`;
+      ctx.font = `400 ${Math.round(unit * (isPortrait ? 0.022 : 0.021) * lyricScale)}px ${SANS_FONT_STACK}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.shadowColor = `rgba(0, 0, 0, ${(legibility.shadowAlpha * 0.6 * entryAlpha).toFixed(3)})`;

@@ -371,6 +371,21 @@ export const EXPORT_CREDIT_WINDOW = 6;
 export const EXPORT_MAX_RENDERED_WAV_BYTES = 160 * 1024 * 1024;
 
 /**
+ * 歌词字号缩放默认倍率（1.0 = 100%）
+ */
+export const DEFAULT_LYRIC_SCALE = 1;
+
+/**
+ * 歌词字号缩放下限倍率（70%）
+ */
+export const MIN_LYRIC_SCALE = 0.7;
+
+/**
+ * 歌词字号缩放上限倍率（160%）
+ */
+export const MAX_LYRIC_SCALE = 1.6;
+
+/**
  * 音频默认裁剪与平滑淡入淡出参数
  */
 export const DEFAULT_AUDIO_TRIM_RANGE: AudioTrimRange = {
@@ -399,6 +414,7 @@ export const DEFAULT_MUSIC_VISUAL_SCENE: MusicVisualScene = {
   foregroundMode: 'minimal-cinema',
   lyricStyle: 'focus-depth',
   lyricOffsetSec: 0,
+  lyricScale: DEFAULT_LYRIC_SCALE,
   safeAreaPreset: 'none',
   channelWatermark: '',
   moodPrompt: '',

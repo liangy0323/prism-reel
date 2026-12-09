@@ -28,6 +28,7 @@ import {
   resolveEffectivePlaybackRate,
   resolveExportDimensions,
   resolveExportedClipDurationSec,
+  resolveLyricScale,
   resolveLyricTimelineState,
   resolvePostFxConfig,
   resolveStageResolution,
@@ -614,5 +615,14 @@ describe('音乐视效纯 TS 渲染内核确定性契约', () => {
     expect(flashMid.lyricScrimAlpha).toBeGreaterThan(calmDark.lyricScrimAlpha + 0.18);
     expect(flashMid.titleScrimAlpha).toBeLessThanOrEqual(0.68);
     expect(flashMid.lyricScrimAlpha).toBeLessThanOrEqual(0.74);
+  });
+
+  it('歌词字号缩放倍率在缺失、非有限数及越界输入下安全规整至 [0.7, 1.6]', () => {
+    expect(DEFAULT_MUSIC_VISUAL_SCENE.lyricScale).toBe(1);
+    expect(resolveLyricScale(undefined)).toBe(1);
+    expect(resolveLyricScale(Number.NaN)).toBe(1);
+    expect(resolveLyricScale(0.2)).toBe(0.7);
+    expect(resolveLyricScale(1.35)).toBe(1.35);
+    expect(resolveLyricScale(2.8)).toBe(1.6);
   });
 });

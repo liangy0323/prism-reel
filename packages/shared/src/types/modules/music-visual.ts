@@ -785,6 +785,11 @@ export interface MusicVisualScene {
   lyricOffsetSec: number;
 
   /**
+   * 歌词字号缩放倍率（0.7~1.6，默认 1.0；可选增量字段，兼容旧项目兜底为 1.0）
+   */
+  lyricScale?: number;
+
+  /**
    * 平台安全区参考线预设
    */
   safeAreaPreset: MusicVisualSafeAreaPreset;

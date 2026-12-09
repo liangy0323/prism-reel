@@ -6,13 +6,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { defineAsyncComponent, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 
 import { useMusicVisualStore } from '@/stores';
 
 import StartView from './components/start-view/index.vue';
-import StudioView from './components/studio-view/index.vue';
+
+const StudioView = defineAsyncComponent(() => import('./components/studio-view/index.vue'));
 
 const musicVisualStore = useMusicVisualStore();
 const { isInStudio } = storeToRefs(musicVisualStore);
