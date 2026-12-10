@@ -18,7 +18,7 @@
 
 | 工具            | 基线要求                     | 本机实测   | 说明                                                               |
 | --------------- | ---------------------------- | ---------- | ------------------------------------------------------------------ |
-| **Node.js**     | `>= 24.0.0`                  | `v24.23.0` | 匹配最新 Electron 45+ / Rsbuild / Mastra 运行时                    |
+| **Node.js**     | `>= 24.0.0`                  | `v24.23.0` | 匹配最新 Electron 45+ / Rsbuild 及原生 SSE 客户端                  |
 | **pnpm**        | `>= 12.0.0`                  | `12.26.0`  | Monorepo Workspace 统一管理                                        |
 | **TypeScript**  | **`6.0.3`（固定 6.0 版本）** | `6.0.3`    | 全仓 strict 模式；兼容 `typescript-eslint 8.59+` 与 `vue-tsc 3.3+` |
 | **系统 FFmpeg** | 不要求                       | 未安装     | 内置 `ffmpeg-static` 实现零门槛开发与全平台分发                    |
@@ -38,7 +38,7 @@
 | **音频分析与回放**      | `Web Audio API` + **Web Worker 离线 STFT/FFT & Beat 检测**                                                                          | 浏览器原生 + 纯 TS DSP                         | 仅用实时 `AnalyserNode`                             | 离线预计算 60Hz 频谱与鼓点时间轴，确保实时预览、拖动进度条、离线导出三者逐帧 **100% 确定性一致**                                                                              |
 | **视频合成导出**        | 确定性 `renderAt(t)` → 二进制零拷贝通道 → **本地 `FFmpeg` (`ffmpeg-static`)**（后续叠加 `WebCodecs` 加速）                          | `ffmpeg-static ^5.3`                           | 仅 `MediaRecorder` 实时录屏 / 浏览器 WASM FFmpeg    | 彻底摆脱实时录屏掉帧与内存墙；原生输出 `yuv420p` 1080p/4K 60fps 无水印 MP4，全平台秒播                                                                                        |
 | **跨进程共享层**        | 独立包 `packages/shared`（`constants` + `types` 双 barrel 导出）                                                                    | 纯 TS 零运行时依赖                             | 各端各自维护重复类型                                | 与 `electrolyte` 一致，`constants/` 与 `types/` 严格收口为跨进程唯一常量与类型真相源                                                                                          |
-| **AI 导演编排**         | `apps/main/src/agent/`（`@mastra/core` 跑于 Electron `UtilityProcess`）                                                             | `@mastra/core ^1.x`                            | 额外拆独立子包 + 引入 `tsdown`                      | 随 `apps/main` 统一 `tsc` 编译至 `dist/agent/worker.js`，无需多余构建器；运行时仍由 `utilityProcess.fork` 独立进程隔离，支持 BYOK 动态路由                                    |
+| **AI 导演编排**         | `apps/main/src/agent/`（原生 `fetch` + SSE 运行于 Electron `UtilityProcess`）                                                       | Node.js 原生 API                               | 额外拆独立子包 + 引入 `tsdown`                      | 随 `apps/main` 统一 `tsc` 编译至 `dist/agent/worker.js`，无需多余构建器；运行时仍由 `utilityProcess.fork` 独立进程隔离，支持 BYOK 动态路由                                    |
 | **本地配置与密钥存储**  | Electron `safeStorage`（加密 BYOK Key）+ **Node 24 内置 `node:sqlite`**（`prism-reel.db`）+ `electron-store`（首帧轻量偏好）        | 零外部数据库、零原生编译依赖                   | PostgreSQL / `better-sqlite3` 原生编译 / 明文存 Key | 双击即用零配置；Electron 45 内置 `node:sqlite` 无 `electron-rebuild` 风险，敏感 API Key 经系统级安全存储加密落库（详见 [storage-and-models.md](./storage-and-models.md)）     |
 | **代码规范与测试**      | `ESLint 10 (Flat Config)` + `Prettier 3` + `Husky` + `lint-staged` + `Commitlint` + **`Rstest` (`@rstest/core`)**                   | `eslint ^10.4`、`@rstest/core ^0.12`           | Jest / 多套测试框架混用                             | 延续 `electrolyte` 的 ESLint 10 + Git Hook 纪律，以及 `ly-rsbuild-spa` 的 Rstest 原生测试体验（复用 Rsbuild 配置且原生支持 Node 包单测）                                      |
 
@@ -67,7 +67,7 @@ flowchart TB
     end
 
     subgraph AgentWorker["Agent UtilityProcess (apps/main/src/agent/worker.ts - 按需懒启动)"]
-        Mastra["Mastra Director Agent (BYOK 动态路由 + Structured Output)"]
+        Director["AI Director (BYOK 路由 + SSE + 场景补丁)"]
         LocalStore["本地零配置存储 (Step 0 JSON / 后续按需 SQLite)"]
     end
 
@@ -88,8 +88,8 @@ flowchart TB
     ExportHost -- "stdin pipe rawvideo + 音频混流" --> FFmpeg
 
     AgentBroker -- "utilityProcess.fork + 传递 port1" --> AgentWorker
-    RendererApp -. "MessagePort 直连流式对话与 ScenePatch" .-> Mastra
-    Mastra --> LocalStore
+    RendererApp -. "MessagePort 直连流式对话与 ScenePatch" .-> Director
+    Director --> LocalStore
     StoreSvc -. "按需经 parentPort 下发当前解密凭据 (仅驻内存)" .-> AgentBroker
 ```
 
@@ -157,12 +157,12 @@ flowchart TB
   - `electron-builder.base.yml` 配置 `asarUnpack: ['**/ffmpeg-static/**']`；
   - `apps/main` 提供 `resolveFfmpegPath()` 统一处理 `app.isPackaged` 时的 `app.asar → app.asar.unpacked` 路径替换，并支持用户在设置中覆盖自定义本机 FFmpeg 路径。
 
-### 5.4 AI 导演独立进程（`apps/main/src/agent/` + Mastra `UtilityProcess`）
+### 5.4 AI 导演独立进程（`apps/main/src/agent/` + Electron `UtilityProcess`）
 
 1. **懒启动与直连通道**：软件冷启动时不拉起导演进程；用户首次打开 AI 导演面板时，`apps/main/src/agent/bridge.ts` 才调用 `utilityProcess.fork(getAgentWorkerPath())` 并通过 `MessageChannelMain` 建立 `Renderer ↔ Agent Worker` 直连 `MessagePort`。
 2. **BYOK 密钥安全**：用户配置的 API Key 经 `apps/main` 的 `safeStorage.encryptString()` 加密保存，绝不明文落盘或进渲染进程 `localStorage`；发起会话时仅由 `apps/main` 通过 `parentPort` 将当前解密凭据注入 Agent 进程内存。
 3. **动态多模型路由 + Zod 结构化输出**：
-   - Mastra `Agent` 动态 `model` 路由覆盖 **DeepSeek / OpenAI / Anthropic / 自定义 OpenAI-Compatible / 本地 Ollama**；
+   - 模型提供商路由覆盖 **DeepSeek / OpenAI / Anthropic / 自定义 OpenAI-Compatible / 本地 Ollama**；
    - `structuredOutput` 直接绑定 `packages/shared` 的 `ScenePatchSchema`，Renderer 侧再做一次 `safeParse` 兜底校验后热更新画布，并自动压入撤销栈（Undo）。
 4. **本地存储演进**：主进程已通过 Electron 45 内置 Node 24 `node:sqlite`（`userData/prism-reel.db`）落地结构化存储与 `ai_models` 表（详见 [storage-and-models.md](./storage-and-models.md)）；后续本地项目记录与多轮会话记忆可直接在同一数据库上增量迁移扩展。
 

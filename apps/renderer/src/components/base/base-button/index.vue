@@ -6,14 +6,12 @@
     :disabled="props.disabled || props.loading"
     :aria-busy="props.loading || undefined"
   >
-    <circle-loading v-if="props.loading" :size="13" color="currentColor" aria-hidden="true" />
+    <base-loading v-if="props.loading" :size="13" color="currentColor" aria-hidden="true" />
     <slot />
   </button>
 </template>
 
 <script setup lang="ts">
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-
 interface Props {
   /**
    * 原生按钮类型，表单提交按钮显式传入 submit。

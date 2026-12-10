@@ -66,6 +66,8 @@ Download prebuilt, ready-to-run desktop installers from **[GitHub Releases (Late
 
 ---
 
+See [FFmpeg distribution notes](./docs/ffmpeg.md) for the bundled encoder's license and source.
+
 ## Current Studio: Music Visual Studio
 
 PrismReel ships with a complete end-to-end **Music Visual Studio** (UI currently in Simplified Chinese; i18n is on the roadmap):
@@ -112,18 +114,18 @@ Real-time shaders driven by offline-analyzed bass, mid, treble, beat impulse, an
 
 ## Architecture & Tech Stack
 
-| Layer           | Stack                                                                      |
-| --------------- | -------------------------------------------------------------------------- |
-| Workspace       | `pnpm 12+` Workspace + custom `scripts/*.mjs` orchestration                |
-| Runtime         | **Node.js `24+` (LTS)** (`.nvmrc` pinned to `24`)                          |
-| Language        | **TypeScript `6.0.3` (`strict`)**                                          |
-| Desktop Shell   | `Electron 45+` + `tsc` + `tsc-alias` + `electron-builder 26`               |
-| Renderer UI     | `Rsbuild 2` + `Vue 3.5` + `Pinia 4` + `SCSS (BEM)`                         |
-| Render Engine   | Pure TS `OGL` (WebGL2 GLSL 300 es) + `Canvas 2D` + `Web Audio`             |
-| AI Director     | `@mastra/core` in Electron `UtilityProcess` (BYOK multi-provider routing)  |
-| Local Storage   | Built-in Node 24 `node:sqlite` + Electron `safeStorage` + `electron-store` |
-| Video Encoding  | Bundled `ffmpeg-static` + GPU encoder probing + zero-copy backpressure     |
-| Quality & Tests | `ESLint 10` + `Prettier 3` + `Husky` + `Commitlint` + `Rstest` + E2E smoke |
+| Layer           | Stack                                                                           |
+| --------------- | ------------------------------------------------------------------------------- |
+| Workspace       | `pnpm 12+` Workspace + custom `scripts/*.mjs` orchestration                     |
+| Runtime         | **Node.js `24+` (LTS)** (`.nvmrc` pinned to `24`)                               |
+| Language        | **TypeScript `6.0.3` (`strict`)**                                               |
+| Desktop Shell   | `Electron 45+` + `tsc` + `tsc-alias` + `electron-builder 26`                    |
+| Renderer UI     | `Rsbuild 2` + `Vue 3.5` + `Pinia 4` + `SCSS (BEM)`                              |
+| Render Engine   | Pure TS `OGL` (WebGL2 GLSL 300 es) + `Canvas 2D` + `Web Audio`                  |
+| AI Director     | Native `fetch` + SSE in Electron `UtilityProcess` (BYOK multi-provider routing) |
+| Local Storage   | Built-in Node 24 `node:sqlite` + Electron `safeStorage` + `electron-store`      |
+| Video Encoding  | Bundled `ffmpeg-static` + GPU encoder probing + zero-copy backpressure          |
+| Quality & Tests | `ESLint 10` + `Prettier 3` + `Husky` + `Commitlint` + `Rstest` + E2E smoke      |
 
 ```mermaid
 flowchart TB
@@ -143,7 +145,7 @@ flowchart TB
         AgentBridge["AgentBridge (Lazy UtilityProcess lifecycle)"]
     end
 
-    AgentWorker["AI Director UtilityProcess (Pure Node + Mastra)"]
+    AgentWorker["AI Director UtilityProcess (Pure Node + fetch / SSE)"]
     FFmpeg["FFmpeg Child Process (NVENC / AMF / QSV / VideoToolbox / x264)"]
 
     Shared --> Main

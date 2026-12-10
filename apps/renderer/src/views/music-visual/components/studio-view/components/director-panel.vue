@@ -1,13 +1,13 @@
 <template>
   <aside
-    class="director-panel glass-card"
+    class="director-panel"
     :class="{ 'director-panel--collapsed': isCollapsed }"
     :aria-hidden="isCollapsed || undefined"
     aria-label="AI 视觉导演"
   >
     <div class="director-panel__head">
       <div class="director-panel__head-left">
-        <lucide-icon icon="Sparkles" :size="15" class="director-panel__head-icon" aria-hidden="true" />
+        <base-icon icon="Sparkles" :size="15" class="director-panel__head-icon" aria-hidden="true" />
         <span class="director-panel__title">AI 视觉导演</span>
       </div>
 
@@ -19,7 +19,7 @@
           @click="isQuickPresetsOpen = !isQuickPresetsOpen"
         >
           <span>{{ isQuickPresetsOpen ? '收起预设' : '快捷预设' }}</span>
-          <lucide-icon :icon="isQuickPresetsOpen ? 'ChevronDown' : 'ChevronRight'" :size="13" aria-hidden="true" />
+          <base-icon :icon="isQuickPresetsOpen ? 'ChevronDown' : 'ChevronRight'" :size="13" aria-hidden="true" />
         </button>
 
         <button
@@ -30,7 +30,7 @@
           aria-label="清空对话历史"
           @click="emits('clearHistory')"
         >
-          <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
+          <base-icon icon="Trash2" :size="14" aria-hidden="true" />
         </button>
 
         <button
@@ -40,7 +40,7 @@
           aria-label="收起导演栏"
           @click="emits('collapse')"
         >
-          <lucide-icon icon="ChevronLeft" :size="15" aria-hidden="true" />
+          <base-icon icon="ChevronLeft" :size="15" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -64,8 +64,8 @@
       <div class="director-panel__audio-card" :class="{ 'director-panel__audio-card--analyzing': isAnalyzingAudio }">
         <div class="director-panel__audio-meta">
           <span class="director-panel__audio-icon-slot" aria-hidden="true">
-            <circle-loading v-if="isAnalyzingAudio" :size="15" />
-            <lucide-icon v-else icon="Music" :size="15" class="director-panel__audio-icon" />
+            <base-loading v-if="isAnalyzingAudio" :size="15" />
+            <base-icon v-else icon="Music" :size="15" class="director-panel__audio-icon" />
           </span>
           <div class="director-panel__audio-copy">
             <span class="director-panel__audio-title">{{ audioTitle }}</span>
@@ -92,7 +92,7 @@
       <div v-if="storyboardActive" class="director-panel__layer-banner" role="status">
         <div class="director-panel__layer-top">
           <span class="director-panel__layer-tag">
-            <lucide-icon icon="Clapperboard" :size="12" aria-hidden="true" />
+            <base-icon icon="Clapperboard" :size="12" aria-hidden="true" />
             <span>分镜接管中</span>
           </span>
           <span v-if="activeStoryboardSummary" class="director-panel__layer-seg" :title="activeStoryboardSummary">
@@ -133,7 +133,7 @@
               @click="handleApplyStarterChip(chip.prompt)"
             >
               <span>{{ chip.label }}</span>
-              <lucide-icon icon="ArrowUp" :size="12" aria-hidden="true" />
+              <base-icon icon="ArrowUp" :size="12" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -200,7 +200,7 @@
         <article v-if="isGenerating" class="director-panel__msg director-panel__msg--assistant">
           <div class="director-panel__ai-turn director-panel__ai-turn--streaming">
             <div class="director-panel__status-pill">
-              <circle-loading :size="13" />
+              <base-loading :size="13" />
               <span>{{ streamingStatus || 'AI 视觉导演思考中…' }}</span>
             </div>
 
@@ -216,7 +216,7 @@
 
         <div v-if="directorError" class="director-panel__error" role="alert">
           <div class="director-panel__error-copy">
-            <lucide-icon icon="CircleAlert" :size="14" aria-hidden="true" />
+            <base-icon icon="CircleAlert" :size="14" aria-hidden="true" />
             <span>{{ directorError }}</span>
           </div>
           <button
@@ -250,7 +250,6 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 import { MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
@@ -261,9 +260,7 @@ import type {
   MusicVisualShaderId,
 } from '@prism-reel/shared';
 
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import type BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
 import type { ComposerSubmitPayload, StarterPromptChip } from '@/types';
 

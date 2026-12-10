@@ -13,7 +13,7 @@
       <div class="ai-enhance-drawer__header-row">
         <div class="ai-enhance-drawer__title-group">
           <span :id="titleId" class="ai-enhance-drawer__title">
-            <lucide-icon icon="Sparkles" :size="15" class="ai-enhance-drawer__title-icon" aria-hidden="true" />
+            <base-icon icon="Sparkles" :size="15" class="ai-enhance-drawer__title-icon" aria-hidden="true" />
             <span>AI 增强</span>
           </span>
           <span class="ai-enhance-drawer__sub">空间声场、电影后期、智能封面与整曲分镜</span>
@@ -26,7 +26,7 @@
           title="暂时收起抽屉查看全幅舞台（保留当前滚动与调节位置）"
           @click="emit('peekStage')"
         >
-          <lucide-icon icon="Eye" :size="13" aria-hidden="true" />
+          <base-icon icon="Eye" :size="13" aria-hidden="true" />
           <span>暂隐看图</span>
         </base-button>
       </div>
@@ -36,7 +36,7 @@
       <div class="ai-enhance-drawer__section">
         <div class="ai-enhance-drawer__section-head">
           <div class="ai-enhance-drawer__section-title">
-            <lucide-icon icon="Headphones" :size="13" aria-hidden="true" />
+            <base-icon icon="Headphones" :size="13" aria-hidden="true" />
             <span>空间与氛围声场</span>
           </div>
           <span class="ai-enhance-drawer__active-pill">
@@ -106,7 +106,7 @@
       <div class="ai-enhance-drawer__section ai-enhance-drawer__section--divided">
         <div class="ai-enhance-drawer__section-head">
           <div class="ai-enhance-drawer__section-title">
-            <lucide-icon icon="Film" :size="13" aria-hidden="true" />
+            <base-icon icon="Film" :size="13" aria-hidden="true" />
             <span>电影后期与虚拟镜头</span>
           </div>
           <span class="ai-enhance-drawer__active-pill">
@@ -199,7 +199,7 @@
       <div class="ai-enhance-drawer__section ai-enhance-drawer__section--divided">
         <div class="ai-enhance-drawer__section-head">
           <div class="ai-enhance-drawer__section-title">
-            <lucide-icon icon="Image" :size="13" aria-hidden="true" />
+            <base-icon icon="Image" :size="13" aria-hidden="true" />
             <span>智能封面与 AI 择位</span>
           </div>
           <div class="ai-enhance-drawer__head-right">
@@ -248,8 +248,8 @@
               :aria-busy="isResolvingCover"
               @click="emit('enableSmartCover')"
             >
-              <circle-loading v-if="isResolvingCover" :size="13" color="currentColor" />
-              <lucide-icon v-else icon="Sparkles" :size="13" aria-hidden="true" />
+              <base-loading v-if="isResolvingCover" :size="13" color="currentColor" />
+              <base-icon v-else icon="Sparkles" :size="13" aria-hidden="true" />
               <span>{{ isResolvingCover ? '正在寻图与 AI 择位…' : '开启智能封面 · AI 择位' }}</span>
             </base-button>
             <button
@@ -258,12 +258,12 @@
               class="ai-enhance-drawer__sub-btn"
               @click="emit('requestAudioPick')"
             >
-              <lucide-icon icon="Music" :size="12" aria-hidden="true" />
+              <base-icon icon="Music" :size="12" aria-hidden="true" />
               <span>导入歌曲</span>
             </button>
           </div>
           <p v-if="isResolvingCover || coverStatusMessage" class="ai-enhance-drawer__status-bar" role="status">
-            <circle-loading v-if="isResolvingCover" :size="12" />
+            <base-loading v-if="isResolvingCover" :size="12" />
             <span>{{ coverStatusMessage || '正在感知当前画布暗区与寻图…' }}</span>
           </p>
         </div>
@@ -282,7 +282,7 @@
                   {{ cover.placementMode === 'auto-ai' ? 'AI 智能择位' : '手动微调位置' }}
                 </span>
                 <span v-if="isResolvingCover" class="ai-enhance-drawer__inline-loading">
-                  <circle-loading :size="11" />
+                  <base-loading :size="11" />
                   <span>刷新中…</span>
                 </span>
               </div>
@@ -296,12 +296,12 @@
                   :disabled="isResolvingCover"
                   @click="emit('recomputeCoverPlacement')"
                 >
-                  <circle-loading v-if="isResolvingCover" :size="11" color="currentColor" />
-                  <lucide-icon v-else icon="Crosshair" :size="11" aria-hidden="true" />
+                  <base-loading v-if="isResolvingCover" :size="11" color="currentColor" />
+                  <base-icon v-else icon="Crosshair" :size="11" aria-hidden="true" />
                   <span>AI 重选位置</span>
                 </button>
                 <button type="button" class="ai-enhance-drawer__mini-action" @click="handleTriggerCoverUpload">
-                  <lucide-icon icon="Upload" :size="11" aria-hidden="true" />
+                  <base-icon icon="Upload" :size="11" aria-hidden="true" />
                   <span>本地换图</span>
                 </button>
                 <button
@@ -310,7 +310,7 @@
                   class="ai-enhance-drawer__mini-action ai-enhance-drawer__mini-action--accent"
                   @click="emit('applyCoverPalette')"
                 >
-                  <lucide-icon icon="Palette" :size="11" aria-hidden="true" />
+                  <base-icon icon="Palette" :size="11" aria-hidden="true" />
                   <span>同步配色</span>
                 </button>
               </div>
@@ -364,9 +364,10 @@
           </div>
 
           <div class="ai-enhance-drawer__cover-search-row">
-            <input
+            <base-input
               v-model="coverSearchInput"
               type="text"
+              size="sm"
               class="ai-enhance-drawer__cover-search-input"
               placeholder="搜免费 CC 意境图（如：雨夜霓虹 / midnight sea）"
               maxlength="60"
@@ -378,8 +379,8 @@
               :disabled="isResolvingCover"
               @click="handleSubmitCoverSearch"
             >
-              <circle-loading v-if="isResolvingCover" :size="12" color="currentColor" />
-              <lucide-icon v-else icon="Search" :size="12" aria-hidden="true" />
+              <base-loading v-if="isResolvingCover" :size="12" color="currentColor" />
+              <base-icon v-else icon="Search" :size="12" aria-hidden="true" />
               <span>{{ isResolvingCover ? '搜索中' : '搜图' }}</span>
             </button>
           </div>
@@ -399,7 +400,7 @@
           </div>
 
           <p v-if="isResolvingCover || coverStatusMessage" class="ai-enhance-drawer__status-bar" role="status">
-            <circle-loading v-if="isResolvingCover" :size="12" />
+            <base-loading v-if="isResolvingCover" :size="12" />
             <span>{{ coverStatusMessage || '正在处理封面资源…' }}</span>
           </p>
           <p v-if="cover.attribution" class="ai-enhance-drawer__cover-attr">来源署名：{{ cover.attribution }}</p>
@@ -409,7 +410,7 @@
       <div class="ai-enhance-drawer__section ai-enhance-drawer__section--divided">
         <div class="ai-enhance-drawer__section-head">
           <div class="ai-enhance-drawer__section-title">
-            <lucide-icon icon="Clapperboard" :size="13" aria-hidden="true" />
+            <base-icon icon="Clapperboard" :size="13" aria-hidden="true" />
             <span>AI 整曲情绪分镜</span>
           </div>
           <div class="ai-enhance-drawer__head-right">
@@ -454,8 +455,8 @@
               :aria-busy="isPlanningStoryboard"
               @click="emit('generateStoryboard')"
             >
-              <circle-loading v-if="isPlanningStoryboard" :size="13" color="currentColor" />
-              <lucide-icon v-else icon="Clapperboard" :size="13" aria-hidden="true" />
+              <base-loading v-if="isPlanningStoryboard" :size="13" color="currentColor" />
+              <base-icon v-else icon="Clapperboard" :size="13" aria-hidden="true" />
               <span>{{ isPlanningStoryboard ? '正在切分段落与编排分镜…' : '一键生成整曲分镜剧本' }}</span>
             </base-button>
             <button
@@ -464,12 +465,12 @@
               class="ai-enhance-drawer__sub-btn"
               @click="emit('requestAudioPick')"
             >
-              <lucide-icon icon="Music" :size="12" aria-hidden="true" />
+              <base-icon icon="Music" :size="12" aria-hidden="true" />
               <span>导入歌曲</span>
             </button>
           </div>
           <p v-if="isPlanningStoryboard || storyboardStatusMessage" class="ai-enhance-drawer__status-bar" role="status">
-            <circle-loading v-if="isPlanningStoryboard" :size="12" />
+            <base-loading v-if="isPlanningStoryboard" :size="12" />
             <span>{{ storyboardStatusMessage || '正在分析整曲低频能量曲线与鼓点边界…' }}</span>
           </p>
         </div>
@@ -486,8 +487,8 @@
               :aria-busy="isPlanningStoryboard"
               @click="emit('generateStoryboard')"
             >
-              <circle-loading v-if="isPlanningStoryboard" :size="11" color="currentColor" />
-              <lucide-icon v-else icon="RotateCw" :size="11" aria-hidden="true" />
+              <base-loading v-if="isPlanningStoryboard" :size="11" color="currentColor" />
+              <base-icon v-else icon="RotateCw" :size="11" aria-hidden="true" />
               <span>{{ isPlanningStoryboard ? '编排中…' : '重新编排' }}</span>
             </button>
           </div>
@@ -532,7 +533,7 @@
           </div>
 
           <p v-if="isPlanningStoryboard || storyboardStatusMessage" class="ai-enhance-drawer__status-bar" role="status">
-            <circle-loading v-if="isPlanningStoryboard" :size="12" />
+            <base-loading v-if="isPlanningStoryboard" :size="12" />
             <span>{{ storyboardStatusMessage || 'AI 导演正在重新编排分镜…' }}</span>
           </p>
         </div>
@@ -542,7 +543,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue';
 import {
   MUSIC_AUDIO_FX_PRESETS,
   MUSIC_COVER_ANCHOR_OPTIONS,
@@ -567,11 +567,6 @@ import type {
   MusicVisualStoryboard,
 } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseSlider from '@/components/base/base-slider/index.vue';
-import BaseDrawer from '@/components/base/base-drawer/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { resolveExportedClipDurationSec } from '@/engine';
 
 import { formatTimecode } from '../../../utils/format-helpers';

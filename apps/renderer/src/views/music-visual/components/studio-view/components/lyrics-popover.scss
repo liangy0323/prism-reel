@@ -26,7 +26,6 @@
     font-weight: 400;
   }
 
-  &__input,
   &__textarea {
     width: 100%;
     border: 1px solid var(--card-border-color);
@@ -39,12 +38,6 @@
     &:focus {
       border-color: var(--color-primary);
     }
-  }
-
-  &__input {
-    height: 34px;
-    padding: 0 10px;
-    font-size: var(--text-md);
   }
 
   &__textarea {

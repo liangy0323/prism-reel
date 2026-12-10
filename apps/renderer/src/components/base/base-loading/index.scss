@@ -1,10 +1,10 @@
-.circle-loading {
+.base-loading {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   line-height: 1;
-  animation: circle-loading-rotate 1s linear infinite;
+  animation: base-loading-rotate 1s linear infinite;
 
   &__svg {
     display: block;
@@ -15,12 +15,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .circle-loading {
+  .base-loading {
     animation: none;
   }
 }
 
-@keyframes circle-loading-rotate {
+@keyframes base-loading-rotate {
   from {
     transform: rotate(0deg);
   }

@@ -6,6 +6,12 @@ import Components from 'unplugin-vue-components/rspack';
 
 import type { RsbuildConfig } from '@rsbuild/core';
 
+/**
+ * 生成渲染端共用的构建配置。自动导入限定在界面层，生产资源路径适配 Electron 的文件协议。
+ *
+ * @param mode 开发或生产构建模式。
+ * @returns 供开发服务、生产构建与测试继承的 Rsbuild 配置。
+ */
 export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
   const isDev = mode === 'development';
   // Electron 打包后通过 file:// 加载本地资源，生产态必须使用相对路径 './'
@@ -65,11 +71,15 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
       rspack: {
         plugins: [
           AutoImport({
-            imports: ['vue', 'pinia'],
+            imports: ['vue', 'pinia', 'vue-router'],
+            exclude: [/[/\\]node_modules[/\\]/, /[/\\]\.git[/\\]/, /[/\\]src[/\\]engine[/\\]/],
             dts: resolve(process.cwd(), './auto-imports.d.ts'),
+            dtsMode: 'overwrite',
           }),
           Components({
-            dirs: [resolve(process.cwd(), './src/components/base')],
+            globs: ['src/components/base/base-*/index.vue'],
+            types: [],
+            syncMode: 'overwrite',
             dts: resolve(process.cwd(), './components.d.ts'),
           }),
         ],

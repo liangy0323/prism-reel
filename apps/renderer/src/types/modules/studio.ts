@@ -1,0 +1,431 @@
+import type { ComputedRef, Ref, ShallowRef } from 'vue';
+import type {
+  AgentMusicAudioContext,
+  AudioTrimRange,
+  LyricLine,
+  ModelProfile,
+  MusicAudioFxPreset,
+  MusicAudioFxPresetMeta,
+  MusicStoryboardSection,
+  MusicTransitionStyle,
+  MusicVisualCoverAsset,
+  MusicVisualProject,
+  MusicVisualScene,
+  UpdateMusicProjectInput,
+} from '@prism-reel/shared';
+import type { MusicVisualEngine, WebAudioMusicPlayer } from '@/engine';
+import type { ActiveDockPopover } from './music-visual';
+import type { EngineAudioFrame, ForegroundOverlayContext } from './rendering';
+import type { SettingsSectionId } from './ui';
+
+/**
+ * 制作页局部编辑产生的持久化补丁，由保存流程附加所属项目编号。
+ */
+export type StudioProjectPatch = Omit<UpdateMusicProjectInput, 'id'>;
+
+/**
+ * 尚未落盘的连续编辑，保存时用项目编号隔离不同项目的草稿。
+ */
+export interface StudioPendingSave {
+  /**
+   * 编辑发生时打开的项目编号。
+   */
+  projectId: string;
+  /**
+   * 已合并的场景、音轨或项目元数据补丁。
+   */
+  patch: StudioProjectPatch;
+}
+
+/**
+ * 场景编辑所使用的草稿、舞台预览与持久化能力。
+ */
+export type StudioSceneEditingInputs = Pick<
+  StudioPlaybackInputs,
+  | 'activeProject'
+  | 'editableTitle'
+  | 'liveTrackTitle'
+  | 'liveArtist'
+  | 'liveScene'
+  | 'liveTrim'
+  | 'liveEnable8D'
+  | 'liveLyrics'
+  | 'cloneSceneDraft'
+  | 'scheduleDebouncedSave'
+  | 'commitProjectPatchNow'
+> &
+  Pick<
+    StudioDirectorInputs,
+    'startShaderTransition' | 'hasActiveStoryboard' | 'activeStoryboardSection' | 'directorBaseFeedback'
+  > &
+  Pick<StudioCoverStoryboardInputs, 'hasActiveLyrics' | 'requestStaticRedraw'> & {
+    /**
+     * 当前预览应用的导演版本编号，手动更换着色器时清空。
+     */
+    activeVersionId: Ref<string | null>;
+  };
+
+/**
+ * 持有舞台渲染器、音频播放器和逐帧时钟。仅在设定间隔将播放快照同步到界面。
+ */
+export interface StudioPlaybackInputs {
+  /**
+   * 当前项目的曲名草稿，用于舞台标题与音频提示。
+   */
+  liveTrackTitle: Ref<string>;
+  /**
+   * 顶栏的项目名称草稿，未填写曲名时用于预览。
+   */
+  editableTitle: Ref<string>;
+  /**
+   * 正在编辑的项目，切换后异步任务通过项目编号防止写错。
+   */
+  activeProject: ShallowRef<MusicVisualProject | null>;
+  /**
+   * 曲作者草稿，用于舞台文案。
+   */
+  liveArtist: Ref<string>;
+  /**
+   * 当前场景草稿，供画布渲染及持久化使用。
+   */
+  liveScene: Ref<MusicVisualScene>;
+  /**
+   * 依据声场预设计算的环绕状态。
+   */
+  liveEnable8D: ComputedRef<boolean>;
+  /**
+   * 当前音效预设的展示与取样参数。
+   */
+  activeAudioFxMeta: ComputedRef<MusicAudioFxPresetMeta>;
+  /**
+   * 已导入或修改的歌词时间轴。
+   */
+  liveLyrics: Ref<LyricLine[]>;
+  /**
+   * 标准化的封面资源与布局。
+   */
+  liveCover: ComputedRef<MusicVisualCoverAsset>;
+  /**
+   * 解码后的封面图像，避免逐帧重新解码。
+   */
+  loadedCoverImage: HTMLImageElement | null;
+  /**
+   * 当前有效裁剪与淡入淡出配置。
+   */
+  liveTrim: Ref<AudioTrimRange>;
+  /**
+   * 舞台当前播放的分镜段落编号。
+   */
+  activeStoryboardSectionId: Ref<string | null>;
+  /**
+   * 复制场景草稿，隔离异步任务与后续编辑。
+   */
+  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
+  /**
+   * 根据音频总时长推导的裁剪区间。
+   */
+  clipBounds: ComputedRef<{
+    /**
+     * 可播放的原始音频总时长，单位为秒。
+     */
+    durationSec: number;
+    /**
+     * 相对于原始音频起点的裁剪开始时间，单位为秒。
+     */
+    trimStartSec: number;
+    /**
+     * 相对于原始音频起点的裁剪结束时间，单位为秒。
+     */
+    trimEndSec: number;
+  }>;
+  /**
+   * 当前预览使用的有效播放倍率。
+   */
+  liveEffectivePlaybackRate: ComputedRef<number>;
+  /**
+   * WebGL 背景画布挂载位置。
+   */
+  bgCanvasRef: Readonly<ShallowRef<HTMLCanvasElement | null>>;
+  /**
+   * Canvas 2D 前景画布挂载位置。
+   */
+  fgCanvasRef: Readonly<ShallowRef<HTMLCanvasElement | null>>;
+  /**
+   * 是否已产出首帧，用于导出和封面采样的就绪判定。
+   */
+  hasFirstFrameRendered: Ref<boolean>;
+  /**
+   * 音频分析中的状态，播放入口据此等待。
+   */
+  isAnalyzingAudio: Ref<boolean>;
+  /**
+   * 音频分析失败的用户提示。
+   */
+  audioAnalysisError: Ref<string>;
+  /**
+   * 当前预览静音状态。
+   */
+  isAudioMuted: Ref<boolean>;
+  /**
+   * 提交项目补丁。可指定预期项目，避免写入已切换的项目。
+   */
+  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  /**
+   * 已分析的本地音频时长。
+   */
+  analyzedDurationSec: Ref<number>;
+  /**
+   * 当前使用的声场预设。
+   */
+  liveAudioFxPreset: Ref<MusicAudioFxPreset, MusicAudioFxPreset>;
+  /**
+   * 音频效果强度草稿。
+   */
+  liveAudioFxIntensity: Ref<number>;
+  /**
+   * 用户选择的播放倍率。
+   */
+  livePlaybackRate: Ref<number>;
+  /**
+   * 合并短时间内的设置改动后写入项目。
+   */
+  scheduleDebouncedSave: (patch: Omit<UpdateMusicProjectInput, 'id'>) => void;
+}
+
+/**
+ * 管理封面解码、智能择位与分镜生成。通过序号丢弃已过期的异步结果。
+ */
+export interface StudioCoverStoryboardInputs {
+  /**
+   * 当前场景规范化后的封面配置，与播放预览共用。
+   */
+  liveCover: ComputedRef<MusicVisualCoverAsset>;
+  /**
+   * 当前播放位置对应的分镜编号，由播放与分镜操作共同维护。
+   */
+  activeStoryboardSectionId: Ref<string | null>;
+  /**
+   * 当前场景草稿，供画布渲染及持久化使用。
+   */
+  liveScene: Ref<MusicVisualScene>;
+  /**
+   * 请求合成一帧静态预览。
+   */
+  requestStaticRedraw: () => void;
+  /**
+   * 当前绑定两层画布的舞台渲染实例，未挂载时为空。
+   */
+  stageEngine: MusicVisualEngine | null;
+  /**
+   * 非响应式预览时钟，供取样与定位读取。
+   */
+  previewTimeSec: number;
+  /**
+   * 根据时间与播放状态采样音频数据。
+   */
+  resolveAudioFrameAt: (timeSec: number, animated: boolean) => EngineAudioFrame;
+  /**
+   * 从当前项目状态生成舞台前景的绘制参数。
+   */
+  buildForegroundOverlay: () => ForegroundOverlayContext;
+  /**
+   * 是否需要在画布上为歌词保留区域。
+   */
+  hasActiveLyrics: ComputedRef<boolean>;
+  /**
+   * 从已加载的模型列表选择可用于导演调用的配置。
+   */
+  resolveReadyModelProfile: (preferredModelId: string | null) => ModelProfile | null;
+  /**
+   * 复制场景草稿，隔离异步任务与后续编辑。
+   */
+  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
+  /**
+   * 为智能择位和分镜生成音频摘要。
+   */
+  buildAgentAudioContext: () => AgentMusicAudioContext;
+  /**
+   * 是否已成功导入真实音频。
+   */
+  hasRealAudioTrack: Ref<boolean>;
+  /**
+   * 是否已产出首帧，用于导出和封面采样的就绪判定。
+   */
+  hasFirstFrameRendered: Ref<boolean>;
+  /**
+   * 正在编辑的项目，切换后异步任务通过项目编号防止写错。
+   */
+  activeProject: ShallowRef<MusicVisualProject | null>;
+  /**
+   * 当前项目的曲名草稿，用于舞台标题与音频提示。
+   */
+  liveTrackTitle: Ref<string>;
+  /**
+   * 曲作者草稿，用于舞台文案。
+   */
+  liveArtist: Ref<string>;
+  /**
+   * 已分析的本地音频时长。
+   */
+  analyzedDurationSec: Ref<number>;
+  /**
+   * 提交项目补丁。可指定预期项目，避免写入已切换的项目。
+   */
+  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  /**
+   * 合并短时间内的设置改动后写入项目。
+   */
+  scheduleDebouncedSave: (patch: Omit<UpdateMusicProjectInput, 'id'>) => void;
+  /**
+   * 当前用于预览与节拍采样的音频播放实例。
+   */
+  audioPlayer: WebAudioMusicPlayer;
+  /**
+   * 当前有效裁剪与淡入淡出配置。
+   */
+  liveTrim: Ref<AudioTrimRange>;
+  /**
+   * 已导入或修改的歌词时间轴。
+   */
+  liveLyrics: Ref<LyricLine[]>;
+  /**
+   * 按需刷新本地配置的模型列表。
+   */
+  loadModels: (force?: boolean) => Promise<ModelProfile[]>;
+  /**
+   * 按指定时间戳刷新舞台两层画布。
+   */
+  renderStageAt: (timeSec: number, animated: boolean) => void;
+  /**
+   * 控制播放与暂停的低频状态。
+   */
+  isPlaying: Ref<boolean>;
+  /**
+   * 导演面板内的舞台操作反馈。
+   */
+  directorBaseFeedback: Ref<string>;
+  /**
+   * 将音频和画布共同定位到指定源时间。
+   */
+  handleSeekTo: (nextSec: number) => void;
+  /**
+   * 底部操控栏当前展开的浮层。
+   */
+  activePopover: Ref<ActiveDockPopover>;
+  /**
+   * 是否显示增强工具抽屉。
+   */
+  isAiEnhanceDrawerOpen: Ref<boolean>;
+}
+
+/**
+ * 管理导演请求、GLSL 自检修复、版本快照和对话状态。
+ */
+export interface StudioDirectorInputs {
+  /**
+   * 设置弹窗当前是否打开，关闭后可尝试续发配置模型前的消息。
+   */
+  isSettingsOpen: Ref<boolean>;
+  /**
+   * 正在编辑的项目，切换后异步任务通过项目编号防止写错。
+   */
+  activeProject: ShallowRef<MusicVisualProject | null>;
+  /**
+   * 复制场景草稿，隔离异步任务与后续编辑。
+   */
+  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
+  /**
+   * 本地模型配置列表，包含已配置凭据的状态。
+   */
+  modelList: ShallowRef<ModelProfile[]>;
+  /**
+   * 当前优先使用的模型配置。
+   */
+  activeModel: ComputedRef<ModelProfile | null>;
+  /**
+   * 已导入或修改的歌词时间轴。
+   */
+  liveLyrics: Ref<LyricLine[]>;
+  /**
+   * 当前项目的曲名草稿，用于舞台标题与音频提示。
+   */
+  liveTrackTitle: Ref<string>;
+  /**
+   * 曲作者草稿，用于舞台文案。
+   */
+  liveArtist: Ref<string>;
+  /**
+   * 已分析的本地音频时长。
+   */
+  analyzedDurationSec: Ref<number>;
+  /**
+   * 本地音频的估算节拍速度。
+   */
+  analyzedBpm: Ref<number>;
+  /**
+   * 依据声场预设计算的环绕状态。
+   */
+  liveEnable8D: ComputedRef<boolean>;
+  /**
+   * 当前场景草稿，供画布渲染及持久化使用。
+   */
+  liveScene: Ref<MusicVisualScene>;
+  /**
+   * 当前绑定两层画布的舞台渲染实例，未挂载时为空。
+   */
+  stageEngine: MusicVisualEngine | null;
+  /**
+   * 当前场景是否启用可播放的分镜。
+   */
+  hasActiveStoryboard: ComputedRef<boolean>;
+  /**
+   * 当前时间对应的分镜摘要。
+   */
+  activeStoryboardSection: ComputedRef<MusicStoryboardSection | null>;
+  /**
+   * 导演面板内的舞台操作反馈。
+   */
+  directorBaseFeedback: Ref<string>;
+  /**
+   * 从上一个场景发起平滑的舞台着色器转场。
+   */
+  startShaderTransition: (fromScene: MusicVisualScene, style?: MusicTransitionStyle) => void;
+  /**
+   * 提交项目补丁。可指定预期项目，避免写入已切换的项目。
+   */
+  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  /**
+   * 打开应用设置指定分区，供缺少模型时引导配置。
+   */
+  openSettings: (section?: SettingsSectionId) => void;
+  /**
+   * 将创作输入携带的本地音频导入当前项目。
+   */
+  importAudioFileToStudio: (file: File) => Promise<void>;
+  /**
+   * 按需刷新本地配置的模型列表。
+   */
+  loadModels: (force?: boolean) => Promise<ModelProfile[]>;
+  /**
+   * 同步封面解码缓存，防止回退场景时复用旧图片。
+   */
+  syncCoverImageCache: (dataUrl: string) => Promise<HTMLImageElement | null>;
+}
+
+/**
+ * 因缺少可用模型而暂缓的导演请求，只能在原项目续发。
+ */
+export interface PendingStudioDirectorPrompt {
+  /**
+   * 请求发起时的项目编号。
+   */
+  projectId: string;
+  /**
+   * 用户最初提交的创作指令。
+   */
+  prompt: string;
+  /**
+   * 用户偏好的模型编号，未选择时为空。
+   */
+  modelId: string | null;
+}

@@ -1,8 +1,7 @@
 <template>
   <router-view />
   <base-confirm />
+  <base-toast />
 </template>
 
-<script setup lang="ts">
-import BaseConfirm from '@/components/base/base-confirm/index.vue';
-</script>
+<script setup lang="ts"></script>

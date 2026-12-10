@@ -1,7 +1,9 @@
-import { computed, ref } from 'vue';
+import { toast } from '@/composables/use-toast';
 import type { AudioTrimRange } from '@prism-reel/shared';
+import { resolveExportedClipDurationSec } from '@/engine';
 
 import type {
+  ExportDialogAudioSummary,
   ExportDialogStartPayload,
   ExportProgressSnapshot,
   ExportRunResult,
@@ -9,6 +11,8 @@ import type {
   UseStudioExportDeps,
 } from '@/types';
 import { ExportCanceledError, runMusicVisualExport } from '@/utils';
+
+import { formatTimecode, getAudioFxPresetMeta } from '../../../utils/format-helpers';
 
 /**
  * 封装制作页高清 MP4 离线导出的弹窗状态、进度节流同步、取消与异常收口逻辑
@@ -128,6 +132,7 @@ export const useStudioExport = (deps: UseStudioExportDeps) => {
       const done = await handle.promise;
       if (seq === activeExportSeq) {
         exportResult.value = done;
+        toast.success('MP4 已导出');
         exportStatus.value = 'done';
       }
     } catch (error) {
@@ -170,7 +175,45 @@ export const useStudioExport = (deps: UseStudioExportDeps) => {
     }
   };
 
+  /**
+   * 把音乐视效的裁剪、速度与音效转换为通用导出弹窗的预估摘要。
+   */
+  const exportAudioSummary = computed<ExportDialogAudioSummary | undefined>(() => {
+    if (!deps.hasRealAudioTrack.value) return undefined;
+    const { trimStartSec: start, trimEndSec: end } = deps.clipBounds.value;
+    const { fadeInSec, fadeOutSec } = deps.liveTrim.value;
+    const preset = deps.liveAudioFxPreset.value;
+    const playbackRate = deps.liveEffectivePlaybackRate.value;
+    const durationSec = resolveExportedClipDurationSec(start, end, preset, playbackRate);
+    const sourceDuration = Math.max(0.5, end - start);
+    const isSlowed = preset === 'slowed-reverb';
+    const range = `${formatTimecode(start)} - ${formatTimecode(end)}`;
+    const label = getAudioFxPresetMeta(preset).label;
+    const rate = isSlowed ? ` (${playbackRate.toFixed(2)}x)` : '';
+    const fade =
+      fadeInSec > 0.05 || fadeOutSec > 0.05 ? ` · 首尾淡入淡出 ${fadeInSec.toFixed(0)}s/${fadeOutSec.toFixed(0)}s` : '';
+    return {
+      durationSec,
+      rangeLabel:
+        isSlowed && Math.abs(durationSec - sourceDuration) > 0.05
+          ? `${range}（原 ${sourceDuration.toFixed(1)}s → 慢放 ${durationSec.toFixed(1)}s）`
+          : `${range}（共 ${sourceDuration.toFixed(1)}s）`,
+      summaryLabel: label + rate + fade,
+      preparingLabel:
+        preset === 'off' ? '正在离线准备裁剪与淡入淡出立体声音轨…' : `正在离线渲染「${label}」与淡入淡出音轨…`,
+    };
+  });
+
+  /**
+   * 在系统文件管理器中定位并高亮刚导出的 MP4 文件
+   */
+  const handleRevealExportedFile = (outputPath: string): void => {
+    void window.electronAPI?.export.revealFile(outputPath);
+  };
+
   return {
+    exportAudioSummary,
+    handleRevealExportedFile,
     isExportDialogOpen,
     exportStatus,
     exportProgress,

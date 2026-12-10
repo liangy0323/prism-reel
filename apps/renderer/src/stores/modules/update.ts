@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
 import { UPDATE_DEFAULT_PREFERENCES } from '@prism-reel/shared';
 import type {
   AppRuntimeInfo,

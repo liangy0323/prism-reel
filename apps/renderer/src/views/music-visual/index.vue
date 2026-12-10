@@ -6,10 +6,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted } from 'vue';
-import { storeToRefs } from 'pinia';
-
-import { useMusicVisualStore } from '@/stores';
+import { useLayoutStore, useMusicVisualStore } from '@/stores';
 
 import StartView from './components/start-view/index.vue';
 
@@ -17,7 +14,22 @@ const StudioView = defineAsyncComponent(() => import('./components/studio-view/i
 
 const musicVisualStore = useMusicVisualStore();
 const { isInStudio } = storeToRefs(musicVisualStore);
-const { loadWorkspace } = musicVisualStore;
+const { loadWorkspace, exitStudio } = musicVisualStore;
+const { enterImmersive, exitImmersive } = useLayoutStore();
+
+watch(
+  isInStudio,
+  (inStudio) => {
+    if (inStudio) enterImmersive();
+    else exitImmersive();
+  },
+  {
+    immediate: true,
+    flush: 'sync',
+  }
+);
+
+onBeforeUnmount(exitStudio);
 
 onMounted(() => {
   void loadWorkspace(true).catch(() => undefined);

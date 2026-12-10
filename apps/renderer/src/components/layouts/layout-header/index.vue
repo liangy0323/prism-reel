@@ -16,7 +16,7 @@
           @mousedown.prevent
           @click="handleWindowAction(electronAPI.window.minimize, $event)"
         >
-          <lucide-icon icon="Minus" :size="16" aria-hidden="true" />
+          <base-icon icon="Minus" :size="16" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -27,7 +27,7 @@
           @mousedown.prevent
           @click="handleWindowAction(electronAPI.window.maximize, $event)"
         >
-          <lucide-icon :icon="windowState?.isMaximized ? 'Copy' : 'Square'" :size="14" aria-hidden="true" />
+          <base-icon :icon="windowState?.isMaximized ? 'Copy' : 'Square'" :size="14" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -39,7 +39,7 @@
           @mousedown.prevent
           @click="handleWindowAction(electronAPI.window.toggleAlwaysOnTop, $event)"
         >
-          <lucide-icon :icon="windowState?.isAlwaysOnTop ? 'PinOff' : 'Pin'" :size="16" aria-hidden="true" />
+          <base-icon :icon="windowState?.isAlwaysOnTop ? 'PinOff' : 'Pin'" :size="16" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -50,7 +50,7 @@
           @mousedown.prevent
           @click="handleWindowAction(electronAPI.window.close, $event)"
         >
-          <lucide-icon icon="X" :size="16" aria-hidden="true" />
+          <base-icon icon="X" :size="16" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -58,9 +58,6 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import type { WindowState } from '@prism-reel/shared';
 
 const electronAPI = window.electronAPI;

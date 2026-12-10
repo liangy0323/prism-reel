@@ -32,8 +32,6 @@ yarn-error.log*
 *.tsbuildinfo
 
 # Auto-generated
-auto-imports.d.ts
-components.d.ts
 
 # Local media & temp exports
 *.mp4
@@ -42,3 +40,5 @@ components.d.ts
 
 # Local docs
 /docs/**/local-*
+release-assets/
+/release-body.md

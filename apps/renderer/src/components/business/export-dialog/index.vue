@@ -28,7 +28,7 @@
         </div>
 
         <p class="export-dialog__hint">
-          <lucide-icon icon="ShieldCheck" :size="13" aria-hidden="true" />
+          <base-icon icon="ShieldCheck" :size="13" aria-hidden="true" />
           <span>GPU 一步合成直出 YUV420p + 智能 VBR 控码硬件编码（H.264 + AAC），自动隐藏平台安全区，零水印。</span>
         </p>
 
@@ -51,8 +51,8 @@
 
         <div class="export-dialog__accel-row">
           <div class="export-dialog__accel-info">
-            <circle-loading v-if="isProbingCapabilities" :size="12" />
-            <lucide-icon
+            <base-loading v-if="isProbingCapabilities" :size="12" />
+            <base-icon
               v-else
               icon="Zap"
               :size="13"
@@ -74,7 +74,7 @@
           </button>
         </div>
 
-        <div v-if="!hasAudioTrack" class="export-dialog__group">
+        <div v-if="!audio" class="export-dialog__group">
           <span class="export-dialog__label">纯视觉导出时长（尚未导入音频）</span>
           <base-segmented
             v-model="noAudioDurationSec"
@@ -97,25 +97,26 @@
             </base-button>
           </div>
           <div class="export-dialog__path-box">
-            <input
+            <base-input
               id="export-output-path"
               v-model="selectedOutputPath"
               type="text"
               readonly
+              size="sm"
               class="export-dialog__path-input"
               :placeholder="defaultSavePathPlaceholder"
               :title="selectedOutputPath || defaultSavePathPlaceholder"
               @click="handlePickPath"
             />
             <base-button variant="secondary" size="sm" class="export-dialog__path-btn" @click="handlePickPath">
-              <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
+              <base-icon icon="FolderOpen" :size="13" aria-hidden="true" />
               <span>另选位置</span>
             </base-button>
           </div>
         </div>
 
         <div v-if="errorMessage" class="export-dialog__error" role="alert">
-          <lucide-icon icon="CircleAlert" :size="14" aria-hidden="true" />
+          <base-icon icon="CircleAlert" :size="14" aria-hidden="true" />
           <span>{{ errorMessage }}</span>
         </div>
       </template>
@@ -123,7 +124,7 @@
       <template v-else-if="status === 'exporting'">
         <div class="export-dialog__progress-head">
           <div class="export-dialog__phase">
-            <circle-loading :size="15" />
+            <base-loading :size="15" />
             <span>{{ phaseStatusText }}</span>
           </div>
           <span class="export-dialog__percent">{{ formattedPercent }}</span>
@@ -164,7 +165,7 @@
       <template v-else-if="status === 'done' && result">
         <div class="export-dialog__done-hero">
           <span class="export-dialog__done-badge">
-            <lucide-icon icon="Check" :size="18" aria-hidden="true" />
+            <base-icon icon="Check" :size="18" aria-hidden="true" />
           </span>
           <div class="export-dialog__done-copy">
             <p class="export-dialog__done-title">高清 MP4 导出完成</p>
@@ -181,7 +182,7 @@
         </p>
 
         <div class="export-dialog__result-path" :title="result.outputPath">
-          <lucide-icon icon="Film" :size="14" aria-hidden="true" />
+          <base-icon icon="Film" :size="14" aria-hidden="true" />
           <span>{{ result.outputPath }}</span>
         </div>
       </template>
@@ -198,7 +199,7 @@
           :disabled="isPickingPath"
           @click="handleConfirmStart"
         >
-          <lucide-icon icon="Download" :size="14" aria-hidden="true" />
+          <base-icon icon="Download" :size="14" aria-hidden="true" />
           <span>开始导出 MP4</span>
         </base-button>
       </template>
@@ -222,7 +223,7 @@
           class="export-dialog__btn export-dialog__btn--primary"
           @click="emits('reveal', result.outputPath)"
         >
-          <lucide-icon icon="FolderOpen" :size="14" aria-hidden="true" />
+          <base-icon icon="FolderOpen" :size="14" aria-hidden="true" />
           <span>在文件夹中查看</span>
         </base-button>
       </template>
@@ -231,43 +232,50 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import type {
-  AspectRatio,
-  ExportCapabilities,
-  ExportQualityPreset,
-  ExportResolutionPreset,
-  MusicAudioFxPreset,
-} from '@prism-reel/shared';
+import type { AspectRatio, ExportCapabilities, ExportQualityPreset, ExportResolutionPreset } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseSegmented from '@/components/base/base-segmented/index.vue';
-import BaseDialog from '@/components/base/base-dialog/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import { resolveExportDimensions, resolveExportedClipDurationSec } from '@/engine';
+import { resolveExportDimensions } from '@/engine';
 import { useSettingsStore } from '@/stores';
 
-import { formatTimecode, getAudioFxPresetMeta } from '../../../utils/format-helpers';
-import type { ExportDialogStartPayload, ExportProgressSnapshot, ExportRunResult } from '@/types';
+import { formatTimecode } from '@/utils/modules/timecode';
+import type {
+  ExportDialogAudioSummary,
+  ExportDialogStartPayload,
+  ExportProgressSnapshot,
+  ExportRunResult,
+} from '@/types';
 
 /**
  * 导出弹窗组件输入参数
  */
 interface Props {
+  /**
+   * 当前工坊的画面比例，用于计算导出分辨率选项。
+   */
   aspectRatio: AspectRatio;
-  defaultFps: 30 | 60;
-  hasAudioTrack: boolean;
-  audioFxPreset: MusicAudioFxPreset;
-  playbackRate: number;
-  trimStartSec: number;
-  trimEndSec: number;
-  fadeInSec: number;
-  fadeOutSec: number;
+  /**
+   * 工坊提供的音轨剪辑与音效摘要，纯视觉任务省略。
+   */
+  audio?: ExportDialogAudioSummary;
+  /**
+   * 选择保存位置时建议使用的文件名。
+   */
   suggestedFileName: string;
+  /**
+   * 弹窗状态。idle 待配置，exporting 正在导出，done 已保存，error 显示失败原因。
+   */
   status: 'idle' | 'exporting' | 'done' | 'error';
+  /**
+   * 导出进行中的进度快照，任务尚未报告进度时为空。
+   */
   progress: ExportProgressSnapshot | null;
+  /**
+   * 完成任务后展示的文件路径与视频信息。
+   */
   result: ExportRunResult | null;
+  /**
+   * 导出失败时显示给用户的原因。
+   */
   errorMessage: string;
 }
 
@@ -354,17 +362,7 @@ const dialogTitle = computed<string>(() => {
 
 const resolvedDims = computed(() => resolveExportDimensions(props.aspectRatio, selectedResolution.value));
 
-const effectiveDurationSec = computed<number>(() => {
-  if (props.hasAudioTrack) {
-    return resolveExportedClipDurationSec(
-      props.trimStartSec,
-      props.trimEndSec,
-      props.audioFxPreset,
-      props.playbackRate
-    );
-  }
-  return noAudioDurationSec.value;
-});
+const effectiveDurationSec = computed(() => props.audio?.durationSec ?? noAudioDurationSec.value);
 
 const estimatedTotalFrames = computed<number>(() =>
   Math.max(1, Math.round(effectiveDurationSec.value * selectedFps.value))
@@ -384,7 +382,7 @@ const estimatedSizeLabel = computed<string>(() => {
         : is60
           ? 11_000
           : 8_000;
-  const totalKbps = videoKbps + (props.hasAudioTrack ? 192 : 0);
+  const totalKbps = videoKbps + (props.audio ? 192 : 0);
   const estMb = Math.max(1, (totalKbps * effectiveDurationSec.value) / 8 / 1024);
   return `预计约 ${estMb >= 10 ? Math.round(estMb) : estMb.toFixed(1)} MB`;
 });
@@ -396,30 +394,12 @@ const defaultSavePathPlaceholder = computed<string>(() => {
   return `默认自动保存至默认导出目录 / ${props.suggestedFileName}`;
 });
 
-const clipRangeLabel = computed<string>(() => {
-  if (!props.hasAudioTrack) {
-    return `00:00 - ${formatTimecode(noAudioDurationSec.value)}（共 ${noAudioDurationSec.value}s）`;
-  }
-  const sourceDur = Math.max(0.5, props.trimEndSec - props.trimStartSec);
-  const outputDur = effectiveDurationSec.value;
-  if (props.audioFxPreset === 'slowed-reverb' && Math.abs(outputDur - sourceDur) > 0.05) {
-    return `${formatTimecode(props.trimStartSec)} - ${formatTimecode(props.trimEndSec)}（原 ${sourceDur.toFixed(1)}s → 慢放 ${outputDur.toFixed(1)}s）`;
-  }
-  return `${formatTimecode(props.trimStartSec)} - ${formatTimecode(props.trimEndSec)}（共 ${sourceDur.toFixed(1)}s）`;
-});
+const clipRangeLabel = computed(
+  () =>
+    props.audio?.rangeLabel ?? `00:00 - ${formatTimecode(noAudioDurationSec.value)}（共 ${noAudioDurationSec.value}s）`
+);
 
-const audioSummaryLabel = computed<string>(() => {
-  if (!props.hasAudioTrack) {
-    return '无音频（纯动态画面）';
-  }
-  const meta = getAudioFxPresetMeta(props.audioFxPreset);
-  const rateHint = props.audioFxPreset === 'slowed-reverb' ? ` (${props.playbackRate.toFixed(2)}x)` : '';
-  const fadeHint =
-    props.fadeInSec > 0.05 || props.fadeOutSec > 0.05
-      ? ` · 首尾淡入淡出 ${props.fadeInSec.toFixed(0)}s/${props.fadeOutSec.toFixed(0)}s`
-      : '';
-  return `${meta.label}${rateHint}${fadeHint}`;
-});
+const audioSummaryLabel = computed(() => props.audio?.summaryLabel ?? '无音频（纯动态画面）');
 
 const progressPercent = computed<number>(() => props.progress?.percent ?? 0);
 
@@ -428,10 +408,7 @@ const formattedPercent = computed<string>(() => `${progressPercent.value.toFixed
 const phaseStatusText = computed<string>(() => {
   const phase = props.progress?.phase;
   if (phase === 'preparing-audio') {
-    const meta = getAudioFxPresetMeta(props.audioFxPreset);
-    return props.audioFxPreset === 'off'
-      ? '正在离线准备裁剪与淡入淡出立体声音轨…'
-      : `正在离线渲染「${meta.label}」与淡入淡出音轨…`;
+    return props.audio?.preparingLabel ?? '正在离线准备音轨…';
   }
   if (phase === 'finalizing') {
     return '正在封装 MP4 与写入快启索引（faststart）…';
@@ -568,4 +545,4 @@ watch(
 );
 </script>
 
-<style lang="scss" src="./export-dialog.scss" scoped></style>
+<style lang="scss" src="./index.scss" scoped></style>

@@ -1,92 +1,25 @@
 /**
  * ESLint Flat Config — PrismReel
  */
+import { readFileSync } from 'node:fs';
 import js from '@eslint/js';
 import ts from 'typescript-eslint';
 import pluginVue from 'eslint-plugin-vue';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import globals from 'globals';
 
-const vueAutoImports = [
-  'EffectScope',
-  'computed',
-  'createApp',
-  'customRef',
-  'defineAsyncComponent',
-  'defineComponent',
-  'effectScope',
-  'getCurrentInstance',
-  'getCurrentScope',
-  'h',
-  'inject',
-  'isProxy',
-  'isReactive',
-  'isReadonly',
-  'isRef',
-  'markRaw',
-  'nextTick',
-  'onActivated',
-  'onBeforeMount',
-  'onBeforeUnmount',
-  'onBeforeUpdate',
-  'onDeactivated',
-  'onErrorCaptured',
-  'onMounted',
-  'onRenderTracked',
-  'onRenderTriggered',
-  'onScopeDispose',
-  'onServerPrefetch',
-  'onUnmounted',
-  'onUpdated',
-  'onWatcherCleanup',
-  'provide',
-  'reactive',
-  'readonly',
-  'ref',
-  'render',
-  'resolveComponent',
-  'shallowReactive',
-  'shallowReadonly',
-  'shallowRef',
-  'toRaw',
-  'toRef',
-  'toRefs',
-  'toValue',
-  'triggerRef',
-  'unref',
-  'useAttrs',
-  'useCssModule',
-  'useCssVars',
-  'useId',
-  'useModel',
-  'useSlots',
-  'useTemplateRef',
-  'watch',
-  'watchEffect',
-  'watchPostEffect',
-  'watchSyncEffect',
-];
-
-const vueRouterAutoImports = ['onBeforeRouteLeave', 'onBeforeRouteUpdate', 'useLink', 'useRoute', 'useRouter'];
-
-const piniaAutoImports = [
-  'acceptHMRUpdate',
-  'createPinia',
-  'defineStore',
-  'getActivePinia',
-  'mapActions',
-  'mapGetters',
-  'mapState',
-  'mapStores',
-  'mapWritableState',
-  'setActivePinia',
-  'setMapStoreSuffix',
-  'storeToRefs',
-];
-
-const rendererAutoImportGlobals = Object.fromEntries(
-  [...vueAutoImports, ...vueRouterAutoImports, ...piniaAutoImports].map((name) => [name, 'readonly'])
-);
+/**
+ * 以构建插件产出的声明为准，避免新增自动导入 API 时漏掉对应的 ESLint 约束。
+ */
+const rendererDeclarations = readFileSync(new URL('./apps/renderer/auto-imports.d.ts', import.meta.url), 'utf8');
+const importedSymbols = [...rendererDeclarations.matchAll(/const (\w+): typeof import\('([^']+)'\)\./g)];
+const rendererAutoImportGlobals = Object.fromEntries(importedSymbols.map(([, symbol]) => [symbol, 'readonly']));
+const rendererAutoImportPaths = ['vue', 'pinia', 'vue-router'].map((name) => ({
+  name,
+  importNames: importedSymbols.filter(([, , from]) => from === name).map(([, symbol]) => symbol),
+  allowTypeImports: true,
+  message: '由渲染端构建自动导入，类型请使用 import type。',
+}));
 
 export default ts.config(
   {
@@ -164,12 +97,33 @@ export default ts.config(
     },
   },
 
+  {
+    files: ['apps/renderer/src/**/*.{ts,vue}'],
+    ignores: ['apps/renderer/src/engine/**', 'apps/renderer/src/router/index.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: rendererAutoImportPaths,
+          patterns: [
+            {
+              regex: '^@/components/base/base-[^/]+(?:/index(?:\\.vue)?)?$',
+              allowTypeImports: true,
+              message: '基础组件由模板自动导入，类型请使用 import type。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   /**
    * 架构边界守卫 #1：渲染引擎层禁止依赖 Vue / Pinia / Router 及 Electron 主进程
    */
   {
     files: ['apps/renderer/src/engine/**/*.ts'],
     rules: {
+      'no-restricted-globals': ['error', ...Object.keys(rendererAutoImportGlobals)],
       'no-restricted-imports': [
         'error',
         {
@@ -195,6 +149,7 @@ export default ts.config(
    */
   {
     files: ['apps/renderer/**/*.{ts,vue}'],
+    ignores: ['apps/renderer/src/engine/**'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -239,7 +194,7 @@ export default ts.config(
       'apps/main/src/agent/worker.ts',
       'apps/main/src/agent/modules/director-prompt.ts',
       'apps/main/src/agent/modules/llm-stream.ts',
-      'apps/main/src/agent/mastra/**/*.ts',
+      'apps/main/src/agent/handlers/**/*.ts',
     ],
     rules: {
       'no-restricted-imports': [

@@ -24,7 +24,7 @@
           >
             <template #toolbar-left>
               <button type="button" class="music-start__chip" @click="handleTriggerAudioPick">
-                <lucide-icon icon="Music" :size="13" aria-hidden="true" />
+                <base-icon icon="Music" :size="13" aria-hidden="true" />
                 <span>导入音频</span>
               </button>
 
@@ -34,7 +34,7 @@
                 :title="draftAspectRatio === '16:9' ? '切换为 9:16 竖屏' : '切换为 16:9 横屏'"
                 @click="handleToggleAspectRatio"
               >
-                <lucide-icon
+                <base-icon
                   :icon="draftAspectRatio === '16:9' ? 'Monitor' : 'Smartphone'"
                   :size="13"
                   aria-hidden="true"
@@ -47,7 +47,7 @@
           <input ref="audioInputRef" type="file" :accept="audioInputAccept" hidden @change="handleAudioFileChange" />
 
           <div v-if="errorMessage" class="music-start__error" role="status">
-            <lucide-icon icon="CircleAlert" :size="15" aria-hidden="true" />
+            <base-icon icon="CircleAlert" :size="15" aria-hidden="true" />
             <span>{{ errorMessage }}</span>
           </div>
         </section>
@@ -136,7 +136,7 @@
 
           <div v-else-if="activeTab === 'projects'" class="music-start__tab-panel">
             <div v-if="isLoading" class="music-start__state">
-              <circle-loading :size="20" />
+              <base-loading :size="20" />
               <span>正在读取本地项目…</span>
             </div>
 
@@ -188,7 +188,7 @@
                       aria-label="删除项目"
                       @click="handleRequestDeleteProject(project)"
                     >
-                      <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
+                      <base-icon icon="Trash2" :size="14" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -243,7 +243,7 @@
                       aria-label="删除模板"
                       @click="handleRequestDeleteTemplate(tpl)"
                     >
-                      <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
+                      <base-icon icon="Trash2" :size="14" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -265,9 +265,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
-import { storeToRefs } from 'pinia';
 import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
   AspectRatio,
@@ -277,10 +275,6 @@ import type {
   MusicVisualTemplate,
 } from '@prism-reel/shared';
 
-import BaseEmpty from '@/components/base/base-empty/index.vue';
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
 import { confirmDialog } from '@/composables/use-confirm';
 import { renderSceneThumbnail } from '@/engine';

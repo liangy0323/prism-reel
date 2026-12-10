@@ -1,4 +1,3 @@
-import { readonly, ref } from 'vue';
 import type { ConfirmDialogOptions, ConfirmDialogTone } from '@/types';
 
 /**

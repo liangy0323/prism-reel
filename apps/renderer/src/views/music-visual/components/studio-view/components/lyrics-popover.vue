@@ -3,41 +3,38 @@
     <div class="lyrics-popover__grid">
       <div class="lyrics-popover__field">
         <label class="lyrics-popover__label" for="studio-track-title">主标题 / 歌名</label>
-        <input
+        <base-input
           id="studio-track-title"
-          :value="trackTitle"
+          :model-value="trackTitle"
           type="text"
-          class="lyrics-popover__input"
           placeholder="输入展示在画面中的曲目名"
           maxlength="80"
-          @input="handleTextFieldInput('trackTitle', $event)"
+          @update:model-value="emit('update:trackTitle', $event)"
         />
       </div>
 
       <div class="lyrics-popover__field">
         <label class="lyrics-popover__label" for="studio-track-artist">歌手 / 创作者</label>
-        <input
+        <base-input
           id="studio-track-artist"
-          :value="artist"
+          :model-value="artist"
           type="text"
-          class="lyrics-popover__input"
           placeholder="例如：深夜电台 · 选填"
           maxlength="80"
-          @input="handleTextFieldInput('artist', $event)"
+          @update:model-value="emit('update:artist', $event)"
         />
       </div>
     </div>
 
     <div class="lyrics-popover__field">
       <label class="lyrics-popover__label" for="studio-channel-watermark">左上角频道印记（选填）</label>
-      <input
+      <base-input
         id="studio-channel-watermark"
-        :value="channelWatermark"
+        :model-value="channelWatermark"
         type="text"
-        class="lyrics-popover__input"
         placeholder="例如：8D 深夜电台 · 第 141 集"
         maxlength="40"
-        @input="handleTextFieldInput('channelWatermark', $event)"
+        @update:model-value="emit('update:channelWatermark', $event)"
       />
     </div>
 
@@ -127,7 +124,7 @@
       </div>
 
       <p v-if="isResolvingLyrics || lyricStatusMessage" class="lyrics-popover__status" role="status">
-        <circle-loading v-if="isResolvingLyrics" :size="12" />
+        <base-loading v-if="isResolvingLyrics" :size="12" />
         <span>{{ lyricStatusMessage || '正在自动匹配同步歌词…' }}</span>
       </p>
 
@@ -146,13 +143,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue';
 import { DEFAULT_LYRIC_SCALE, MAX_LYRIC_SCALE, MIN_LYRIC_SCALE } from '@prism-reel/shared';
 import type { LyricLine, MusicVisualLyricStyle } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseSegmented from '@/components/base/base-segmented/index.vue';
-import BaseSlider from '@/components/base/base-slider/index.vue';
 import { DEMO_MUSIC_LYRICS, formatLrcText, parseLrcText, resolveLyricScale } from '@/engine';
 import type { LyricStyleOption } from '@/types';
 
@@ -253,20 +246,6 @@ watch(
   },
   { immediate: true }
 );
-
-/**
- * 分发单行文本输入变更
- */
-const handleTextFieldInput = (field: 'trackTitle' | 'artist' | 'channelWatermark', event: Event): void => {
-  const value = (event.target as HTMLInputElement | null)?.value ?? '';
-  if (field === 'trackTitle') {
-    emit('update:trackTitle', value);
-  } else if (field === 'artist') {
-    emit('update:artist', value);
-  } else {
-    emit('update:channelWatermark', value);
-  }
-};
 
 /**
  * 响应歌词字号缩放滑块拖拽，规整至 [0.7, 1.6] 并实时驱动舞台重绘

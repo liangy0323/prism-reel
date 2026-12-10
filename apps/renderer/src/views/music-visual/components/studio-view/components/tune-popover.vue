@@ -67,9 +67,6 @@
 import { DEFAULT_MUSIC_VISUAL_SCENE } from '@prism-reel/shared';
 import type { MusicVisualForegroundMode, ThemePalette } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseSegmented from '@/components/base/base-segmented/index.vue';
-import BaseSlider from '@/components/base/base-slider/index.vue';
 import type { EditablePaletteKey, ForegroundOption, PaletteSlot } from '@/types';
 
 const props = defineProps<{

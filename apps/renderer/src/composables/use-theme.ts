@@ -1,5 +1,3 @@
-import { getCurrentScope, nextTick, onScopeDispose } from 'vue';
-import { storeToRefs } from 'pinia';
 import { DEFAULT_THEME_ACCENT, DEFAULT_THEME_MODE, isThemeAccent, resolveThemePrimaryColor } from '@prism-reel/shared';
 import type { ThemeAccent, ThemeChangeSnapshot, ThemeMode } from '@prism-reel/shared';
 

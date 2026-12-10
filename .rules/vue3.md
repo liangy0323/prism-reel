@@ -35,6 +35,9 @@
 
 ## 三、组件边界与性能约定
 
+- 渲染端通过 Rsbuild 自动导入 `vue`、`pinia` 和 `vue-router` 的常用运行时 API，以及模板中的 `Base*` 原语。源码显式导入类型和未纳入自动导入的入口 API，例如 `createRouter`。
+- `src/engine/` 保持框架无关，排除在自动导入范围外。
+
 - 页面级组件只负责布局装配与低频状态联动，复杂逻辑抽离至 `composables/use-*.ts` 或纯 TS `engine/`。
 - `v-for` 必须使用稳定原始值 `key`，禁止与 `v-if` 写在同一元素上。
 - 大列表数据使用 `shallowRef`，不滥用 `{ deep: true }` 监听大对象。

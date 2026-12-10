@@ -6,7 +6,7 @@
       title="打开「AI 增强」整曲分镜编排控制台"
       @click="emits('openControl')"
     >
-      <lucide-icon icon="Clapperboard" :size="12" aria-hidden="true" />
+      <base-icon icon="Clapperboard" :size="12" aria-hidden="true" />
       <span>当前分镜</span>
     </button>
 
@@ -35,11 +35,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import { MUSIC_SECTION_KIND_META } from '@prism-reel/shared';
 import type { MusicStoryboardSection } from '@prism-reel/shared';
-
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 
 import { formatTimecode, getShaderDisplayName } from '../../../utils/format-helpers';
 

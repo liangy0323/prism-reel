@@ -1,5 +1,3 @@
-import { ref } from 'vue';
-import { toValue } from 'vue';
 import type { ComposerAttachment, UseComposerFilesOptions } from '@/types';
 
 /**

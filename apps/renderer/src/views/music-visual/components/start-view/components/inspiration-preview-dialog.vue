@@ -34,7 +34,7 @@
           aria-label="上一个灵感"
           @click="handleStep(-1)"
         >
-          <lucide-icon icon="ChevronLeft" :size="18" aria-hidden="true" />
+          <base-icon icon="ChevronLeft" :size="18" aria-hidden="true" />
         </button>
 
         <div
@@ -53,7 +53,7 @@
           aria-label="下一个灵感"
           @click="handleStep(1)"
         >
-          <lucide-icon icon="ChevronRight" :size="18" aria-hidden="true" />
+          <base-icon icon="ChevronRight" :size="18" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -74,7 +74,7 @@
           <span v-if="props.inspirations.length > 1" class="inspiration-preview__shortcut-hint">← / → 切换灵感</span>
           <base-button variant="primary" class="inspiration-preview__create-btn" @click="handleStartCreating">
             <span>立即去创作</span>
-            <lucide-icon icon="ArrowRight" :size="14" aria-hidden="true" />
+            <base-icon icon="ArrowRight" :size="14" aria-hidden="true" />
           </base-button>
         </div>
       </div>
@@ -83,13 +83,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { useHotkeys } from '@/composables/use-hotkeys';
 import type { AspectRatio, MusicVisualInspiration, MusicVisualScene } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseDialog from '@/components/base/base-dialog/index.vue';
-import BaseSegmented from '@/components/base/base-segmented/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import {
   DEFAULT_PREVIEW_DURATION_SEC,
   resolveExportDimensions,
@@ -247,21 +243,7 @@ const handleStep = (delta: -1 | 1): void => {
   activeIndex.value = (activeIndex.value + delta + count) % count;
 };
 
-/**
- * 弹框打开期间响应键盘左右方向键快速切换灵感
- */
-const handleKeydown = (event: KeyboardEvent): void => {
-  if (!visible.value) {
-    return;
-  }
-  if (event.key === 'ArrowLeft') {
-    event.preventDefault();
-    handleStep(-1);
-  } else if (event.key === 'ArrowRight') {
-    event.preventDefault();
-    handleStep(1);
-  }
-};
+useHotkeys({ ArrowLeft: () => handleStep(-1), ArrowRight: () => handleStep(1) }, () => visible.value);
 
 /**
  * 确认以当前预览的灵感与画幅进入制作页
@@ -281,13 +263,11 @@ watch(
   async (nextVisible) => {
     if (nextVisible) {
       previewAspectRatio.value = props.initialAspectRatio;
-      window.addEventListener('keydown', handleKeydown);
       await nextTick();
       if (visible.value) {
         startPreviewEngine();
       }
     } else {
-      window.removeEventListener('keydown', handleKeydown);
       stopPreviewEngine();
     }
   },
@@ -299,7 +279,6 @@ watch([activeIndex, previewAspectRatio], () => {
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown);
   stopPreviewEngine();
 });
 </script>

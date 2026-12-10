@@ -13,7 +13,7 @@
   >
     <div v-if="isDraggingOver" class="prompt-composer__drop-mask" aria-hidden="true">
       <div class="prompt-composer__drop-hint">
-        <lucide-icon icon="Upload" :size="20" />
+        <base-icon icon="Upload" :size="20" />
         <span>{{ props.dropHintText }}</span>
       </div>
     </div>
@@ -22,7 +22,7 @@
       <base-scrollbar :max-height="112">
         <div class="prompt-composer__attachment-list">
           <div v-for="item in attachmentList" :key="item.id" class="prompt-composer__attachment-chip">
-            <lucide-icon
+            <base-icon
               :icon="resolveAttachmentIcon(item)"
               :size="14"
               class="prompt-composer__attachment-icon"
@@ -36,7 +36,7 @@
               :aria-label="`移除附件 ${item.name}`"
               @click="handleRemoveAttachment(item.id)"
             >
-              <lucide-icon icon="X" :size="12" aria-hidden="true" />
+              <base-icon icon="X" :size="12" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -46,7 +46,7 @@
     <div v-if="fileNotice" class="prompt-composer__notice" role="status">
       <span class="prompt-composer__notice-text">{{ fileNotice }}</span>
       <button type="button" class="prompt-composer__notice-close" aria-label="关闭提示" @click="clearFileNotice">
-        <lucide-icon icon="X" :size="12" aria-hidden="true" />
+        <base-icon icon="X" :size="12" aria-hidden="true" />
       </button>
     </div>
 
@@ -80,7 +80,7 @@
           @change="handleModelChange"
         >
           <template #selected="{ option }">
-            <lucide-icon icon="Cpu" :size="14" class="prompt-composer__model-icon" aria-hidden="true" />
+            <base-icon icon="Cpu" :size="14" class="prompt-composer__model-icon" aria-hidden="true" />
             <span class="prompt-composer__model-name">{{ option.label }}</span>
           </template>
 
@@ -104,7 +104,7 @@
 
           <template #footer="{ close }">
             <button type="button" class="prompt-composer__model-manage" @click="handleOpenModelSettings(close)">
-              <lucide-icon icon="Settings" :size="13" aria-hidden="true" />
+              <base-icon icon="Settings" :size="13" aria-hidden="true" />
               <span>管理本地模型</span>
             </button>
           </template>
@@ -122,7 +122,7 @@
           class="prompt-composer__action prompt-composer__action--stop"
           @click="handleStop"
         >
-          <circle-loading :size="14" color="currentColor" />
+          <base-loading :size="14" color="currentColor" />
           <span>停止</span>
         </button>
 
@@ -133,7 +133,7 @@
           :disabled="isSubmitDisabled"
           @click="handleSubmit"
         >
-          <lucide-icon icon="ArrowUp" :size="15" aria-hidden="true" />
+          <base-icon icon="ArrowUp" :size="15" aria-hidden="true" />
           <span>{{ props.submitLabel }}</span>
         </button>
       </div>
@@ -142,14 +142,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
-import { storeToRefs } from 'pinia';
 import { MODEL_PROVIDER_PRESETS } from '@prism-reel/shared';
 
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
-import BaseSelect from '@/components/base/base-select/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useModelStore, useSettingsStore } from '@/stores';
 
 import { formatFileSize, useComposerFiles } from './composables/use-composer-files';

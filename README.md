@@ -66,6 +66,8 @@
 
 ---
 
+发行包中 FFmpeg 的许可证与源码位置见 [FFmpeg 分发说明](./docs/ffmpeg.md)。
+
 ## 核心功能：音乐视效工作台（Music Visual Studio）
 
 首期已完整落地**音乐视效**工作台，从导入音频到导出成片一站式闭环：
@@ -124,7 +126,7 @@
 | 桌面容器   | `Electron 45+` + `tsc` + `tsc-alias` + `electron-builder 26`                |
 | 渲染端前端 | `Rsbuild 2` + `Vue 3.5` + `Pinia 4` + `SCSS (BEM)`（自研轻量基础组件底座）  |
 | 渲染内核   | 框架无关纯 TS `OGL` (WebGL2 GLSL 300 es) + `Canvas 2D` + `Web Audio`        |
-| AI 导演    | `@mastra/core` 运行于独立 Electron `UtilityProcess`（BYOK 多模型动态路由）  |
+| AI 导演    | 原生 `fetch` + SSE，运行于 Electron `UtilityProcess`（BYOK 多模型路由）     |
 | 本地持久化 | Node 24 内置 `node:sqlite` + Electron `safeStorage` + `electron-store`      |
 | 视频编码   | 内置 `ffmpeg-static` + GPU 硬件编码自动探测 + 零拷贝背压帧通道              |
 | 工程质量   | `ESLint 10` + `Prettier 3` + `Husky` + `Commitlint` + `Rstest` + 打包端冒烟 |
@@ -149,7 +151,7 @@ flowchart TB
         AgentBridge["AgentBridge (按需懒启动 UtilityProcess)"]
     end
 
-    AgentWorker["AI 导演 UtilityProcess (纯 Node 运行时 + Mastra)"]
+    AgentWorker["AI 导演 UtilityProcess (纯 Node + fetch / SSE)"]
     FFmpeg["FFmpeg 子进程 (NVENC / AMF / QSV / VideoToolbox / x264)"]
 
     Shared --> Main

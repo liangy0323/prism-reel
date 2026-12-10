@@ -235,5 +235,11 @@ export const lucideIcons = {
   Zap: ZapIcon,
 };
 
+/**
+ * 判断调用方传入的名称能否从本地图标表取出组件，避免访问对象原型上的属性。
+ *
+ * @param value 需要检查的图标名称。
+ * @returns 注册表直接持有该名称时返回 true，并收窄名称类型。
+ */
 export const isLucideIconName = (value: unknown): value is LucideIconName =>
   typeof value === 'string' && Object.hasOwn(lucideIcons, value);

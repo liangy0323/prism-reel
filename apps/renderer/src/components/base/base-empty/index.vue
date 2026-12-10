@@ -228,7 +228,6 @@
 </template>
 
 <script setup lang="ts">
-import { useId } from 'vue';
 import type { BaseEmptySize, BaseEmptyVariant } from '@/types';
 
 /**

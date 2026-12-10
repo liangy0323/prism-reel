@@ -32,6 +32,8 @@
 
 ## ESLint 10 Flat Config
 
+`@typescript-eslint/no-restricted-imports` 约束渲染端重复导入。自动导入的运行时符号和模板基础组件使用构建配置提供的入口，类型可显式 `import type`。`auto-imports.d.ts` 和 `components.d.ts` 随源码维护，供干净检出直接运行类型检查。
+
 根目录 `eslint.config.mjs` 统一负责语法检查与架构边界强拦截：
 
 - TypeScript recommended + Vue 3 flat/recommended + Prettier 兼容；

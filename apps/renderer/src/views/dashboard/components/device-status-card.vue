@@ -14,7 +14,7 @@
           :title="exportDir?.directory || '默认导出目录'"
           @click="handleExportDirClick"
         >
-          <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
+          <base-icon icon="FolderOpen" :size="13" aria-hidden="true" />
           <span>导出目录</span>
         </button>
 
@@ -25,7 +25,7 @@
           @click="emit('open-settings', 'about')"
         >
           <span>{{ hasUnreadUpdate ? '有新版本' : `v${appVersion}` }}</span>
-          <lucide-icon icon="ChevronRight" :size="13" aria-hidden="true" />
+          <base-icon icon="ChevronRight" :size="13" aria-hidden="true" />
         </button>
       </div>
     </header>
@@ -70,7 +70,7 @@
         <strong class="device-bar__value">{{ modelValue }}</strong>
         <span class="device-bar__meta device-bar__meta--link">
           <span>{{ defaultModel ? '管理模型' : '前往配置' }}</span>
-          <lucide-icon icon="ChevronRight" :size="12" aria-hidden="true" />
+          <base-icon icon="ChevronRight" :size="12" aria-hidden="true" />
         </span>
       </button>
     </div>
@@ -78,10 +78,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
 import type { AppRuntimeInfo, ExportCapabilities, ExportDirectoryInfo, ModelProfile } from '@prism-reel/shared';
 
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import type { SettingsSectionId, WebGLDeviceInfo } from '@/types';
 
 interface Props {

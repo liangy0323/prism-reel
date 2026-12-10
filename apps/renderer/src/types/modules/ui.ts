@@ -2,16 +2,93 @@ import type { MaybeRefOrGetter, Ref } from 'vue';
 import type { ExportQualityPreset, ExportResolutionPreset } from '@prism-reel/shared';
 
 import type { BAR_MAP } from '@/components/base/base-scrollbar/scrollbar-context';
-import type { lucideIcons } from '@/components/base/lucide-icon/icons';
+import type { lucideIcons } from '@/components/base/base-icon/icons';
+
+/**
+ * 全局提示级别。成功用于操作完成，信息用于状态通知，警告提示需要留意，错误提示操作失败。
+ */
+export type ToastTone = 'success' | 'info' | 'warning' | 'error';
+
+/**
+ * 注册到工作台键盘调度器的按键映射。键名使用 KeyboardEvent.code。
+ */
+export type HotkeyBindings = Readonly<Partial<Record<string, () => void>>>;
+
+/**
+ * 正在显示的全局提示。
+ */
+export interface ToastItem {
+  /**
+   * 入队时分配的编号，用于关闭提示与清理计时器。
+   */
+  id: number;
+  /**
+   * 决定图标样式与播报方式的级别。
+   */
+  tone: ToastTone;
+  /**
+   * 展示在提示中的用户文案。
+   */
+  message: string;
+}
+
+/**
+ * 工作台与侧栏共用的工坊入口配置。
+ */
+export interface StudioRegistration {
+  /**
+   * 工坊的稳定标识，用作列表渲染键。
+   */
+  id: string;
+  /**
+   * 显示给用户的工坊名称。
+   */
+  name: string;
+  /**
+   * 工作台卡片内展示的能力摘要。
+   */
+  subtitle: string;
+  /**
+   * 工作台与侧栏共用的图标标识。
+   */
+  icon: LucideIconName;
+  /**
+   * ready 表示已开放，soon 表示规划中。
+   */
+  status: 'ready' | 'soon';
+  /**
+   * 工坊开放后跳转到的应用内绝对路由。
+   */
+  route: string;
+  /**
+   * 侧栏入口的悬停提示。
+   */
+  tooltip: string;
+}
 
 /**
  * 分段切换器中的可选项。
  */
 export interface SegmentedOption<Value extends string | number> {
+  /**
+   * 选中时写入绑定值的选项标识。
+   */
   value: Value;
+  /**
+   * 展示给用户的选项名称。
+   */
   label: string;
+  /**
+   * 补充说明该选项的效果，供分段组件按需展示。
+   */
   description?: string;
+  /**
+   * 选项名称旁的图标注册名。
+   */
   icon?: LucideIconName;
+  /**
+   * 此选项当前是否禁止选择。
+   */
   disabled?: boolean;
 }
 
@@ -195,18 +272,24 @@ export interface ComposerSubmitPayload {
  */
 export type SettingsSectionId = 'appearance' | 'models' | 'export' | 'about';
 
+/**
+ * 抽屉进入视口的方向。rtl 从右侧进入，ltr 从左侧进入，ttb 从顶部进入，btt 从底部进入。
+ */
 export type BaseDrawerDirection = 'rtl' | 'ltr' | 'ttb' | 'btt';
 
 /**
- * 通用空态插画语义变体
+ * 通用空态的插画语义。default 用于普通占位，music 用于音频资源，template 用于模板列表。
  */
 export type BaseEmptyVariant = 'default' | 'music' | 'template';
 
 /**
- * 通用空态尺寸档位
+ * 通用空态的占用尺寸。sm 用于紧凑区域，md 为标准尺寸，lg 用于较宽松的容器。
  */
 export type BaseEmptySize = 'sm' | 'md' | 'lg';
 
+/**
+ * BaseIcon 已注册的图标名称，随本地图标映射更新。
+ */
 export type LucideIconName = keyof typeof lucideIcons;
 
 /**

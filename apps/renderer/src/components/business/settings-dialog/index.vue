@@ -17,7 +17,7 @@
               :class="{ 'settings-dialog__nav-item--active': activeSection === item.id }"
               @click="handleSelectSection(item.id)"
             >
-              <lucide-icon :icon="item.icon" :size="16" aria-hidden="true" />
+              <base-icon :icon="item.icon" :size="16" aria-hidden="true" />
               <span class="settings-dialog__nav-label">{{ item.label }}</span>
               <span v-if="item.id === 'models' && modelList.length > 0" class="settings-dialog__nav-count">
                 {{ modelList.length }}
@@ -47,12 +47,6 @@
 </template>
 
 <script setup lang="ts">
-import { watch } from 'vue';
-import { storeToRefs } from 'pinia';
-
-import BaseDialog from '@/components/base/base-dialog/index.vue';
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useModelStore, useSettingsStore, useUpdateStore } from '@/stores';
 
 import AboutPanel from './components/about-panel.vue';

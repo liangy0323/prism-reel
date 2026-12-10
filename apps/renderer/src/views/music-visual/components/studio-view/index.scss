@@ -1,20 +1,4 @@
 .music-studio {
-  display: flex;
-  flex-direction: column;
-  gap: var(--layout-gap);
-  height: 100%;
-  min-height: 0;
-
-  &__topbar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    height: 52px;
-    padding: 0 14px;
-  }
-
   &__topbar-left,
   &__topbar-right {
     display: flex;
@@ -69,18 +53,6 @@
 
   &__ratio-switch {
     flex: none;
-  }
-
-  &__workspace {
-    display: flex;
-    flex: 1;
-    gap: var(--layout-gap);
-    min-height: 0;
-    transition: gap 220ms cubic-bezier(0.22, 1, 0.36, 1);
-
-    &--director-collapsed {
-      gap: 0;
-    }
   }
 
   &__stage-area {
@@ -498,22 +470,6 @@
     color: var(--text-color);
     font-size: var(--text-md);
     font-weight: 500;
-  }
-
-  &__tpl-input {
-    width: 100%;
-    height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--card-border-color);
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
-    color: var(--text-color);
-    font-size: var(--text-base);
-    outline: none;
-
-    &:focus {
-      border-color: var(--color-primary);
-    }
   }
 
   &__tpl-error {

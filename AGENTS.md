@@ -5,17 +5,17 @@
 
 ## 1. 技术栈基线
 
-| 领域       | 选型                                                                   | 备注                                                |
-| ---------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
-| 包管理     | `pnpm 12+` workspace                                                   | 自定义 `scripts/*.mjs` 编排，不使用 `electron-vite` |
-| 运行时     | **Node.js `24+` (LTS)**                                                | `.nvmrc` 锁定 `24`                                  |
-| 语言       | **TypeScript `6.0.3`（固定 6.0 版本，strict）**                        | 全仓统一类型基线                                    |
-| 桌面容器   | `Electron 45+` + `tsc` + `tsc-alias` + `electron-builder 26`           | 承袭 `electrolyte` 多进程拆分                       |
-| 渲染端前端 | `Rsbuild 2` + `Vue 3.5` + `Pinia 4` + `SCSS`                           | 承袭 `ly-rsbuild-spa`；UI 组件库暂定                |
-| 渲染内核   | 纯 TS `OGL` (WebGL2 GLSL) + `Canvas 2D` + `Web Audio`                  | 框架无关，确定性 `renderAt(t)`                      |
-| AI 导演    | `@mastra/core`（归入 `apps/main/src/agent/`，运行于 `UtilityProcess`） | 随 `apps/main` 统一编译，零独立子包与额外打包器     |
-| 共享契约   | `packages/shared`（`constants` + `types` 双 barrel 导出）              | 跨进程唯一类型与常量真相源                          |
-| 质量与测试 | `ESLint 10` + `Prettier 3` + `Husky` + `Commitlint` + `Rstest`         | Conventional Commits                                |
+| 领域       | 选型                                                                  | 备注                                                |
+| ---------- | --------------------------------------------------------------------- | --------------------------------------------------- |
+| 包管理     | `pnpm 12+` workspace                                                  | 自定义 `scripts/*.mjs` 编排，不使用 `electron-vite` |
+| 运行时     | **Node.js `24+` (LTS)**                                               | `.nvmrc` 锁定 `24`                                  |
+| 语言       | **TypeScript `6.0.3`（固定 6.0 版本，strict）**                       | 全仓统一类型基线                                    |
+| 桌面容器   | `Electron 45+` + `tsc` + `tsc-alias` + `electron-builder 26`          | 承袭 `electrolyte` 多进程拆分                       |
+| 渲染端前端 | `Rsbuild 2` + `Vue 3.5` + `Pinia 4` + `SCSS`                          | 承袭 `ly-rsbuild-spa`；UI 组件库暂定                |
+| 渲染内核   | 纯 TS `OGL` (WebGL2 GLSL) + `Canvas 2D` + `Web Audio`                 | 框架无关，确定性 `renderAt(t)`                      |
+| AI 导演    | 原生 `fetch` + SSE（`apps/main/src/agent/`，运行于 `UtilityProcess`） | 随 `apps/main` 统一编译，零独立子包与额外打包器     |
+| 共享契约   | `packages/shared`（`constants` + `types` 双 barrel 导出）             | 跨进程唯一类型与常量真相源                          |
+| 质量与测试 | `ESLint 10` + `Prettier 3` + `Husky` + `Commitlint` + `Rstest`        | Conventional Commits                                |
 
 ## 2. 目录结构
 

@@ -7,11 +7,23 @@ import type { ResolvedModelCredentials } from './database';
  */
 export type AgentMainToWorkerMessage =
   | {
+      /**
+       * 随消息转移渲染端直连端口，供导演进程接收请求。
+       */
       type: 'init-port';
     }
   | {
+      /**
+       * 返回导演进程此前向主进程请求的模型凭据。
+       */
       type: 'credentials-resolved';
+      /**
+       * 原凭据查询编号，用来唤醒对应的等待请求。
+       */
       lookupId: string;
+      /**
+       * 临时解密的模型凭据。未找到配置或无法解密时为空。
+       */
       credentials: ResolvedModelCredentials | null;
     };
 
@@ -19,8 +31,17 @@ export type AgentMainToWorkerMessage =
  * AI 导演 UtilityProcess 发回主进程的父端口内部请求消息（仅内存传递，严禁回传渲染端）
  */
 export interface AgentWorkerToMainMessage {
+  /**
+   * 请求主进程从本地配置解析模型凭据。
+   */
   type: 'resolve-credentials';
+  /**
+   * 凭据查询编号，与主进程的应答配对。
+   */
   lookupId: string;
+  /**
+   * 指定模型配置编号。为空时解析默认模型。
+   */
   modelId: string | null;
 }
 
@@ -97,4 +118,21 @@ export interface AgentMessageEvent {
    * 渲染端通过 MessagePort 传给导演的请求。
    */
   data: AgentClientMessage;
+}
+/**
+ * 导演工作进程向场景处理器提供的凭据与取消能力。
+ */
+export interface AgentStudioContext {
+  /**
+   * 通过私有父端口获取凭据。不存在或等待超时时返回空值。
+   */
+  requestModelCredentials: (modelId: string | null) => Promise<ResolvedModelCredentials | null>;
+  /**
+   * 为当前请求分配取消控制器，供通用消息分发取消请求。
+   */
+  startRequest: (requestId: string) => AbortController;
+  /**
+   * 请求结束时移除仍属于当前控制器的记录。
+   */
+  finishRequest: (requestId: string, controller: AbortController) => void;
 }

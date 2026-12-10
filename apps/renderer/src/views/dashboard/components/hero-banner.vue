@@ -9,16 +9,13 @@
       <p class="hero-banner__desc">开源、本地优先的动效视频工坊，零水印直出 1080p60 MP4。</p>
       <button type="button" class="hero-banner__cta" @click="emit('enter-music-visual')">
         <span>进入音乐视效</span>
-        <lucide-icon icon="ArrowRight" :size="15" aria-hidden="true" />
+        <base-icon icon="ArrowRight" :size="15" aria-hidden="true" />
       </button>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
-
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
 import { mountAuroraBanner } from '@/engine';
 import type { AuroraBannerHandle } from '@/types';
@@ -31,7 +28,9 @@ const { mode, primaryColor, onThemeChange } = useTheme();
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvasRef');
 let aurora: AuroraBannerHandle | null = null;
 
-// 订阅全局主题与品牌强调色统一下发事件，自动随组件卸载解绑。
+/**
+ * 订阅全局主题与品牌强调色统一下发事件，自动随组件卸载解绑。
+ */
 onThemeChange(({ mode: nextMode, primaryColor: nextColor }) => {
   aurora?.setTheme(nextMode);
   aurora?.setColor(nextColor);

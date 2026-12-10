@@ -512,19 +512,6 @@
 
   &__cover-search-input {
     flex: 1;
-    min-width: 0;
-    height: 32px;
-    padding: 0 10px;
-    border: 1px solid var(--card-border-color);
-    border-radius: var(--radius-sm);
-    background: var(--surface-subtle);
-    color: var(--text-color);
-    font-size: var(--text-sm);
-
-    &:focus {
-      outline: none;
-      border-color: var(--color-primary-border);
-    }
   }
 
   &__cover-search-btn {

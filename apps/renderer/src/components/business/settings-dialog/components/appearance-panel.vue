@@ -75,7 +75,7 @@
               :title="`${preset.name}（${(mode === 'light' ? preset.light : preset.dark).toUpperCase()}）`"
               @click="handleSelectAccent(preset.id)"
             >
-              <lucide-icon v-if="accent === preset.id" icon="Check" :size="12" :stroke-width="2.6" aria-hidden="true" />
+              <base-icon v-if="accent === preset.id" icon="Check" :size="12" :stroke-width="2.6" aria-hidden="true" />
             </button>
           </div>
           <span class="appearance-panel__accent-name">{{ activeAccentPreset.name }}</span>
@@ -96,12 +96,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { toast } from '@/composables/use-toast';
 import { THEME_ACCENT_MAP, THEME_ACCENT_PRESETS } from '@prism-reel/shared';
 import type { ThemeAccent, ThemeMode } from '@prism-reel/shared';
 
-import BaseSegmented from '@/components/base/base-segmented/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
 import type { ThemeModeOption } from '@/types';
 
@@ -129,6 +127,7 @@ const handleSelectMode = async (targetMode: ThemeMode, event: MouseEvent | Keybo
     await setTheme(targetMode, event);
   } catch {
     themeError.value = '主题切换失败，请重试';
+    toast.error(themeError.value);
   }
 };
 
@@ -145,6 +144,7 @@ const handleSelectAccent = async (targetAccent: ThemeAccent): Promise<void> => {
     await setAccent(targetAccent);
   } catch {
     themeError.value = '强调色保存失败，请重试';
+    toast.error(themeError.value);
   }
 };
 </script>

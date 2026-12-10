@@ -1,20 +1,15 @@
 <template>
-  <div class="app-layout" :class="{ 'app-layout--immersive': isImmersiveStudio }">
+  <div class="app-layout" :class="{ 'app-layout--immersive': isImmersive }">
     <layout-header />
     <div ref="mainRef" class="app-layout__main">
-      <layout-side v-if="!isImmersiveStudio" class="app-layout__sidebar" />
+      <layout-side v-if="!isImmersive" class="app-layout__sidebar" />
       <div class="app-layout__content">
         <router-view />
       </div>
     </div>
 
-    <aside
-      v-if="!isImmersiveStudio && shouldShowBanner"
-      class="app-layout__update-banner"
-      role="status"
-      aria-live="polite"
-    >
-      <lucide-icon icon="Sparkles" :size="16" class="app-layout__update-icon" aria-hidden="true" />
+    <aside v-if="!isImmersive && shouldShowBanner" class="app-layout__update-banner" role="status" aria-live="polite">
+      <base-icon icon="Sparkles" :size="16" class="app-layout__update-icon" aria-hidden="true" />
       <span class="app-layout__update-text">{{ updateBannerText }}</span>
       <div class="app-layout__update-actions">
         <button type="button" class="app-layout__update-btn app-layout__update-btn--primary" @click="handleOpenAbout">
@@ -27,7 +22,7 @@
           aria-label="稍后提醒"
           @click="dismissBanner"
         >
-          <lucide-icon icon="X" :size="14" aria-hidden="true" />
+          <base-icon icon="X" :size="14" aria-hidden="true" />
         </button>
       </div>
     </aside>
@@ -37,21 +32,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
-import { storeToRefs } from 'pinia';
-import { useRoute } from 'vue-router';
-
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import SettingsDialog from '@/components/business/settings-dialog/index.vue';
 import LayoutHeader from '@/components/layouts/layout-header/index.vue';
 import LayoutSide from '@/components/layouts/layout-side/index.vue';
 import { useGlassSpotlight } from '@/composables/use-glass-spotlight';
-import { useMusicVisualStore, useSettingsStore, useUpdateStore } from '@/stores';
+import { useLayoutStore, useSettingsStore, useUpdateStore } from '@/stores';
 
 const route = useRoute();
-const musicVisualStore = useMusicVisualStore();
-const { isInStudio } = storeToRefs(musicVisualStore);
-const { exitStudio } = musicVisualStore;
+const layoutStore = useLayoutStore();
+const { isImmersive } = storeToRefs(layoutStore);
+const { exitImmersive } = layoutStore;
 
 const settingsStore = useSettingsStore();
 const { openSettings } = settingsStore;
@@ -61,8 +51,7 @@ const { snapshot, shouldShowBanner } = storeToRefs(updateStore);
 const { initUpdateBridge, disposeUpdateBridge, dismissBanner } = updateStore;
 
 const mainRef = useTemplateRef<HTMLDivElement>('mainRef');
-const isImmersiveStudio = computed<boolean>(() => route.name === 'music-visual' && isInStudio.value);
-const isGlassSpotlightEnabled = computed<boolean>(() => !isImmersiveStudio.value);
+const isGlassSpotlightEnabled = computed<boolean>(() => !isImmersive.value);
 
 useGlassSpotlight(mainRef, isGlassSpotlightEnabled);
 
@@ -88,14 +77,7 @@ const handleOpenAbout = (): void => {
   openSettings('about');
 };
 
-watch(
-  () => route.name,
-  (nextName) => {
-    if (nextName !== 'music-visual' && isInStudio.value) {
-      exitStudio();
-    }
-  }
-);
+watch(() => route.name, exitImmersive, { flush: 'sync' });
 
 onMounted(() => {
   void initUpdateBridge();

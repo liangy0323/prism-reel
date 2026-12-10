@@ -4,7 +4,7 @@
       <div class="dashboard-page__shell">
         <hero-banner @enter-music-visual="handleEnterMusicVisual" />
 
-        <studios-strip @enter-music-visual="handleEnterMusicVisual" />
+        <studios-strip />
 
         <device-status-card
           :is-desktop="isDesktop"
@@ -24,12 +24,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { storeToRefs } from 'pinia';
-import { useRouter } from 'vue-router';
 import type { ExportCapabilities, ExportDirectoryInfo } from '@prism-reel/shared';
 
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
+import { MUSIC_VISUAL_STUDIO } from '@/constants';
 import { probeWebGLDeviceInfo } from '@/engine';
 import { useModelStore, useSettingsStore, useUpdateStore } from '@/stores';
 import type { SettingsSectionId, WebGLDeviceInfo } from '@/types';
@@ -64,7 +61,7 @@ const appVersion = computed(() => updateSnapshot.value?.currentVersion || runtim
  * 进入音乐视效工作台
  */
 const handleEnterMusicVisual = (): void => {
-  void router.push('/music-visual');
+  void router.push(MUSIC_VISUAL_STUDIO.route);
 };
 
 /**

@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
 import { DEFAULT_MUSIC_VISUAL_SCENE } from '@prism-reel/shared';
 import type {
   CreateMusicProjectInput,

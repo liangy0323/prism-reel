@@ -34,10 +34,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from 'vue';
-
-import BaseButton from '@/components/base/base-button/index.vue';
-
 const model = defineModel<number>({ required: true });
 
 interface Props {

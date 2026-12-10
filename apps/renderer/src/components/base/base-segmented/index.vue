@@ -20,7 +20,7 @@
       @keydown="handleKeydown(index, $event)"
     >
       <slot name="option" :option="option">
-        <lucide-icon v-if="option.icon" :icon="option.icon" :size="14" aria-hidden="true" />
+        <base-icon v-if="option.icon" :icon="option.icon" :size="14" aria-hidden="true" />
         <span class="base-segmented__label">
           <span>{{ option.label }}</span>
           <span v-if="option.description" class="base-segmented__description">{{ option.description }}</span>
@@ -31,9 +31,6 @@
 </template>
 
 <script setup lang="ts" generic="Value extends string | number">
-import { computed, useTemplateRef } from 'vue';
-
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import type { SegmentedOption } from '@/types';
 
 interface Props {

@@ -3,7 +3,7 @@
     :is="iconComponent"
     v-if="iconComponent"
     v-bind="$attrs"
-    class="lucide-icon"
+    class="base-icon"
     :class="props.customClass"
     :size="props.size"
     :color="props.color"
@@ -13,8 +13,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-
 import { isLucideIconName, lucideIcons } from './icons';
 
 import type { Component } from 'vue';
@@ -67,7 +65,7 @@ const iconComponent = computed<Component | undefined>(() => {
 </script>
 
 <style lang="scss" scoped>
-.lucide-icon {
+.base-icon {
   flex-shrink: 0;
   vertical-align: middle;
 }

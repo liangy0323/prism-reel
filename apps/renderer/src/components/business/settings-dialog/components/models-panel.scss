@@ -348,67 +348,6 @@
     width: 100%;
   }
 
-  &__input {
-    width: 100%;
-    height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--card-border-color);
-    border-radius: var(--radius-md);
-    background: var(--card-bg-color);
-    color: var(--text-color);
-    font-size: 0.875rem;
-    outline: none;
-    transition: border-color var(--transition-fast);
-
-    &::placeholder {
-      color: var(--text-muted);
-    }
-
-    &:focus {
-      border-color: var(--color-primary);
-    }
-
-    &:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    &--mono {
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-    }
-
-    &--secret {
-      padding-right: 38px;
-    }
-  }
-
-  &__secret-wrap {
-    position: relative;
-    display: flex;
-    align-items: center;
-  }
-
-  &__secret-toggle {
-    position: absolute;
-    right: 6px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-
-    &:hover {
-      background: var(--surface-hover);
-      color: var(--text-color);
-    }
-  }
-
   &__hint {
     margin: 0;
     color: var(--text-muted);
@@ -424,11 +363,6 @@
     color: var(--text-secondary);
     font-size: 0.8125rem;
     cursor: pointer;
-
-    input {
-      accent-color: var(--color-primary);
-      cursor: pointer;
-    }
   }
 
   &__form-actions {

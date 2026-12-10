@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
 import type { ModelProfile, SaveModelProfileInput } from '@prism-reel/shared';
 
 import { toIpcPayload } from '@/utils';

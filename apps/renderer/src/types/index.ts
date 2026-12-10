@@ -6,3 +6,4 @@ export * from './modules/rendering';
 export * from './modules/settings';
 export * from './modules/ui';
 export * from './modules/webgl';
+export * from './modules/studio';

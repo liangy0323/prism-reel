@@ -138,25 +138,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 8px 6px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--card-border-color);
-    background: var(--surface-subtle);
   }
 
   &__path-input {
     flex: 1;
-    min-width: 0;
-    border: none;
-    background: transparent;
-    color: var(--text-color);
-    font-size: 12px;
-    line-height: 1.4;
-    outline: none;
-
-    &::placeholder {
-      color: var(--text-muted);
-    }
   }
 
   &__path-text {

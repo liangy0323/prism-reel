@@ -1,14 +1,14 @@
 <template>
   <div class="trim-popover">
     <div v-if="isAnalyzing" class="trim-popover__state">
-      <circle-loading :size="18" />
+      <base-loading :size="18" />
       <span>正在后台 Web Worker 提取真实 PCM 波形与鼓点特征…</span>
     </div>
 
     <div v-else-if="!hasAudio || durationSec <= 0" class="trim-popover__empty">
       <p class="trim-popover__empty-text">导入本地 MP3 / WAV / FLAC 音频后，可在此可视化拖拽高潮片段与首尾淡入淡出。</p>
       <base-button variant="secondary" size="sm" class="trim-popover__import-btn" @click="emit('requestImport')">
-        <lucide-icon icon="Music" :size="14" aria-hidden="true" />
+        <base-icon icon="Music" :size="14" aria-hidden="true" />
         <span>选择本地音频</span>
       </base-button>
     </div>
@@ -71,7 +71,7 @@
         </div>
 
         <label class="trim-popover__fade-toggle">
-          <input type="checkbox" :checked="isFadeEnabled" @change="handleToggleFade" />
+          <base-switch :model-value="isFadeEnabled" @update:model-value="handleToggleFade" />
           <span>首尾 2s 平滑淡入淡出</span>
         </label>
       </div>
@@ -80,12 +80,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import type { AudioTrimRange } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { findLoudestClipWindow } from '@/engine';
 
 import { formatTimecode } from '../../../utils/format-helpers';
@@ -367,8 +363,7 @@ const handleApplyPreset = (windowSec: number | null): void => {
 /**
  * 切换首尾 2s 平滑淡入淡出开关
  */
-const handleToggleFade = (event: Event): void => {
-  const checked = Boolean((event.target as HTMLInputElement | null)?.checked);
+const handleToggleFade = (checked: boolean): void => {
   const nextTrim: AudioTrimRange = {
     ...props.trim,
     startSec: effectiveStartSec.value,

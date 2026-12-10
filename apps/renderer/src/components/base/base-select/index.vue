@@ -39,9 +39,9 @@
           aria-label="清空已选项"
           @click.stop="handleClear"
         >
-          <lucide-icon icon="X" :size="13" aria-hidden="true" />
+          <base-icon icon="X" :size="13" aria-hidden="true" />
         </span>
-        <lucide-icon
+        <base-icon
           v-else
           icon="ChevronDown"
           :size="14"
@@ -64,7 +64,7 @@
           :style="dropdownStyle"
         >
           <div v-if="props.filterable" class="base-select-dropdown__search">
-            <lucide-icon icon="Search" :size="13" class="base-select-dropdown__search-icon" aria-hidden="true" />
+            <base-icon icon="Search" :size="13" class="base-select-dropdown__search-icon" aria-hidden="true" />
             <input
               ref="searchInputRef"
               v-model="keyword"
@@ -102,7 +102,7 @@
                       </span>
                     </slot>
                   </span>
-                  <lucide-icon
+                  <base-icon
                     v-if="isSelected(option)"
                     icon="Check"
                     :size="14"
@@ -127,11 +127,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import type BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import { useClickOutside } from '@/composables/use-click-outside';
 import { useEscapeStack } from '@/composables/use-escape-stack';
 import { useZIndex } from '@/composables/use-z-index';

@@ -30,13 +30,13 @@
         title="在系统浏览器中打开 GitHub Releases"
         @click="handleOpenReleases"
       >
-        <lucide-icon icon="Globe" :size="13" aria-hidden="true" />
+        <base-icon icon="Globe" :size="13" aria-hidden="true" />
         <span>Releases</span>
       </button>
     </div>
 
     <div v-if="snapshot?.isRosettaTranslated" class="about-panel__notice" role="status">
-      <lucide-icon icon="Sparkles" :size="14" aria-hidden="true" />
+      <base-icon icon="Sparkles" :size="14" aria-hidden="true" />
       <span>检测到当前在 Apple Silicon 设备上以转译模式运行，更新时将自动为你推荐原生 arm64 安装包。</span>
     </div>
 
@@ -101,7 +101,7 @@
           </div>
 
           <div v-if="snapshot?.status === 'ready' && snapshot.downloadedFileName" class="about-panel__verified-bar">
-            <lucide-icon icon="ShieldCheck" :size="15" class="about-panel__verified-icon" aria-hidden="true" />
+            <base-icon icon="ShieldCheck" :size="15" class="about-panel__verified-icon" aria-hidden="true" />
             <div class="about-panel__verified-meta">
               <span class="about-panel__verified-file">{{ snapshot.downloadedFileName }}</span>
               <span
@@ -113,7 +113,7 @@
               </span>
             </div>
             <button type="button" class="about-panel__link-btn" @click="handleRevealDownloaded">
-              <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
+              <base-icon icon="FolderOpen" :size="13" aria-hidden="true" />
               <span>定位文件</span>
             </button>
           </div>
@@ -130,7 +130,7 @@
                 class="about-panel__btn about-panel__btn--ghost"
                 @click="handleCopyCommand"
               >
-                <lucide-icon :icon="copiedCommand ? 'Check' : 'Copy'" :size="13" aria-hidden="true" />
+                <base-icon :icon="copiedCommand ? 'Check' : 'Copy'" :size="13" aria-hidden="true" />
                 <span>{{ copiedCommand ? '已复制' : '复制命令' }}</span>
               </base-button>
             </div>
@@ -145,7 +145,7 @@
               :loading="snapshot?.status === 'installing'"
               @click="handleInstall"
             >
-              <lucide-icon v-if="!(snapshot?.status === 'installing')" icon="Rocket" :size="13" aria-hidden="true" />
+              <base-icon v-if="!(snapshot?.status === 'installing')" icon="Rocket" :size="13" aria-hidden="true" />
               <span>{{ installButtonLabel }}</span>
             </base-button>
 
@@ -157,7 +157,7 @@
               :disabled="isBusy"
               @click="handleDownload"
             >
-              <lucide-icon icon="Download" :size="13" aria-hidden="true" />
+              <base-icon icon="Download" :size="13" aria-hidden="true" />
               <span>立即下载更新</span>
             </base-button>
 
@@ -168,7 +168,7 @@
               class="about-panel__btn about-panel__btn--ghost"
               @click="handleCancelDownload"
             >
-              <lucide-icon icon="X" :size="13" aria-hidden="true" />
+              <base-icon icon="X" :size="13" aria-hidden="true" />
               <span>取消下载</span>
             </base-button>
 
@@ -182,7 +182,7 @@
               :disabled="isBusy"
               @click="handleCheckUpdates"
             >
-              <lucide-icon v-if="!(snapshot?.status === 'checking')" icon="RotateCw" :size="13" aria-hidden="true" />
+              <base-icon v-if="!(snapshot?.status === 'checking')" icon="RotateCw" :size="13" aria-hidden="true" />
               <span>{{ snapshot?.status === 'checking' ? '正在检查…' : '检查更新' }}</span>
             </base-button>
 
@@ -198,12 +198,12 @@
           </div>
 
           <div v-if="displayError" class="about-panel__error" role="alert">
-            <lucide-icon icon="CircleAlert" :size="14" aria-hidden="true" />
+            <base-icon icon="CircleAlert" :size="14" aria-hidden="true" />
             <span>{{ displayError }}</span>
           </div>
 
           <div v-if="actionNotice" class="about-panel__notice" role="status">
-            <lucide-icon icon="Check" :size="13" aria-hidden="true" />
+            <base-icon icon="Check" :size="13" aria-hidden="true" />
             <span>{{ actionNotice }}</span>
           </div>
         </div>
@@ -219,18 +219,12 @@
               窗口显示 8 秒后再静默检查，并遵守 6 小时冷却周期，绝不拖慢冷启动速度。
             </span>
           </div>
-          <button
-            type="button"
-            role="switch"
-            class="about-panel__switch"
-            :class="{ 'about-panel__switch--checked': preferences.autoCheck }"
-            :aria-checked="preferences.autoCheck"
+          <base-switch
+            :model-value="preferences.autoCheck"
             :disabled="isSavingPreferences"
             aria-label="启动时自动检查更新"
-            @click="handleToggleAutoCheck"
-          >
-            <span class="about-panel__switch-thumb" aria-hidden="true" />
-          </button>
+            @update:model-value="handleToggleAutoCheck"
+          />
         </div>
 
         <div class="about-panel__row">
@@ -238,18 +232,12 @@
             <span class="about-panel__row-label">接收预发布测试版（Pre-release）</span>
             <span class="about-panel__row-desc"> 抢先体验新功能与实验性着色器，日常稳定创作建议保持关闭。 </span>
           </div>
-          <button
-            type="button"
-            role="switch"
-            class="about-panel__switch"
-            :class="{ 'about-panel__switch--checked': preferences.includePrerelease }"
-            :aria-checked="preferences.includePrerelease"
+          <base-switch
+            :model-value="preferences.includePrerelease"
             :disabled="isSavingPreferences"
             aria-label="接收预发布测试版"
-            @click="handleTogglePrerelease"
-          >
-            <span class="about-panel__switch-thumb" aria-hidden="true" />
-          </button>
+            @update:model-value="handleTogglePrerelease"
+          />
         </div>
 
         <div class="about-panel__row about-panel__row--stacked">
@@ -261,7 +249,7 @@
             </span>
           </div>
           <div class="about-panel__input-group">
-            <input
+            <base-input
               v-model="mirrorDraft"
               type="url"
               class="about-panel__input"
@@ -304,10 +292,11 @@
             </span>
           </div>
           <div class="about-panel__input-group">
-            <input
+            <base-input
               v-model="expectedSha256Draft"
               type="text"
-              class="about-panel__input about-panel__input--mono"
+              class="about-panel__input"
+              mono
               placeholder="可选：粘贴官方 64 位 SHA-256（留空则自动匹配同目录 SHA256SUMS.txt）"
               :disabled="isVerifyingLocal || isBusy"
             />
@@ -319,7 +308,7 @@
               :disabled="isVerifyingLocal || isBusy"
               @click="handleVerifyLocalFile"
             >
-              <lucide-icon v-if="!isVerifyingLocal" icon="ShieldCheck" :size="13" aria-hidden="true" />
+              <base-icon v-if="!isVerifyingLocal" icon="ShieldCheck" :size="13" aria-hidden="true" />
               <span>{{ isVerifyingLocal ? '正在校验…' : '选择文件校验' }}</span>
             </base-button>
           </div>
@@ -347,7 +336,7 @@
             :disabled="isClearingCache || isBusy || cacheBytes === 0"
             @click="handleClearCache"
           >
-            <lucide-icon v-if="!isClearingCache" icon="Trash2" :size="13" aria-hidden="true" />
+            <base-icon v-if="!isClearingCache" icon="Trash2" :size="13" aria-hidden="true" />
             <span>清理缓存</span>
           </base-button>
         </div>
@@ -357,11 +346,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { storeToRefs } from 'pinia';
+import { toast } from '@/composables/use-toast';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useUpdateStore } from '@/stores';
 
 const updateStore = useUpdateStore();
@@ -579,12 +565,12 @@ const handleRevealDownloaded = async (): Promise<void> => {
   await updateStore.revealDownloaded();
 };
 
-const handleToggleAutoCheck = async (): Promise<void> => {
-  await updateStore.savePreferences({ autoCheck: !preferences.value.autoCheck });
+const handleToggleAutoCheck = async (autoCheck: boolean): Promise<void> => {
+  await updateStore.savePreferences({ autoCheck });
 };
 
-const handleTogglePrerelease = async (): Promise<void> => {
-  await updateStore.savePreferences({ includePrerelease: !preferences.value.includePrerelease });
+const handleTogglePrerelease = async (includePrerelease: boolean): Promise<void> => {
+  await updateStore.savePreferences({ includePrerelease });
 };
 
 const handleSaveMirror = async (): Promise<void> => {
@@ -613,6 +599,7 @@ const handleCopyCommand = async (): Promise<void> => {
   try {
     await navigator.clipboard.writeText(cmd);
     copiedCommand.value = true;
+    toast.success('命令已复制');
     setTimeout(() => {
       copiedCommand.value = false;
     }, 2000);

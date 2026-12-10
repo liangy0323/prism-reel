@@ -14,8 +14,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
-
 import { BAR_MAP, renderThumbStyle, SCROLLBAR_CONTEXT_KEY } from './scrollbar-context';
 
 /**

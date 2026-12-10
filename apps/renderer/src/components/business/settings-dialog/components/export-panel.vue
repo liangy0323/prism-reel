@@ -25,14 +25,14 @@
             :disabled="isBusy || !dirInfo"
             @click="handleOpenDirectory"
           >
-            <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
+            <base-icon icon="FolderOpen" :size="13" aria-hidden="true" />
             <span>打开文件夹</span>
           </button>
         </div>
 
         <div class="export-panel__path-bar" :title="dirInfo?.directory || ''">
-          <circle-loading v-if="isLoading" :size="14" />
-          <lucide-icon v-else icon="Film" :size="14" class="export-panel__path-icon" aria-hidden="true" />
+          <base-loading v-if="isLoading" :size="14" />
+          <base-icon v-else icon="Film" :size="14" class="export-panel__path-icon" aria-hidden="true" />
           <span class="export-panel__path-text">
             {{ isLoading ? '正在读取本地导出目录…' : dirInfo?.directory || '仅在桌面端支持自定义导出目录' }}
           </span>
@@ -46,7 +46,7 @@
             :disabled="isBusy || isLoading"
             @click="handlePickDirectory"
           >
-            <lucide-icon v-if="!isPicking" icon="FolderOpen" :size="13" aria-hidden="true" />
+            <base-icon v-if="!isPicking" icon="FolderOpen" :size="13" aria-hidden="true" />
             <span>{{ isPicking ? '正在校验目录…' : '更改目录' }}</span>
           </base-button>
 
@@ -57,18 +57,18 @@
             :disabled="isBusy || isLoading"
             @click="handleResetDirectory"
           >
-            <lucide-icon icon="RotateCw" :size="13" aria-hidden="true" />
+            <base-icon icon="RotateCw" :size="13" aria-hidden="true" />
             <span>恢复默认</span>
           </base-button>
         </div>
 
         <div v-if="errorMessage" class="export-panel__error" role="alert">
-          <lucide-icon icon="CircleAlert" :size="14" aria-hidden="true" />
+          <base-icon icon="CircleAlert" :size="14" aria-hidden="true" />
           <span>{{ errorMessage }}</span>
         </div>
 
         <div v-if="statusNotice" class="export-panel__notice" role="status">
-          <lucide-icon icon="Check" :size="13" aria-hidden="true" />
+          <base-icon icon="Check" :size="13" aria-hidden="true" />
           <span>{{ statusNotice }}</span>
         </div>
       </div>
@@ -98,12 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
 import type { ExportDirectoryInfo } from '@prism-reel/shared';
-
-import BaseButton from '@/components/base/base-button/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 
 const dirInfo = ref<ExportDirectoryInfo | null>(null);
 const isLoading = ref(false);

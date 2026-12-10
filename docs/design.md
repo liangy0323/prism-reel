@@ -211,9 +211,10 @@ PrismReel 支持 `dark`（默认）与 `light` 两套主题，由根节点 `html
 
 所有公共原语位于 `apps/renderer/src/components/base/`，统一消费上述 `--text-*`、`--radius-*`、`--border-*` 与主题令牌：
 
-- **交互与输入**：`BaseButton`（`primary` / `secondary` / `ghost` / `danger` / `icon`；`xs` / `sm` / 默认）、`BaseSegmented`（默认 / `md` / `tiles`）、`BaseSelect`、`BaseSlider`
-- **容器与反馈**：`BaseDialog`、`BaseConfirm`（全局单一宿主 + 命令式 `confirmDialog()`，统一承接项目/模板/模型删除与清空对话等破坏性操作二次确认）、`BaseDrawer`、`BasePopoverCard`、`BaseScrollbar`、`BaseEmpty`、`CircleLoading`、`LucideIcon`
-- **业务复用**：`PromptComposer`（工作台统一创作输入器）、`SettingsDialog`（多分区设置弹窗）
+- **交互与输入**：`BaseButton`（`primary` / `secondary` / `ghost` / `danger` / `icon`；`xs` / `sm` / 默认）、`BaseSegmented`（默认 / `md` / `tiles`）、`BaseSelect`、`BaseSlider`、`BaseSwitch`、`BaseInput`
+- **容器与反馈**：`BaseDialog`、`BaseConfirm`（全局单一宿主 + 命令式 `confirmDialog()`，统一承接项目/模板/模型删除与清空对话等破坏性操作二次确认）、`BaseToast`（全局宿主，提供成功、信息、警告和失败提示）、`BaseDrawer`、`BasePopoverCard`、`BaseScrollbar`、`BaseEmpty`、`BaseLoading`、`BaseIcon`
+- **业务复用**：`StudioShell`（工坊顶栏、导演栏和预览舞台的通用布局）、`ExportDialog`（工坊音轨摘要与通用 MP4 导出设置）、`PromptComposer`（工作台统一创作输入器）、`SettingsDialog`（多分区设置弹窗）
+- **悬停提示**：`BaseTooltip` 为控件提供主题化提示，触发器绑定插槽提供的 `describedBy`，保持键盘焦点与读屏说明。
 
 ---
 

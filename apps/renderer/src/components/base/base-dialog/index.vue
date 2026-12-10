@@ -37,7 +37,7 @@
               aria-label="关闭弹窗"
               @click="requestClose"
             >
-              <lucide-icon icon="X" :size="16" aria-hidden="true" />
+              <base-icon icon="X" :size="16" aria-hidden="true" />
             </base-button>
           </header>
 
@@ -49,7 +49,7 @@
             aria-label="关闭弹窗"
             @click="requestClose"
           >
-            <lucide-icon icon="X" :size="16" aria-hidden="true" />
+            <base-icon icon="X" :size="16" aria-hidden="true" />
           </base-button>
 
           <div v-if="isRendered" class="base-dialog__body" :class="{ 'base-dialog__body--flush': !props.bodyPadding }">
@@ -71,12 +71,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, useSlots, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useEscapeStack } from '@/composables/use-escape-stack';
 import { useSameTarget } from '@/composables/use-same-target';
 import { useScrollLock } from '@/composables/use-scroll-lock';

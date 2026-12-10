@@ -3,7 +3,7 @@
   "name": "prism-reel",
   "version": "0.1.2",
   "private": true,
-  "description": "Open-source, local-first motion video studio powered by Electron, Rsbuild, Vue 3, WebGL & Mastra.",
+  "description": "Open-source, local-first motion video studio powered by Electron, Rsbuild, Vue 3, WebGL and a local-first BYOK director.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "package": "node scripts/package.mjs",

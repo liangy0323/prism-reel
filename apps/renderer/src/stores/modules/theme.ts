@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
 import { DEFAULT_THEME_ACCENT, DEFAULT_THEME_MODE, resolveThemePrimaryColor } from '@prism-reel/shared';
 import type { ThemeAccent, ThemeChangeSnapshot, ThemeMode } from '@prism-reel/shared';
 

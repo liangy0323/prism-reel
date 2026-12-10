@@ -88,6 +88,8 @@ apps/main/src/
 
 ## `apps/renderer` 标准结构
 
+基础原语的公共入口统一为 `src/components/base/base-*/index.vue`。目录内的辅助组件由所属组件显式导入。
+
 ```text
 apps/renderer/
 ├── build/                    # Rsbuild 开发/生产配置

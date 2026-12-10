@@ -1,3 +1,4 @@
+export * from './modules/layout';
 export * from './modules/models';
 export * from './modules/music-visual';
 export * from './modules/settings';

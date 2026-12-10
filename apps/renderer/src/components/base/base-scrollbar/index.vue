@@ -29,7 +29,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, provide, ref, useTemplateRef, watch } from 'vue';
 import type { CSSProperties, StyleValue } from 'vue';
 
 import type { ScrollbarDirection, ScrollbarScrollPayload } from '@/types';

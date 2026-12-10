@@ -1,6 +1,3 @@
-import { createPinia } from 'pinia';
-import { createApp } from 'vue';
-
 import App from './App.vue';
 import { setupTheme } from '@/composables/use-theme';
 import router from '@/router';

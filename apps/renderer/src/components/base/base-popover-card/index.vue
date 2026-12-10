@@ -23,7 +23,7 @@
           :aria-label="`关闭${props.title}面板`"
           @click="handleClose(true)"
         >
-          <lucide-icon icon="X" :size="14" aria-hidden="true" />
+          <base-icon icon="X" :size="14" aria-hidden="true" />
         </base-button>
       </header>
       <div class="base-popover-card__body">
@@ -34,10 +34,6 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, useId, useTemplateRef, watch } from 'vue';
-
-import BaseButton from '@/components/base/base-button/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useClickOutside } from '@/composables/use-click-outside';
 import { useEscapeStack } from '@/composables/use-escape-stack';
 import type { ClickOutsideTarget } from '@/types';

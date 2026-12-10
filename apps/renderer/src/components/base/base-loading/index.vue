@@ -1,6 +1,6 @@
 <template>
-  <span class="circle-loading" :style="loadingStyle" role="status" aria-label="加载中">
-    <svg class="circle-loading__svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <span class="base-loading" :style="loadingStyle" role="status" aria-label="加载中">
+    <svg class="base-loading__svg" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
         <linearGradient :id="gradientId" x1="0%" y1="100%" x2="100%" y2="100%">
           <stop stop-color="currentColor" stop-opacity="0" offset="0%" />
@@ -20,8 +20,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from 'vue';
-
 /**
  * 圆形加载指示器输入参数
  */
@@ -41,7 +39,7 @@ const props = withDefaults(defineProps<Props>(), {
   size: 24,
   color: 'var(--color-primary)',
 });
-const gradientId = `circle-loading-${useId()}`;
+const gradientId = `base-loading-${useId()}`;
 const gradientStroke = computed(() => `url(#${gradientId})`);
 const loadingStyle = computed(() => ({
   width: `${props.size}px`,

@@ -9,13 +9,13 @@
       </div>
 
       <base-button variant="primary" v-if="!isEditing" class="models-panel__primary-btn" @click="handleStartCreate()">
-        <lucide-icon icon="Plus" :size="15" aria-hidden="true" />
+        <base-icon icon="Plus" :size="15" aria-hidden="true" />
         <span>添加模型</span>
       </base-button>
     </header>
 
     <div v-if="activeFeedbackError" class="models-panel__error" role="status">
-      <lucide-icon icon="CircleAlert" :size="15" aria-hidden="true" />
+      <base-icon icon="CircleAlert" :size="15" aria-hidden="true" />
       <span>{{ activeFeedbackError }}</span>
     </div>
 
@@ -48,11 +48,10 @@
       <div class="models-panel__grid">
         <div class="models-panel__field">
           <label class="models-panel__label" for="model-form-name">显示名称</label>
-          <input
+          <base-input
             id="model-form-name"
             v-model="formState.name"
             type="text"
-            class="models-panel__input"
             placeholder="例如：DeepSeek Chat、千问 Plus"
             maxlength="60"
             :disabled="isSaving"
@@ -61,11 +60,11 @@
 
         <div class="models-panel__field">
           <label class="models-panel__label" for="model-form-model-id">模型标识 (Model ID)</label>
-          <input
+          <base-input
             id="model-form-model-id"
             v-model="formState.modelId"
             type="text"
-            class="models-panel__input models-panel__input--mono"
+            mono
             placeholder="例如：deepseek-chat、qwen-plus"
             maxlength="120"
             :disabled="isSaving"
@@ -75,11 +74,11 @@
 
       <div class="models-panel__field">
         <label class="models-panel__label" for="model-form-base-url">接口地址 (Base URL)</label>
-        <input
+        <base-input
           id="model-form-base-url"
           v-model="formState.baseUrl"
           type="url"
-          class="models-panel__input models-panel__input--mono"
+          mono
           placeholder="https://api.deepseek.com/v1"
           :disabled="isSaving"
         />
@@ -89,39 +88,31 @@
         <div class="models-panel__label-row">
           <label class="models-panel__label" for="model-form-api-key">API Key</label>
           <span v-if="editingExistingKeyHint && !formState.clearApiKey" class="models-panel__key-badge">
-            <lucide-icon icon="ShieldCheck" :size="13" aria-hidden="true" />
+            <base-icon icon="ShieldCheck" :size="13" aria-hidden="true" />
             <span>已加密保存 {{ editingExistingKeyHint }}</span>
           </span>
         </div>
 
-        <div class="models-panel__secret-wrap">
-          <input
-            id="model-form-api-key"
-            v-model="formState.apiKey"
-            :type="isApiKeyVisible ? 'text' : 'password'"
-            class="models-panel__input models-panel__input--mono models-panel__input--secret"
-            :placeholder="apiKeyPlaceholder"
-            autocomplete="off"
-            :disabled="isSaving || formState.clearApiKey"
-          />
-          <button
-            type="button"
-            class="models-panel__secret-toggle"
-            :aria-label="isApiKeyVisible ? '隐藏 API Key' : '显示 API Key'"
-            @click="isApiKeyVisible = !isApiKeyVisible"
-          >
-            <lucide-icon :icon="isApiKeyVisible ? 'EyeOff' : 'Eye'" :size="15" aria-hidden="true" />
-          </button>
-        </div>
+        <base-input
+          :key="formState.id || 'new-model'"
+          id="model-form-api-key"
+          v-model="formState.apiKey"
+          type="password"
+          mono
+          show-password
+          :placeholder="apiKeyPlaceholder"
+          autocomplete="off"
+          :disabled="isSaving || formState.clearApiKey"
+        />
 
         <label v-if="formState.id && editingExistingKeyHint" class="models-panel__checkbox">
-          <input v-model="formState.clearApiKey" type="checkbox" :disabled="isSaving" />
+          <base-switch v-model="formState.clearApiKey" :disabled="isSaving" />
           <span>保存时清除已存储的 API Key</span>
         </label>
       </div>
 
       <label class="models-panel__checkbox">
-        <input v-model="formState.isDefault" type="checkbox" :disabled="isSaving" />
+        <base-switch v-model="formState.isDefault" :disabled="isSaving" />
         <span>设为工作台默认模型（创作输入框将优先选用）</span>
       </label>
 
@@ -141,13 +132,13 @@
     </form>
 
     <div v-else-if="isLoading" class="models-panel__loading">
-      <circle-loading :size="20" />
+      <base-loading :size="20" />
       <span>正在读取本地模型配置…</span>
     </div>
 
     <div v-else-if="modelList.length === 0" class="models-panel__empty">
       <div class="models-panel__empty-icon">
-        <lucide-icon icon="Cpu" :size="22" aria-hidden="true" />
+        <base-icon icon="Cpu" :size="22" aria-hidden="true" />
       </div>
       <h3 class="models-panel__empty-title">还没有配置本地模型</h3>
       <p class="models-panel__empty-desc">
@@ -161,7 +152,7 @@
           class="models-panel__preset-btn"
           @click="handleStartCreate(preset.id)"
         >
-          <lucide-icon icon="Plus" :size="13" aria-hidden="true" />
+          <base-icon icon="Plus" :size="13" aria-hidden="true" />
           <span>{{ preset.name }}</span>
         </button>
       </div>
@@ -183,7 +174,7 @@
           </div>
 
           <div class="models-panel__card-key">
-            <lucide-icon
+            <base-icon
               :icon="item.hasApiKey ? 'ShieldCheck' : 'KeyRound'"
               :size="13"
               class="models-panel__card-key-icon"
@@ -215,7 +206,7 @@
             :disabled="isSaving"
             @click="handleStartEdit(item)"
           >
-            <lucide-icon icon="Pencil" :size="14" aria-hidden="true" />
+            <base-icon icon="Pencil" :size="14" aria-hidden="true" />
           </button>
 
           <button
@@ -226,7 +217,7 @@
             :disabled="isSaving"
             @click="handleRequestDelete(item)"
           >
-            <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
+            <base-icon icon="Trash2" :size="14" aria-hidden="true" />
           </button>
         </div>
       </article>
@@ -235,15 +226,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
-import { storeToRefs } from 'pinia';
 import { MODEL_PROVIDER_PRESETS } from '@prism-reel/shared';
 import type { ModelProfile, ModelProviderId, ModelProviderPreset } from '@prism-reel/shared';
 
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseSelect from '@/components/base/base-select/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { confirmDialog } from '@/composables/use-confirm';
 import { useModelStore } from '@/stores';
 import type { ModelFormState, SelectOption, SelectValue } from '@/types';
@@ -253,7 +238,6 @@ const { modelList, isLoading, isSaving, errorMessage } = storeToRefs(modelStore)
 const { loadModels, saveModel, deleteModel, setDefaultModel } = modelStore;
 
 const isEditing = ref(false);
-const isApiKeyVisible = ref(false);
 const editingExistingKeyHint = ref('');
 const localError = ref('');
 
@@ -327,7 +311,6 @@ const applyPresetDefaults = (providerId: ModelProviderId): void => {
  */
 const handleStartCreate = (providerId: ModelProviderId = 'deepseek'): void => {
   localError.value = '';
-  isApiKeyVisible.value = false;
   editingExistingKeyHint.value = '';
   formState.id = '';
   formState.apiKey = '';
@@ -342,7 +325,6 @@ const handleStartCreate = (providerId: ModelProviderId = 'deepseek'): void => {
  */
 const handleStartEdit = (profile: ModelProfile): void => {
   localError.value = '';
-  isApiKeyVisible.value = false;
   editingExistingKeyHint.value = profile.hasApiKey ? profile.apiKeyHint : '';
   formState.id = profile.id;
   formState.provider = profile.provider;
@@ -360,7 +342,6 @@ const handleStartEdit = (profile: ModelProfile): void => {
  */
 const handleCancelEdit = (): void => {
   localError.value = '';
-  isApiKeyVisible.value = false;
   isEditing.value = false;
 };
 
@@ -413,7 +394,6 @@ const handleSubmitForm = async (): Promise<void> => {
       isDefault: formState.isDefault,
     });
     isEditing.value = false;
-    isApiKeyVisible.value = false;
   } catch {
     // 错误提示已由 useModelStore 写入 errorMessage，保留表单供用户修正重试。
   }

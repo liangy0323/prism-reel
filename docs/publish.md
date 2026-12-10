@@ -12,8 +12,12 @@
 - **只要向远端推送任意 `v*` 格式标签（如 `v0.1.2`）**，GitHub Actions 会立刻自动触发：
   1. 校验标签与仓库版本号一致性 + 全仓 `lint` / `format:check` / `typecheck` / `test`；
   2. 矩阵打包 **Windows x64**（`.exe` / `.zip`）、**macOS arm64**（`.dmg` / `.zip`）与 **macOS x64**（`.dmg` / `.zip`）；
-  3. 自动生成 `SHA256SUMS.txt` 与客户端更新清单 `latest.json` 并公开发布 GitHub Release。
+  3. 核对各平台发行包附带的 FFmpeg，生成许可证与源码说明、`SHA256SUMS.txt` 和更新清单 `latest.json`，随后发布 GitHub Release。[FFmpeg 分发说明](./ffmpeg.md)
 - `latest.json` 发布后会直接被所有已安装客户端的「检查更新」读取。**错误的版本号、未通过测试的代码或未同步的标签都会导致流水线失败或向终端用户推送异常版本。**
+
+### 在验证分支验收发行包
+
+用 `gh workflow run release.yml --ref <验证分支> -f verify_only=true` 验收指定分支。流水线执行同一套版本检查、测试和三平台打包，在运行记录中保留安装包与 FFmpeg 报告，发布步骤会跳过。Windows 桌面全链路冒烟由该分支的 `CI` 工作流执行。默认分支包含该选项后，也可以在 GitHub Actions 的 `Run workflow` 表单中勾选 `verify_only`。
 
 ---
 

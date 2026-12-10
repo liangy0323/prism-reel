@@ -52,7 +52,7 @@
 | **桌面容器**       | **Electron**（锁定统一 Chromium 内核，独立 `apps/main` + `packages/preload` + `electron-builder`） | 明确接受体积偏大，换取 Win / macOS / Linux 全平台 **100% 一致的 Chromium WebGL Shader、中文字体排版、离屏渲染与 Node.js 主进程环境**；彻底规避 Tauri 兼容坑与 `electron-vite` 黑盒限制                                                                                         |
 | **前端工作台 UI**  | **Rsbuild + Vue 3 + TypeScript + Pinia**（承袭 `ly-rsbuild-spa` 工程骨架，**UI 框架暂定**）        | 极速构建与完全可定制的 Rspack/Rsbuild 体系；最大化维护者核心主力掌控力，初期无 UI 框架包袱，待视觉定型后按需引入                                                                                                                                                               |
 | **动效与渲染内核** | **框架无关纯 TS + Canvas 2D / WebGL GLSL Shader + Web Audio API**                                  | 渲染内核与 Vue 解耦，保证确定性 `renderAt(t)` 逐帧一致；视觉动效与 Shader 美学可参考开源免费的 [`reactbits.dev`](https://reactbits.dev) 与 Vue 生态 [`DavidHDev/vue-bits`](https://github.com/DavidHDev/vue-bits)（**严禁直接搬运任何付费 Pro 源码，沉淀自有纯净特效注册表**） |
-| **AI 导演编排**    | **Mastra**（归入 `apps/main/src/agent/`，跑在 Electron `UtilityProcess`）                          | 沿用成熟的 TypeScript Agent 框架；随 `apps/main` 统一编译，无需额外拆包或打包器；**开源桌面端零外部数据库依赖**（绝不依赖 PostgreSQL/Docker），支持 BYOK 接入多模型                                                                                                            |
+| **AI 导演编排**    | **原生 `fetch` + SSE**（`apps/main/src/agent/`，运行于 Electron `UtilityProcess`）                 | 由应用解析流式响应和场景补丁；随 `apps/main` 统一编译，无需额外拆包或打包器；**开源桌面端零外部数据库依赖**（绝不依赖 PostgreSQL/Docker），支持 BYOK 接入多模型                                                                                                                |
 | **视频合成导出**   | **Chromium 帧精确渲染 + 本地 `FFmpeg` 管道合成**（可结合 `WebCodecs` 加速）                        | 突破浏览器沙箱与内存墙，支持读取本机系统字体、后台队列渲染、无水印 1080p/4K 60fps MP4 与高压缩 GIF 导出                                                                                                                                                                        |
 | **分发与发布**     | **`electron-builder` + GitHub Actions 自动发布 Releases**                                          | 对标 [`clash-verge-rev`](https://github.com/clash-verge-rev/clash-verge-rev/releases) 的极致开源体验，提供 Windows (`.exe`) / macOS (`.dmg`) 双击即用安装包，彻底消除“配置运行环境”的劝退门槛                                                                                  |
 
@@ -83,7 +83,7 @@ prism-reel/
 ### 硬性架构与依赖边界
 
 - **严格单向依赖**：`apps/main`、`apps/renderer` 与 `packages/preload` 仅允许向下依赖 `packages/shared`（`apps/main` 另可引用 `packages/preload` 路径与构建产物）；禁止 `apps/main` 与 `apps/renderer` 互相直接 import 业务源码；`apps/main/src/agent/worker.ts` 保持纯 Node `UtilityProcess` 运行时，不引入 `electron`。
-- **类型与校验边界驱动**：`packages/shared` 通过 `constants/` 与 `types/` 双 barrel 定义跨进程唯一真相源，AI 导演模块（Mastra Structured Output）与渲染内核共享同一场景类型契约，防止模型输出非法参数破坏渲染。
+- **类型与校验边界驱动**：`packages/shared` 通过 `constants/` 与 `types/` 双 barrel 定义跨进程唯一真相源，AI 导演模块（结构化场景补丁）与渲染内核共享同一场景类型契约，防止模型输出非法参数破坏渲染。
 - **纯渲染层与 UI 解耦**：`Canvas / WebGL / GLSL Shader` 渲染内核与特效注册表必须保持框架无关的纯 TypeScript 实现，不耦合 Vue 组件生命周期。
 
 ---
@@ -92,7 +92,7 @@ prism-reel/
 
 为彻底避免“Electron 应用卡顿”的通病，编码阶段必须严格遵守以下 5 条底线：
 
-1. **极致进程隔离**：AI 导演（`apps/main/src/agent/worker.ts` + Mastra）运行在 Electron `UtilityProcess`、`FFmpeg` 跑独立子进程、音频解码与 FFT/Beat 离线分析放 Web Worker；渲染主线程只负责 UI 响应与 60fps 驱动画布。
+1. **极致进程隔离**：AI 导演（`apps/main/src/agent/worker.ts`）运行在 Electron `UtilityProcess`、`FFmpeg` 跑独立子进程、音频解码与 FFT/Beat 离线分析放 Web Worker；渲染主线程只负责 UI 响应与 60fps 驱动画布。
 2. **严禁 Vue 响应式进入 60fps 渲染循环**：时间轴 `currentTime`、实时频谱数组等 60fps 高频变量走普通 JS 对象 + `requestAnimationFrame` 直喂 Canvas/WebGL，绝不塞入 `ref` / `reactive` / Pinia 触发组件树 diff（界面时间数字与滑块按 10~15fps 节流同步）。
 3. **二进制零拷贝传输**：视频导出帧严禁转 Base64 或经 JSON IPC 传输，统一走 `WebCodecs` 压缩包或裸 `Uint8Array` Transferable 直写 `FFmpeg` 管道。
 4. **冷启动零白屏与按需懒加载**：Electron `BrowserWindow` 预设暗黑底色 + `ready-to-show` 防白屏；AI 导演进程、各领域专家模块与大型 WebGL Shader 全部动态按需加载。

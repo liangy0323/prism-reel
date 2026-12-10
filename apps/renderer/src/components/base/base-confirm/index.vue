@@ -14,7 +14,7 @@
     <div v-if="activeRequest" class="base-confirm">
       <div class="base-confirm__body">
         <span class="base-confirm__badge" :class="`base-confirm__badge--${activeRequest.type}`" aria-hidden="true">
-          <lucide-icon :icon="badgeIcon" :size="18" />
+          <base-icon :icon="badgeIcon" :size="18" />
         </span>
 
         <div class="base-confirm__copy">
@@ -39,7 +39,7 @@
           :disabled="isConfirmPending"
           @click="handleConfirm"
         >
-          <circle-loading v-if="isConfirmPending" :size="13" />
+          <base-loading v-if="isConfirmPending" :size="13" />
           <span>{{ activeRequest.confirmText }}</span>
         </base-button>
       </footer>
@@ -48,12 +48,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-
-import BaseButton from '@/components/base/base-button/index.vue';
-import BaseDialog from '@/components/base/base-dialog/index.vue';
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useConfirmHost } from '@/composables/use-confirm';
 import type { LucideIconName } from '@/types';
 
