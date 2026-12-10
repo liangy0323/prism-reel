@@ -16,7 +16,7 @@
             <lucide-icon icon="Sparkles" :size="15" class="ai-enhance-drawer__title-icon" aria-hidden="true" />
             <span>AI 增强</span>
           </span>
-          <span class="ai-enhance-drawer__sub">空间声场、电影后期、智能封面与整曲分镜控制台</span>
+          <span class="ai-enhance-drawer__sub">空间声场、电影后期、智能封面与整曲分镜</span>
         </div>
 
         <base-button

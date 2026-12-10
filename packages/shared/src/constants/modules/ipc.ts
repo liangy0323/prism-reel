@@ -15,6 +15,16 @@ export const IPC_CHANNELS = {
   THEME_SET_MODE: 'theme:set-mode',
 
   /**
+   * 读取已保存的桌面品牌强调色。
+   */
+  THEME_GET_ACCENT: 'theme:get-accent',
+
+  /**
+   * 切换并保存桌面品牌强调色。
+   */
+  THEME_SET_ACCENT: 'theme:set-accent',
+
+  /**
    * 获取当前窗口的最大化和置顶状态。
    */
   WINDOW_GET_STATE: 'window:get-state',

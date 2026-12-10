@@ -94,7 +94,7 @@
 
       .appearance-panel__preview-dot,
       .appearance-panel__preview-line--accent {
-        background: #17843a;
+        background: var(--color-primary);
       }
 
       .appearance-panel__preview-bar,
@@ -117,7 +117,7 @@
 
       .appearance-panel__preview-dot,
       .appearance-panel__preview-line--accent {
-        background: #42b883;
+        background: var(--color-primary);
       }
 
       .appearance-panel__preview-bar,
@@ -176,32 +176,55 @@
   }
 
   &__mode-name {
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
   }
 
-  &__swatch {
+  &__accent-control {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid var(--card-border-color);
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
-    color: var(--text-color);
-    font-size: 0.8125rem;
+    gap: 12px;
   }
 
-  &__swatch-dot {
-    width: 10px;
-    height: 10px;
+  &__accent-list {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__accent-dot {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid rgb(0 0 0 / 12%);
     border-radius: 50%;
-    background: var(--color-primary);
+    background: var(--swatch-color);
+    color: var(--swatch-contrast);
+    cursor: pointer;
+    transition:
+      transform var(--transition-fast),
+      box-shadow var(--transition-fast);
+
+    &:hover {
+      transform: scale(1.1);
+    }
+
+    &--active {
+      box-shadow:
+        0 0 0 2px var(--surface-elevated),
+        0 0 0 4px var(--swatch-color);
+    }
   }
 
-  &__swatch-text {
-    font-variant-numeric: tabular-nums;
+  &__accent-name {
+    min-width: 44px;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-align: right;
   }
 
   &__tag {
@@ -214,7 +237,7 @@
     border-radius: 999px;
     background: var(--surface-subtle);
     color: var(--text-secondary);
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
   }
 
   &__error {
@@ -224,6 +247,6 @@
     border-radius: var(--radius-md);
     background: var(--color-danger-soft);
     color: var(--color-danger);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
   }
 }

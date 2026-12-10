@@ -27,7 +27,6 @@
   }
 
   &__title {
-    max-width: 28ch;
     margin: 0;
     color: var(--text-color);
     font-size: clamp(1.42rem, 2.2vw, 1.88rem);
@@ -37,10 +36,9 @@
   }
 
   &__desc {
-    max-width: 48ch;
     margin: 0;
     color: var(--text-secondary);
-    font-size: 0.92rem;
+    font-size: var(--text-base);
     line-height: 1.55;
   }
 
@@ -55,7 +53,7 @@
     border-radius: 10px;
     background: var(--color-primary);
     color: var(--color-primary-contrast);
-    font-size: 0.85rem;
+    font-size: var(--text-md);
     font-weight: 600;
     cursor: pointer;
     transition:

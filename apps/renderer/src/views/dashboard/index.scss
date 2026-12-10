@@ -9,10 +9,7 @@
   &__shell {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--layout-gap);
     width: 100%;
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 8px 20px 4px;
   }
 }

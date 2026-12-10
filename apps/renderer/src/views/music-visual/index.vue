@@ -1,5 +1,5 @@
 <template>
-  <main class="workspace-page glass-card music-visual-page" aria-label="音乐视效">
+  <main class="workspace-page music-visual-page" aria-label="音乐视效">
     <studio-view v-if="isInStudio" />
     <start-view v-else />
   </main>
@@ -25,18 +25,12 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+/*
+ * 起始页与制作页均由内部模块各自组织独立玻璃卡片，外层容器放开裁剪避免外投影被切边。
+ */
 .music-visual-page {
-  --glass-card-backdrop: none;
-
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-
-  /*
-   * 制作页内含 60fps WebGL 舞台，去掉噪点混合层，避免整个卡片每帧重新合成。
-   */
-  &::after {
-    display: none;
-  }
+  overflow: visible;
 }
 </style>

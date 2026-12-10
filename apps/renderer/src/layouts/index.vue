@@ -1,7 +1,7 @@
 <template>
   <div class="app-layout" :class="{ 'app-layout--immersive': isImmersiveStudio }">
     <layout-header />
-    <div class="app-layout__main">
+    <div ref="mainRef" class="app-layout__main">
       <layout-side v-if="!isImmersiveStudio" class="app-layout__sidebar" />
       <div class="app-layout__content">
         <router-view />
@@ -37,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute } from 'vue-router';
 
@@ -45,6 +45,7 @@ import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import SettingsDialog from '@/components/business/settings-dialog/index.vue';
 import LayoutHeader from '@/components/layouts/layout-header/index.vue';
 import LayoutSide from '@/components/layouts/layout-side/index.vue';
+import { useGlassSpotlight } from '@/composables/use-glass-spotlight';
 import { useMusicVisualStore, useSettingsStore, useUpdateStore } from '@/stores';
 
 const route = useRoute();
@@ -59,7 +60,11 @@ const updateStore = useUpdateStore();
 const { snapshot, shouldShowBanner } = storeToRefs(updateStore);
 const { initUpdateBridge, disposeUpdateBridge, dismissBanner } = updateStore;
 
+const mainRef = useTemplateRef<HTMLDivElement>('mainRef');
 const isImmersiveStudio = computed<boolean>(() => route.name === 'music-visual' && isInStudio.value);
+const isGlassSpotlightEnabled = computed<boolean>(() => !isImmersiveStudio.value);
+
+useGlassSpotlight(mainRef, isGlassSpotlightEnabled);
 
 const updateBannerText = computed<string>(() => {
   const current = snapshot.value;

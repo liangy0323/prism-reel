@@ -1,6 +1,6 @@
 <template>
   <aside
-    class="director-panel"
+    class="director-panel glass-card"
     :class="{ 'director-panel--collapsed': isCollapsed }"
     :aria-hidden="isCollapsed || undefined"
     aria-label="AI 视觉导演"

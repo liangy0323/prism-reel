@@ -5,34 +5,42 @@
 }
 
 /*
- * 通用毛玻璃卡片：半透明底色叠加左上角柔光，边缘按「顶部主光、左侧次光、底部厚度」分层，
- * 外投影把卡片从窗口底色上托起，::after 铺一层灰阶噪点消除大面积渐变色带。
- * 使用方若设置 overflow: hidden，内阴影和噪点都在内边距盒内，不会被裁切。
+ * 通用光学玻璃卡片：纯色窗口底上采用完全均匀的卡片底面，配合居中渐隐的顶部 1px 高光丝、
+ * 上下对称的 1px mask-composite 折光描边与随动边界微光建立层次，避免对角渐变拉偏视觉重心。
+ * 不依赖背景模糊与噪点混合层，兼顾深浅主题通透度与 60fps 合成性能。
  */
 .glass-card {
   position: relative;
   isolation: isolate;
-  border: 1px solid var(--glass-card-border);
+  border: 0;
   border-radius: var(--radius-md);
   background:
-    var(--glass-card-sheen) padding-box,
-    var(--glass-card-bg) padding-box;
-  box-shadow:
-    inset 0 1px 0 var(--glass-card-rim),
-    inset 1px 0 0 var(--glass-card-rim-side),
-    inset 0 -1px 0 var(--glass-card-depth),
-    var(--glass-card-shadow);
-  backdrop-filter: var(--glass-card-backdrop, var(--glass-card-filter));
+    var(--glass-card-spec) top / 100% 1px no-repeat,
+    var(--glass-card-bg);
+  box-shadow: var(--glass-card-glow), var(--glass-card-shadow);
 
-  &::after {
+  &::before {
     content: '';
     position: absolute;
     inset: 0;
-    z-index: -1;
+    z-index: 3;
+    padding: 1px;
     border-radius: inherit;
-    background-image: var(--glass-noise);
-    opacity: var(--glass-card-noise-opacity);
-    mix-blend-mode: overlay;
+    background:
+      radial-gradient(
+        220px circle at var(--glass-mx, -999px) var(--glass-my, -999px),
+        var(--glass-card-spot),
+        transparent 68%
+      ),
+      var(--glass-card-stroke);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
     pointer-events: none;
   }
 }

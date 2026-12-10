@@ -16,23 +16,25 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
-import { DEFAULT_AURORA_COLOR, mountAuroraBanner } from '@/engine';
+import { mountAuroraBanner } from '@/engine';
 import type { AuroraBannerHandle } from '@/types';
 
 const emit = defineEmits<{
   'enter-music-visual': [];
 }>();
 
-const { mode } = useTheme();
+const { mode, primaryColor, onThemeChange } = useTheme();
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvasRef');
 let aurora: AuroraBannerHandle | null = null;
 
-watch(mode, (nextMode) => {
+// 订阅全局主题与品牌强调色统一下发事件，自动随组件卸载解绑。
+onThemeChange(({ mode: nextMode, primaryColor: nextColor }) => {
   aurora?.setTheme(nextMode);
+  aurora?.setColor(nextColor);
 });
 
 onMounted(() => {
@@ -41,7 +43,7 @@ onMounted(() => {
   try {
     aurora = mountAuroraBanner(canvas, {
       theme: mode.value,
-      color: DEFAULT_AURORA_COLOR,
+      color: primaryColor.value,
     });
   } catch {
     aurora = null;

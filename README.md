@@ -253,7 +253,7 @@ pnpm dev
 - [项目背景与架构决策](./docs/background.md)
 - [技术选型与总体架构](./docs/tech-stack.md)
 - [本地存储与 BYOK 模型配置](./docs/storage-and-models.md)
-- [深浅主题与零白屏方案](./docs/theme.md)
+- [UI 设计体系与多主题规范](./docs/design.md)
 - [开发与架构指南](./AGENTS.md)
 
 ---

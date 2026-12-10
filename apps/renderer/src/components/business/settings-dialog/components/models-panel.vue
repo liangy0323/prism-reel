@@ -219,22 +219,12 @@
           </button>
 
           <button
-            v-if="pendingDeleteId === item.id"
-            type="button"
-            class="models-panel__action-btn models-panel__action-btn--danger"
-            :disabled="isSaving"
-            @click="handleConfirmDelete(item.id)"
-          >
-            确认删除
-          </button>
-          <button
-            v-else
             type="button"
             class="models-panel__icon-btn models-panel__icon-btn--danger"
             title="删除模型"
             aria-label="删除模型"
             :disabled="isSaving"
-            @click="pendingDeleteId = item.id"
+            @click="handleRequestDelete(item)"
           >
             <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
           </button>
@@ -254,6 +244,7 @@ import BaseButton from '@/components/base/base-button/index.vue';
 import BaseSelect from '@/components/base/base-select/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import { confirmDialog } from '@/composables/use-confirm';
 import { useModelStore } from '@/stores';
 import type { ModelFormState, SelectOption, SelectValue } from '@/types';
 
@@ -264,7 +255,6 @@ const { loadModels, saveModel, deleteModel, setDefaultModel } = modelStore;
 const isEditing = ref(false);
 const isApiKeyVisible = ref(false);
 const editingExistingKeyHint = ref('');
-const pendingDeleteId = ref<string | null>(null);
 const localError = ref('');
 
 const formState = reactive<ModelFormState>({
@@ -337,7 +327,6 @@ const applyPresetDefaults = (providerId: ModelProviderId): void => {
  */
 const handleStartCreate = (providerId: ModelProviderId = 'deepseek'): void => {
   localError.value = '';
-  pendingDeleteId.value = null;
   isApiKeyVisible.value = false;
   editingExistingKeyHint.value = '';
   formState.id = '';
@@ -353,7 +342,6 @@ const handleStartCreate = (providerId: ModelProviderId = 'deepseek'): void => {
  */
 const handleStartEdit = (profile: ModelProfile): void => {
   localError.value = '';
-  pendingDeleteId.value = null;
   isApiKeyVisible.value = false;
   editingExistingKeyHint.value = profile.hasApiKey ? profile.apiKeyHint : '';
   formState.id = profile.id;
@@ -436,7 +424,6 @@ const handleSubmitForm = async (): Promise<void> => {
  */
 const handleSetDefault = async (id: string): Promise<void> => {
   localError.value = '';
-  pendingDeleteId.value = null;
   try {
     await setDefaultModel(id);
   } catch {
@@ -445,16 +432,20 @@ const handleSetDefault = async (id: string): Promise<void> => {
 };
 
 /**
- * 二次确认后删除指定模型配置
+ * 弹出统一确认框后删除指定模型配置及其已加密保存的 API Key
  */
-const handleConfirmDelete = async (id: string): Promise<void> => {
+const handleRequestDelete = async (profile: ModelProfile): Promise<void> => {
   localError.value = '';
-  try {
-    await deleteModel(id);
-    pendingDeleteId.value = null;
-  } catch {
-    // 失败文案已同步至 errorMessage。
-  }
+  await confirmDialog({
+    title: '删除模型配置',
+    message: `确定删除「${profile.name}」吗？其本地加密存储的 API Key 也将一并清除。`,
+    type: 'danger',
+    confirmText: '确认删除',
+    cancelText: '取消',
+    beforeConfirm: async () => {
+      await deleteModel(profile.id);
+    },
+  });
 };
 
 onMounted(() => {

@@ -1,5 +1,5 @@
 import Store from 'electron-store';
-import type { ThemeMode, UpdatePreferences } from '@prism-reel/shared';
+import type { ThemeAccent, ThemeMode, UpdatePreferences } from '@prism-reel/shared';
 
 import type { PersistentStore } from '@/types';
 
@@ -13,6 +13,11 @@ const store = new Store() as unknown as PersistentStore;
  * 沿用已发行版本的键名，使旧配置可直接读取。
  */
 const THEME_STORE_KEY = 'themeMode';
+
+/**
+ * 工作台品牌强调色偏好键名。
+ */
+const THEME_ACCENT_STORE_KEY = 'themeAccent';
 
 /**
  * 用户自定义的默认视频导出目录键名（留空时回退到当前平台自动探测的推荐下载目录）
@@ -36,6 +41,20 @@ export const readThemeMode = (): unknown => store.get(THEME_STORE_KEY);
  */
 export const persistThemeMode = (mode: ThemeMode): void => {
   store.set(THEME_STORE_KEY, mode);
+};
+
+/**
+ * 读取品牌强调色偏好原值，交由主题服务校验缺失或非法数据。
+ */
+export const readThemeAccent = (): unknown => store.get(THEME_ACCENT_STORE_KEY);
+
+/**
+ * 将校验过的品牌强调色写入本地偏好。
+ *
+ * @param accent 当前选定的品牌强调色标识。
+ */
+export const persistThemeAccent = (accent: ThemeAccent): void => {
+  store.set(THEME_ACCENT_STORE_KEY, accent);
 };
 
 /**

@@ -52,11 +52,33 @@
       <div class="appearance-panel__row">
         <div class="appearance-panel__row-meta">
           <span class="appearance-panel__row-label">强调色</span>
-          <span class="appearance-panel__row-desc">当前主题自动匹配的高对比度品牌强调色，用于高亮与聚焦轮廓。</span>
+          <span class="appearance-panel__row-desc">
+            选择工作台品牌强调色，即时联动按钮、侧栏选中态、卡片高光边与工作台极光色相。
+          </span>
         </div>
-        <div class="appearance-panel__swatch">
-          <span class="appearance-panel__swatch-dot" aria-hidden="true" />
-          <span class="appearance-panel__swatch-text">{{ activePrimaryLabel }}</span>
+
+        <div class="appearance-panel__accent-control">
+          <div class="appearance-panel__accent-list" role="radiogroup" aria-label="界面品牌强调色">
+            <button
+              v-for="preset in accentPresets"
+              :key="preset.id"
+              type="button"
+              role="radio"
+              class="appearance-panel__accent-dot"
+              :class="{ 'appearance-panel__accent-dot--active': accent === preset.id }"
+              :style="{
+                '--swatch-color': mode === 'light' ? preset.light : preset.dark,
+                '--swatch-contrast': mode === 'light' ? preset.lightContrast : preset.darkContrast,
+              }"
+              :aria-checked="accent === preset.id"
+              :aria-label="preset.name"
+              :title="`${preset.name}（${(mode === 'light' ? preset.light : preset.dark).toUpperCase()}）`"
+              @click="handleSelectAccent(preset.id)"
+            >
+              <lucide-icon v-if="accent === preset.id" icon="Check" :size="12" :stroke-width="2.6" aria-hidden="true" />
+            </button>
+          </div>
+          <span class="appearance-panel__accent-name">{{ activeAccentPreset.name }}</span>
         </div>
       </div>
 
@@ -75,9 +97,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ThemeMode } from '@prism-reel/shared';
+import { THEME_ACCENT_MAP, THEME_ACCENT_PRESETS } from '@prism-reel/shared';
+import type { ThemeAccent, ThemeMode } from '@prism-reel/shared';
 
 import BaseSegmented from '@/components/base/base-segmented/index.vue';
+import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
 import type { ThemeModeOption } from '@/types';
 
@@ -85,11 +109,12 @@ const themeOptions: readonly ThemeModeOption[] = [
   { value: 'light', label: '浅色' },
   { value: 'dark', label: '深色' },
 ];
+const accentPresets = THEME_ACCENT_PRESETS;
 
-const { mode, isPending, setTheme } = useTheme();
+const { mode, accent, isPending, setTheme, setAccent } = useTheme();
 const themeError = ref('');
 
-const activePrimaryLabel = computed(() => (mode.value === 'dark' ? '翠绿 · #42B883' : '森绿 · #17843A'));
+const activeAccentPreset = computed(() => THEME_ACCENT_MAP[accent.value] ?? THEME_ACCENT_PRESETS[0]!);
 
 /**
  * 切换为指定主题，并将点击事件透传给圆形扩散动效计算圆心
@@ -104,6 +129,22 @@ const handleSelectMode = async (targetMode: ThemeMode, event: MouseEvent | Keybo
     await setTheme(targetMode, event);
   } catch {
     themeError.value = '主题切换失败，请重试';
+  }
+};
+
+/**
+ * 切换并持久化品牌强调色，即时联动全站 UI 令牌与 Canvas/WebGL 极光
+ */
+const handleSelectAccent = async (targetAccent: ThemeAccent): Promise<void> => {
+  if (accent.value === targetAccent) {
+    return;
+  }
+
+  themeError.value = '';
+  try {
+    await setAccent(targetAccent);
+  } catch {
+    themeError.value = '强调色保存失败，请重试';
   }
 };
 </script>

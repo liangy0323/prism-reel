@@ -1,8 +1,8 @@
 <template>
   <div class="music-start">
-    <base-scrollbar>
+    <base-scrollbar :view-style="scrollViewStyle">
       <div class="music-start__container">
-        <section class="music-start__hero">
+        <section class="music-start__hero glass-card">
           <div class="music-start__header">
             <h1 class="music-start__heading">为音乐赋予动态画面</h1>
             <p class="music-start__subheading">拖入本地音乐或描述画面氛围，WebGL2 实时渲染电影级音乐视觉</p>
@@ -52,7 +52,7 @@
           </div>
         </section>
 
-        <section class="music-start__library" aria-label="灵感与本地项目库">
+        <section class="music-start__library glass-card" aria-label="灵感与本地项目库">
           <div class="music-start__tabs" role="tablist">
             <div class="music-start__tabs-group">
               <button
@@ -96,8 +96,12 @@
           </div>
 
           <div v-if="activeTab === 'inspirations'" class="music-start__grid music-start__grid--inspirations">
-            <article v-for="item in inspirations" :key="item.id" class="music-start__tile music-start__tile--gallery">
-              <button type="button" class="music-start__gallery-card" @click="handleStartFromInspiration(item)">
+            <article
+              v-for="(item, index) in inspirations"
+              :key="item.id"
+              class="music-start__tile music-start__tile--gallery"
+            >
+              <button type="button" class="music-start__gallery-card" @click="handleOpenInspirationPreview(index)">
                 <div
                   class="music-start__preview music-start__preview--cinema"
                   :style="inspirationThumbs[item.id] ? undefined : buildAmbientPreviewStyle(item.scene.palette)"
@@ -123,14 +127,14 @@
                       <h3 class="music-start__overlay-title">{{ item.title }}</h3>
                       <p class="music-start__overlay-desc">{{ item.subtitle }}</p>
                     </div>
-                    <span class="music-start__overlay-cta" aria-hidden="true">以此创作 →</span>
+                    <span class="music-start__overlay-cta" aria-hidden="true">实时预览 →</span>
                   </div>
                 </div>
               </button>
             </article>
           </div>
 
-          <div v-else-if="activeTab === 'projects'">
+          <div v-else-if="activeTab === 'projects'" class="music-start__tab-panel">
             <div v-if="isLoading" class="music-start__state">
               <circle-loading :size="20" />
               <span>正在读取本地项目…</span>
@@ -138,6 +142,7 @@
 
             <base-empty
               v-else-if="projectList.length === 0"
+              class="music-start__empty"
               variant="music"
               title="还没有本地音乐视效项目"
               description="在上方输入画面氛围、拖入一首音乐，或直接点选一套真实 WebGL2 场景灵感即可立刻开始创作。"
@@ -177,20 +182,11 @@
 
                   <div class="music-start__tile-actions">
                     <button
-                      v-if="pendingDeleteProjectId === project.id"
-                      type="button"
-                      class="music-start__confirm-delete"
-                      @click="handleConfirmDeleteProject(project.id)"
-                    >
-                      确认删除
-                    </button>
-                    <button
-                      v-else
                       type="button"
                       class="music-start__icon-btn"
                       title="删除项目"
                       aria-label="删除项目"
-                      @click="pendingDeleteProjectId = project.id"
+                      @click="handleRequestDeleteProject(project)"
                     >
                       <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
                     </button>
@@ -200,9 +196,10 @@
             </div>
           </div>
 
-          <div v-else>
+          <div v-else class="music-start__tab-panel">
             <base-empty
               v-if="templateList.length === 0"
+              class="music-start__empty"
               variant="template"
               title="还没有个人专属模板"
               description="进入任意制作页调出满意的视觉风格后，点击顶部「存为模板」，后续日更换歌一键复用。"
@@ -240,20 +237,11 @@
 
                   <div class="music-start__tile-actions">
                     <button
-                      v-if="pendingDeleteTemplateId === tpl.id"
-                      type="button"
-                      class="music-start__confirm-delete"
-                      @click="handleConfirmDeleteTemplate(tpl.id)"
-                    >
-                      确认删除
-                    </button>
-                    <button
-                      v-else
                       type="button"
                       class="music-start__icon-btn"
                       title="删除模板"
                       aria-label="删除模板"
-                      @click="pendingDeleteTemplateId = tpl.id"
+                      @click="handleRequestDeleteTemplate(tpl)"
                     >
                       <lucide-icon icon="Trash2" :size="14" aria-hidden="true" />
                     </button>
@@ -265,11 +253,20 @@
         </section>
       </div>
     </base-scrollbar>
+
+    <inspiration-preview-dialog
+      v-model="isPreviewDialogOpen"
+      v-model:active-index="previewInspirationIndex"
+      :inspirations="inspirations"
+      :initial-aspect-ratio="draftAspectRatio"
+      @create="handleCreateFromPreview"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import type { CSSProperties } from 'vue';
 import { storeToRefs } from 'pinia';
 import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
@@ -285,6 +282,7 @@ import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
+import { confirmDialog } from '@/composables/use-confirm';
 import { renderSceneThumbnail } from '@/engine';
 import { useModelStore, useMusicVisualStore } from '@/stores';
 
@@ -295,6 +293,7 @@ import {
   getShaderDisplayName,
 } from '../../utils/format-helpers';
 import { getStaticInspirationThumb, INSPIRATION_THUMB_MAP } from '../../utils/inspiration-thumbs';
+import InspirationPreviewDialog from './components/inspiration-preview-dialog.vue';
 import type { ComposerAttachment, ComposerSubmitPayload, LibraryTabId } from '@/types';
 
 const musicVisualStore = useMusicVisualStore();
@@ -308,6 +307,11 @@ const composerRef = useTemplateRef<InstanceType<typeof PromptComposer>>('compose
 const audioInputRef = useTemplateRef<HTMLInputElement>('audioInputRef');
 
 const inspirations = MUSIC_VISUAL_INSPIRATIONS;
+const scrollViewStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: '100%',
+};
 const audioAcceptRules = [...MUSIC_AUDIO_ACCEPT_RULES];
 const audioInputAccept = MUSIC_AUDIO_ACCEPT_RULES.join(',');
 
@@ -315,8 +319,8 @@ const draftPrompt = ref('');
 const draftAspectRatio = ref<AspectRatio>('16:9');
 const draftAttachments = ref<ComposerAttachment[]>([]);
 const activeTab = ref<LibraryTabId>('inspirations');
-const pendingDeleteProjectId = ref<string | null>(null);
-const pendingDeleteTemplateId = ref<string | null>(null);
+const isPreviewDialogOpen = ref(false);
+const previewInspirationIndex = ref(0);
 const inspirationThumbs = INSPIRATION_THUMB_MAP;
 const asyncThumbMap = shallowRef<Record<string, string>>({});
 let thumbHydrationRaf = 0;
@@ -324,7 +328,7 @@ let thumbHydrationSeq = 0;
 
 const activeTabDescription = computed(() => {
   if (activeTab.value === 'inspirations') {
-    return '8 大流派真实 WebGL2 实时画面，点击任意卡片即刻以此风格创作';
+    return '8 大流派真实 WebGL2 实时画面，点击卡片先预览动态效果，满意再一键创作';
   }
   if (activeTab.value === 'projects') {
     return '全部保存在本地 SQLite，编辑过程自动保存';
@@ -510,16 +514,38 @@ const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<voi
 };
 
 /**
- * 从首发场景灵感直接新建并进入制作页，若当前已附加音频则一并带入
+ * 打开场景灵感实时预览弹框（仅浏览动态背景，不直接写入本地项目）
  */
-const handleStartFromInspiration = async (inspiration: MusicVisualInspiration): Promise<void> => {
+const handleOpenInspirationPreview = (index: number): void => {
+  previewInspirationIndex.value = index;
+  isPreviewDialogOpen.value = true;
+};
+
+/**
+ * 响应预览弹框「立即去创作」，带入用户选定画幅并正式建项进入制作页
+ */
+const handleCreateFromPreview = async (payload: {
+  inspiration: MusicVisualInspiration;
+  aspectRatio: AspectRatio;
+}): Promise<void> => {
+  draftAspectRatio.value = payload.aspectRatio;
+  await handleStartFromInspiration(payload.inspiration, payload.aspectRatio);
+};
+
+/**
+ * 从首发场景灵感正式新建并进入制作页，若当前已附加音频则一并带入
+ */
+const handleStartFromInspiration = async (
+  inspiration: MusicVisualInspiration,
+  aspectRatio: AspectRatio = draftAspectRatio.value
+): Promise<void> => {
   const firstAudio = draftAttachments.value[0];
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
   const scene: MusicVisualScene = {
     ...inspiration.scene,
     palette: { ...inspiration.scene.palette },
-    aspectRatio: draftAspectRatio.value,
+    aspectRatio,
   };
 
   await createAndOpenProject({
@@ -559,24 +585,39 @@ const handleStartFromTemplate = async (template: MusicVisualTemplate): Promise<v
  * 打开已有本地项目进入制作页
  */
 const handleOpenProject = async (id: string): Promise<void> => {
-  pendingDeleteProjectId.value = null;
   await openProject(id);
 };
 
 /**
- * 二次确认后删除本地项目
+ * 弹出统一确认框后永久删除本地项目
  */
-const handleConfirmDeleteProject = async (id: string): Promise<void> => {
-  await deleteProject(id);
-  pendingDeleteProjectId.value = null;
+const handleRequestDeleteProject = async (project: MusicVisualProject): Promise<void> => {
+  await confirmDialog({
+    title: '删除本地项目',
+    message: `确定永久删除「${project.name}」吗？删除后将无法恢复项目配置与 AI 导演历史。`,
+    type: 'danger',
+    confirmText: '确认删除',
+    cancelText: '取消',
+    beforeConfirm: async () => {
+      await deleteProject(project.id);
+    },
+  });
 };
 
 /**
- * 二次确认后删除个人模板
+ * 弹出统一确认框后永久删除个人模板
  */
-const handleConfirmDeleteTemplate = async (id: string): Promise<void> => {
-  await deleteTemplate(id);
-  pendingDeleteTemplateId.value = null;
+const handleRequestDeleteTemplate = async (template: MusicVisualTemplate): Promise<void> => {
+  await confirmDialog({
+    title: '删除个人模板',
+    message: `确定删除个人模板「${template.name}」吗？已使用该模板创建的项目不受影响。`,
+    type: 'danger',
+    confirmText: '确认删除',
+    cancelText: '取消',
+    beforeConfirm: async () => {
+      await deleteTemplate(template.id);
+    },
+  });
 };
 
 onBeforeUnmount(() => {

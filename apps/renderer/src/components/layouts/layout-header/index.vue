@@ -10,37 +10,45 @@
         <button
           type="button"
           class="layout-header__action"
+          tabindex="-1"
           title="最小化"
           aria-label="最小化"
-          @click="handleWindowAction(electronAPI.window.minimize)"
+          @mousedown.prevent
+          @click="handleWindowAction(electronAPI.window.minimize, $event)"
         >
           <lucide-icon icon="Minus" :size="16" aria-hidden="true" />
         </button>
         <button
           type="button"
           class="layout-header__action"
+          tabindex="-1"
           :title="windowState?.isMaximized ? '还原' : '最大化'"
           :aria-label="windowState?.isMaximized ? '还原' : '最大化'"
-          @click="handleWindowAction(electronAPI.window.maximize)"
+          @mousedown.prevent
+          @click="handleWindowAction(electronAPI.window.maximize, $event)"
         >
           <lucide-icon :icon="windowState?.isMaximized ? 'Copy' : 'Square'" :size="14" aria-hidden="true" />
         </button>
         <button
           type="button"
           class="layout-header__action"
+          tabindex="-1"
           :title="windowState?.isAlwaysOnTop ? '取消置顶' : '固定窗口（置顶）'"
           aria-label="固定窗口（置顶）"
           :aria-pressed="windowState?.isAlwaysOnTop ?? false"
-          @click="handleWindowAction(electronAPI.window.toggleAlwaysOnTop)"
+          @mousedown.prevent
+          @click="handleWindowAction(electronAPI.window.toggleAlwaysOnTop, $event)"
         >
           <lucide-icon :icon="windowState?.isAlwaysOnTop ? 'PinOff' : 'Pin'" :size="16" aria-hidden="true" />
         </button>
         <button
           type="button"
           class="layout-header__action layout-header__action--close"
+          tabindex="-1"
           title="关闭"
           aria-label="关闭"
-          @click="handleWindowAction(electronAPI.window.close)"
+          @mousedown.prevent
+          @click="handleWindowAction(electronAPI.window.close, $event)"
         >
           <lucide-icon icon="X" :size="16" aria-hidden="true" />
         </button>
@@ -62,10 +70,15 @@ let unsubscribeWindowState: (() => void) | undefined;
 
 /**
  * 执行窗口 IPC 请求，失败时在标题栏显示可重试的反馈。
+ * 窗口控制按钮属于系统壳层控件，操作后主动释放焦点以避免失焦再激活时残留焦点外框。
  *
  * @param action 当前按钮对应的 Preload 方法。
+ * @param event 触发本次操作的点击事件。
  */
-const handleWindowAction = async (action: () => Promise<void>): Promise<void> => {
+const handleWindowAction = async (action: () => Promise<void>, event?: MouseEvent): Promise<void> => {
+  if (event?.currentTarget instanceof HTMLElement) {
+    event.currentTarget.blur();
+  }
   actionError.value = '';
   try {
     await action();

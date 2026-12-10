@@ -43,7 +43,7 @@
     border-radius: var(--radius-lg);
     background: var(--surface-elevated);
     color: var(--color-primary);
-    font-size: 0.875rem;
+    font-size: var(--text-md);
     font-weight: 500;
   }
 
@@ -68,7 +68,7 @@
     border-radius: var(--radius-md);
     background: var(--surface-subtle);
     color: var(--text-color);
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
   }
 
   &__attachment-icon {
@@ -121,7 +121,7 @@
     border-radius: var(--radius-md);
     background: var(--color-danger-soft);
     color: var(--color-danger);
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
   }
 
   &__notice-text {
@@ -155,7 +155,7 @@
     border: 0;
     background: transparent;
     color: var(--text-color);
-    font-size: 0.9375rem;
+    font-size: var(--text-base);
     line-height: 1.55;
     resize: none;
     outline: none;
@@ -210,7 +210,7 @@
   &__model-option-name {
     overflow: hidden;
     color: inherit;
-    font-size: 0.8125rem;
+    font-size: var(--text-md);
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -219,7 +219,7 @@
   &__model-option-desc {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 0.72rem;
+    font-size: var(--text-sm);
     font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -244,7 +244,7 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-primary);
-    font-size: 0.8125rem;
+    font-size: var(--text-md);
     font-weight: 500;
     cursor: pointer;
     transition: background-color var(--transition-fast);
@@ -260,11 +260,11 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 32px;
+    height: 34px;
     padding: 0 14px;
     border: 0;
     border-radius: var(--radius-md);
-    font-size: 0.8125rem;
+    font-size: var(--text-md);
     font-weight: 600;
     cursor: pointer;
     transition:

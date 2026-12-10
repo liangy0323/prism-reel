@@ -3,9 +3,9 @@ import type { ThemeMode } from '@prism-reel/shared';
 import type { AuroraBannerHandle, AuroraThemePreset, WebGLDeviceInfo } from '@/types';
 
 /**
- * 默认极光光晕颜色（高通透翡翠绿）
+ * 默认极光光晕颜色（对齐深色主题主色 `--color-primary`）
  */
-export const DEFAULT_AURORA_COLOR = '#25f39b';
+export const DEFAULT_AURORA_COLOR = '#42b883';
 
 const FULLSCREEN_VERT = `
 attribute vec2 p;
@@ -141,7 +141,7 @@ const AURORA_THEME_PRESETS: Record<ThemeMode, AuroraThemePreset> = {
   light: {
     baseRgb: [1, 1, 1],
     dotRgb: [1, 1, 1],
-    peak: 0.42,
+    peak: 0.32,
     shape: [0.34, 1.0],
     core: 0.25,
     gamma: 1.25,
@@ -151,7 +151,7 @@ const AURORA_THEME_PRESETS: Record<ThemeMode, AuroraThemePreset> = {
   dark: {
     baseRgb: [28 / 255, 28 / 255, 28 / 255],
     dotRgb: [28 / 255, 28 / 255, 28 / 255],
-    peak: 0.44,
+    peak: 0.5,
     shape: [0.28, 1.0],
     core: 0.3,
     gamma: 1.15,
@@ -232,7 +232,16 @@ export const probeWebGLDeviceInfo = (): WebGLDeviceInfo => {
 };
 
 const parseHexRgb01 = (color: string): [number, number, number] => {
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1] ?? DEFAULT_AURORA_COLOR.slice(1);
+  const trimmed = color.trim();
+  const rgbMatch = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)/i.exec(trimmed);
+  if (rgbMatch) {
+    return [
+      Math.min(255, Math.max(0, Number(rgbMatch[1]))) / 255,
+      Math.min(255, Math.max(0, Number(rgbMatch[2]))) / 255,
+      Math.min(255, Math.max(0, Number(rgbMatch[3]))) / 255,
+    ];
+  }
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed)?.[1] ?? DEFAULT_AURORA_COLOR.slice(1);
   const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
   return [
     Number.parseInt(full.slice(0, 2), 16) / 255,

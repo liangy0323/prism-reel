@@ -223,7 +223,7 @@ pnpm dev
 - [Project Background & Vision (ZH)](./docs/background.md)
 - [Tech Stack & Architecture (ZH)](./docs/tech-stack.md)
 - [Local Storage & BYOK Models (ZH)](./docs/storage-and-models.md)
-- [Theme & Zero-Flash Startup (ZH)](./docs/theme.md)
+- [UI Design System & Multi-Theme Guide (ZH)](./docs/design.md)
 - [Development & Architecture Guidelines (ZH)](./AGENTS.md)
 
 ---

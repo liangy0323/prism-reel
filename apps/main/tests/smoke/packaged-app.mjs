@@ -344,6 +344,28 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   );
   if (primary() !== '#17843a') throw new Error('浅色主题强调色不正确。');
 
+  // 实测外观设置中 6 套品牌强调色点选切换、CSS 实时联动与主进程持久化。
+  const cobaltDot = [...document.querySelectorAll('.appearance-panel__accent-dot')].find(
+    (el) => el.getAttribute('aria-label') === '钴海蓝'
+  );
+  const emeraldDot = [...document.querySelectorAll('.appearance-panel__accent-dot')].find(
+    (el) => el.getAttribute('aria-label') === '翡翠绿'
+  );
+  if (!cobaltDot || !emeraldDot) throw new Error('外观设置缺少品牌强调色选择圆点。');
+  cobaltDot.click();
+  await waitUntil(
+    () => root.dataset.accent === 'cobalt' && primary().toLowerCase() === '#1d63c6',
+    '切换到钴海蓝强调色失败。'
+  );
+  if ((await api.theme.getAccent()) !== 'cobalt') {
+    throw new Error('品牌强调色未成功持久化到主进程。');
+  }
+  emeraldDot.click();
+  await waitUntil(
+    () => root.dataset.accent === 'emerald' && primary().toLowerCase() === '#17843a',
+    '切回默认翡翠绿强调色失败。'
+  );
+
   const modelsNavBtn = [...document.querySelectorAll('.settings-dialog__nav-item')].find((el) =>
     el.textContent?.includes('模型')
   );
@@ -417,7 +439,30 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   const startOpenMs = Date.now() - startClickAt;
 
   firstInspiration.click();
-  await waitUntil(() => document.querySelector('.music-studio'), '点击灵感未进入音乐视效制作页。');
+  await waitUntil(() => document.querySelector('.inspiration-preview__canvas'), '点击灵感卡片未打开实时预览弹框。');
+  const previewCanvas = document.querySelector('.inspiration-preview__canvas');
+  if (!previewCanvas || previewCanvas.width <= 0 || previewCanvas.height <= 0) {
+    throw new Error('场景灵感预览弹框 WebGL2 背景画布未完成初始化。');
+  }
+  if ((await api.musicVisual.listProjects()).length !== 0) {
+    throw new Error('仅预览场景灵感不应直接创建本地项目。');
+  }
+
+  document.querySelector('.inspiration-preview__nav-btn--next')?.click();
+  await waitUntil(
+    () => document.querySelector('.inspiration-preview__counter')?.textContent?.trim().startsWith('2 /'),
+    '场景灵感预览弹框切换下一套灵感失败。'
+  );
+  document.querySelector('.inspiration-preview__nav-btn--prev')?.click();
+  await waitUntil(
+    () => document.querySelector('.inspiration-preview__counter')?.textContent?.trim().startsWith('1 /'),
+    '场景灵感预览弹框切回第一套灵感失败。'
+  );
+
+  const previewCreateBtn = document.querySelector('.inspiration-preview__create-btn');
+  if (!previewCreateBtn) throw new Error('场景灵感预览弹框缺少「立即去创作」按钮。');
+  previewCreateBtn.click();
+  await waitUntil(() => document.querySelector('.music-studio'), '点击「立即去创作」未进入音乐视效制作页。');
   if (document.querySelector('.app-layout__sidebar')) {
     throw new Error('进入音乐视效制作页后左侧主菜单未自动收起。');
   }
@@ -559,8 +604,26 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error(`返回起始页后出现意外错误提示：${document.querySelector('.music-start__error').textContent}`);
   }
 
-  await api.musicVisual.deleteProject(createdProjects[0].id);
-  await api.musicVisual.deleteTemplate(listedTemplates[0].id);
+  // 验证通过统一 BaseConfirm 确认弹框删除最近项目与个人模板。
+  const projectsTabBtn = [...document.querySelectorAll('.music-start__tab')].find((el) =>
+    el.textContent?.includes('最近项目')
+  );
+  projectsTabBtn?.click();
+  await waitUntil(() => document.querySelector('.music-start__grid--projects .music-start__icon-btn'), '最近项目列表未展示。');
+  document.querySelector('.music-start__grid--projects .music-start__icon-btn')?.click();
+  await waitUntil(() => document.querySelector('.base-confirm__confirm-btn'), '点击删除项目未弹出统一确认弹框。');
+  document.querySelector('.base-confirm__confirm-btn')?.click();
+  await waitUntil(async () => (await api.musicVisual.listProjects()).length === 0, '确认弹框删除本地项目未生效。');
+
+  const templatesTabBtn = [...document.querySelectorAll('.music-start__tab')].find((el) =>
+    el.textContent?.includes('我的模板')
+  );
+  templatesTabBtn?.click();
+  await waitUntil(() => document.querySelector('.music-start__grid--projects .music-start__icon-btn'), '个人模板列表未展示。');
+  document.querySelector('.music-start__grid--projects .music-start__icon-btn')?.click();
+  await waitUntil(() => document.querySelector('.base-confirm__confirm-btn'), '点击删除模板未弹出统一确认弹框。');
+  document.querySelector('.base-confirm__confirm-btn')?.click();
+  await waitUntil(async () => (await api.musicVisual.listTemplates()).length === 0, '确认弹框删除个人模板未生效。');
 
   // T3 实机验证：本地音频白名单读取、同名 .lrc 单语去重解析、Web Worker PCM 分析与波形裁剪弹层持久化。
   const audioPayload = await api.musicVisual.readAudioFile(testAudioPath);

@@ -10,7 +10,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 14px 22px;
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-color);
   }
 
   &__head-left {
@@ -29,7 +29,7 @@
   &__title {
     margin: 0;
     color: var(--text-color);
-    font-size: 0.86rem;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 
@@ -49,7 +49,7 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-muted);
-    font-size: 0.76rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     cursor: pointer;
     transition:
@@ -83,7 +83,7 @@
     min-width: 0;
     padding: 18px 22px 20px;
     border: none;
-    border-right: 1px solid var(--border-subtle);
+    border-right: 1px solid var(--border-color);
     background: transparent;
     text-align: left;
 
@@ -108,14 +108,14 @@
 
   &__label {
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
     font-weight: 500;
   }
 
   &__value {
     overflow: hidden;
     color: var(--text-color);
-    font-size: 0.96rem;
+    font-size: var(--text-base);
     font-weight: 600;
     letter-spacing: -0.01em;
     text-overflow: ellipsis;
@@ -129,7 +129,7 @@
     min-width: 0;
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 0.75rem;
+    font-size: var(--text-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
 

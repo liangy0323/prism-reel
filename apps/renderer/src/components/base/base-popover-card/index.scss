@@ -27,13 +27,13 @@
 
   &__title {
     color: var(--text-color);
-    font-size: 0.84rem;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 
   &__subtitle {
     color: var(--text-secondary);
-    font-size: 0.72rem;
+    font-size: var(--text-sm);
   }
 
   &__body {

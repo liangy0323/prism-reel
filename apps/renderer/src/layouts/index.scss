@@ -8,9 +8,9 @@
   &__main {
     display: flex;
     flex: 1;
-    gap: 12px;
+    gap: var(--layout-gap);
     min-height: 0;
-    padding: 6px 12px 12px;
+    padding: 0 var(--layout-gap) var(--layout-gap);
   }
 
   &__sidebar {
@@ -24,10 +24,6 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
-  }
-
-  &--immersive &__main {
-    padding-top: 0;
   }
 
   &__update-banner {

@@ -36,10 +36,12 @@ const bridge: IpcBridge = {
   },
 
   /**
-   * 由主进程应用并持久化的界面主题。
+   * 由主进程应用并持久化的界面主题与品牌强调色。
    */
   theme: {
     setMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.THEME_SET_MODE, mode),
+    getAccent: () => ipcRenderer.invoke(IPC_CHANNELS.THEME_GET_ACCENT),
+    setAccent: (accent) => ipcRenderer.invoke(IPC_CHANNELS.THEME_SET_ACCENT, accent),
   },
 
   /**

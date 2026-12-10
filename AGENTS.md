@@ -1,7 +1,7 @@
 # PrismReel — 开发与架构指南
 
 > 项目背景与战略红线见 [docs/background.md](./docs/background.md)，技术选型见 [docs/tech-stack.md](./docs/tech-stack.md)，初始化与 Step 0 实施计划见 [docs/init-plan.md](./docs/init-plan.md)。
-> 深浅主题、Electron 首帧和 Dashboard 配色说明见 [docs/theme.md](./docs/theme.md)。
+> UI 设计体系、多主题色彩、卡片质感、边框字号与间距规范见 [docs/design.md](./docs/design.md)。
 
 ## 1. 技术栈基线
 

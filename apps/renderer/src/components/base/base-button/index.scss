@@ -1,7 +1,7 @@
 .base-button {
-  --button-height: 36px;
-  --button-padding: 12px;
-  --button-font-size: 0.82rem;
+  --button-height: 34px;
+  --button-padding: 13px;
+  --button-font-size: var(--text-md);
   --button-bg: var(--surface-subtle);
   --button-hover-bg: var(--surface-hover);
   --button-color: var(--text-color);
@@ -43,15 +43,15 @@
   }
 
   &--xs {
-    --button-height: 24px;
-    --button-padding: 7px;
-    --button-font-size: 0.73rem;
+    --button-height: 26px;
+    --button-padding: 8px;
+    --button-font-size: var(--text-xs);
   }
 
   &--sm {
     --button-height: 30px;
-    --button-padding: 9px;
-    --button-font-size: 0.77rem;
+    --button-padding: 10px;
+    --button-font-size: var(--text-sm);
   }
 
   &--primary {

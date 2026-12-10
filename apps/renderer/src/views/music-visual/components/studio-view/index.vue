@@ -1,10 +1,10 @@
 <template>
   <div v-if="activeProject" class="music-studio">
-    <header class="music-studio__topbar">
+    <header class="music-studio__topbar glass-card">
       <div class="music-studio__topbar-left">
-        <base-button variant="secondary" class="music-studio__back-btn" @click="handleBackToStart">
+        <base-button variant="secondary" class="music-studio__back-btn" title="返回项目大厅" @click="handleBackToStart">
           <lucide-icon icon="ArrowLeft" :size="15" aria-hidden="true" />
-          <span>返回项目大厅</span>
+          <span>返回</span>
         </base-button>
 
         <input
@@ -55,7 +55,10 @@
       </div>
     </header>
 
-    <div class="music-studio__workspace">
+    <div
+      class="music-studio__workspace"
+      :class="{ 'music-studio__workspace--director-collapsed': isDirectorCollapsed }"
+    >
       <director-panel
         :current-shader-id="liveScene.shaderId"
         :has-audio-meta="Boolean(activeProject.audio)"
@@ -95,7 +98,7 @@
       />
 
       <section
-        class="music-studio__stage-area"
+        class="music-studio__stage-area glass-card"
         :class="{
           'music-studio__stage-area--dragover': isStageDragOver,
           'music-studio__stage-area--with-ribbon': hasActiveStoryboard,
@@ -522,6 +525,7 @@ import BasePopoverCard from '@/components/base/base-popover-card/index.vue';
 import BaseSlider from '@/components/base/base-slider/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import { confirmDialog } from '@/composables/use-confirm';
 import {
   buildRuleBasedStoryboard,
   compressImageToCoverDataUrl,
@@ -3001,7 +3005,7 @@ const handleRestoreVersion = async (message: MusicDirectorMessage): Promise<void
 };
 
 /**
- * 清空当前项目的 AI 导演对话历史
+ * 经统一确认弹框后清空当前项目的 AI 导演对话历史
  */
 const handleClearDirectorHistory = async (): Promise<void> => {
   const current = activeProject.value;
@@ -3009,15 +3013,20 @@ const handleClearDirectorHistory = async (): Promise<void> => {
     return;
   }
 
-  try {
-    await window.electronAPI?.musicVisual?.clearDirectorMessages?.(current.id);
-    directorMessages.value = [];
-    activeVersionId.value = null;
-    directorErrorMessage.value = '';
-    directorErrorNeedsModelConfig.value = false;
-  } catch {
-    directorErrorMessage.value = '清空对话历史失败，请稍后重试。';
-  }
+  await confirmDialog({
+    title: '清空 AI 导演历史',
+    message: '确定清空当前项目的全部对话记录与版本快照吗？当前正在预览的画面状态会被保留。',
+    type: 'danger',
+    confirmText: '确认清空',
+    cancelText: '取消',
+    beforeConfirm: async () => {
+      await window.electronAPI?.musicVisual?.clearDirectorMessages?.(current.id);
+      directorMessages.value = [];
+      activeVersionId.value = null;
+      directorErrorMessage.value = '';
+      directorErrorNeedsModelConfig.value = false;
+    },
+  });
 };
 
 /**

@@ -253,3 +253,103 @@ export interface UseComposerFilesOptions {
    */
   maxFileSizeMb: MaybeRefOrGetter<number>;
 }
+
+/**
+ * 侧边栏单条导航项配置
+ */
+export interface SidebarNavItem {
+  /**
+   * 导航项唯一键
+   */
+  id: string;
+
+  /**
+   * 显示文案
+   */
+  label: string;
+
+  /**
+   * 对应 Lucide 图标名
+   */
+  icon: LucideIconName;
+
+  /**
+   * 已上线路由地址；为空时表示规划中入口
+   */
+  to?: string;
+
+  /**
+   * 可选右侧状态角标（如「规划中」）
+   */
+  badge?: string;
+
+  /**
+   * 悬停提示文案
+   */
+  tooltip?: string;
+}
+
+/**
+ * 侧边栏导航分组配置
+ */
+export interface SidebarNavGroup {
+  /**
+   * 分组唯一键
+   */
+  id: string;
+
+  /**
+   * 分组小标题文案
+   */
+  title: string;
+
+  /**
+   * 分组下属导航项列表
+   */
+  items: readonly SidebarNavItem[];
+}
+
+/**
+ * 确认弹框语义级别
+ */
+export type ConfirmDialogTone = 'info' | 'warning' | 'danger';
+
+/**
+ * 全局确认弹框配置项（对标 ElMessageBox.confirm）
+ */
+export interface ConfirmDialogOptions {
+  /**
+   * 弹框主标题
+   */
+  title: string;
+
+  /**
+   * 正文说明文案
+   */
+  message: string;
+
+  /**
+   * 语义级别，决定图标与主确认按钮视觉强调色
+   */
+  type?: ConfirmDialogTone;
+
+  /**
+   * 确认按钮文案
+   */
+  confirmText?: string;
+
+  /**
+   * 取消按钮文案
+   */
+  cancelText?: string;
+
+  /**
+   * 是否允许点击遮罩关闭（危险操作默认关闭，防止误点）
+   */
+  closeOnClickModal?: boolean;
+
+  /**
+   * 点击确认后执行的异步前置钩子；执行期间按钮保持加载态，抛错时保留弹框并展示错误反馈
+   */
+  beforeConfirm?: () => void | Promise<void>;
+}

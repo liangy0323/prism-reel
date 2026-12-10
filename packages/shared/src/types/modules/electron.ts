@@ -15,7 +15,7 @@ import type {
   SearchMusicCoverInput,
   UpdateMusicProjectInput,
 } from './music-visual';
-import type { ThemeMode } from './theme';
+import type { ThemeAccent, ThemeMode } from './theme';
 import type { UpdateAPI } from './update';
 
 /**
@@ -36,9 +36,9 @@ export type WindowChannel =
 export type AppChannel = 'app:get-info';
 
 /**
- * 桌面外观 IPC 通道。set-mode 将界面切到指定主题并保存偏好。
+ * 桌面外观 IPC 通道。set-mode 切换深浅模式，get-accent / set-accent 读取并持久化强调色偏好。
  */
-export type ThemeChannel = 'theme:set-mode';
+export type ThemeChannel = 'theme:set-mode' | 'theme:get-accent' | 'theme:set-accent';
 
 /**
  * 视频导出 IPC 通道。capabilities 探测硬件编码器，get-dir / pick-dir / reset-dir / open-dir 管理默认导出目录，pick-save-path 选择保存位置，start 启动导出，cancel 取消导出，reveal-file 定位成片，port 移交导出端口。
@@ -432,6 +432,16 @@ export interface ThemeAPI {
    * 保存并应用指定界面主题，写入失败时拒绝请求。
    */
   setMode: (mode: ThemeMode) => Promise<void>;
+
+  /**
+   * 读取已持久化的品牌强调色标识，缺失时回退为默认翡翠绿。
+   */
+  getAccent: () => Promise<ThemeAccent>;
+
+  /**
+   * 校验并持久化指定的品牌强调色，返回最终生效值。
+   */
+  setAccent: (accent: ThemeAccent) => Promise<ThemeAccent>;
 }
 
 /**
