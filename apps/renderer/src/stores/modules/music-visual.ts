@@ -8,7 +8,7 @@ import type {
   UpdateMusicProjectInput,
 } from '@prism-reel/shared';
 
-import type { MusicProjectSaveStatus } from '@/types';
+import type { MusicProjectSaveStatus, PendingDirectorPrompt } from '@/types';
 import { toIpcPayload } from '@/utils';
 
 /**
@@ -45,6 +45,7 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
   const templateList = shallowRef<MusicVisualTemplate[]>([]);
   const activeProject = shallowRef<MusicVisualProject | null>(null);
   const pendingAudioFile = shallowRef<File | null>(null);
+  const pendingDirectorPrompt = shallowRef<PendingDirectorPrompt | null>(null);
   const isLoading = ref(false);
   const isLoaded = ref(false);
   const saveStatus = ref<MusicProjectSaveStatus>('idle');
@@ -172,6 +173,7 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
       }
 
       upsertProjectInList(loaded);
+      pendingDirectorPrompt.value = null;
       activeProject.value = loaded;
       saveStatus.value = 'saved';
       return loaded;
@@ -335,11 +337,36 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
   };
 
   /**
+   * 暂存从起始页提交的自然语言提示词与模型选择，供制作页初始化完成后自动触发首轮 AI 导演生成
+   *
+   * @param payload 待执行的提示词与可选模型 ID；为空或空白提示词时清空暂存
+   */
+  const stagePendingDirectorPrompt = (payload: PendingDirectorPrompt | null): void => {
+    const trimmed = payload?.prompt.trim() ?? '';
+    pendingDirectorPrompt.value = trimmed
+      ? {
+          prompt: trimmed,
+          modelId: payload?.modelId ?? null,
+        }
+      : null;
+  };
+
+  /**
+   * 一次性取出并清空起始页暂存的自然语言导演任务
+   */
+  const consumePendingDirectorPrompt = (): PendingDirectorPrompt | null => {
+    const staged = pendingDirectorPrompt.value;
+    pendingDirectorPrompt.value = null;
+    return staged;
+  };
+
+  /**
    * 退出沉浸式制作页并返回音乐视效起始页
    */
   const exitStudio = (): void => {
     activeProject.value = null;
     pendingAudioFile.value = null;
+    pendingDirectorPrompt.value = null;
     saveStatus.value = 'idle';
     errorMessage.value = '';
   };
@@ -362,6 +389,8 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
     deleteTemplate,
     stagePendingAudioFile,
     consumePendingAudioFile,
+    stagePendingDirectorPrompt,
+    consumePendingDirectorPrompt,
     exitStudio,
   };
 });

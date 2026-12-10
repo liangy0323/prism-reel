@@ -199,8 +199,8 @@
 
         <article v-if="isGenerating" class="director-panel__msg director-panel__msg--assistant">
           <div class="director-panel__ai-turn director-panel__ai-turn--streaming">
-            <div class="director-panel__status-pill">
-              <base-loading :size="13" />
+            <div class="director-panel__status-pill" role="status">
+              <base-spark-loading :size="20" :duration="1600" color="currentColor" label="" />
               <span>{{ streamingStatus || 'AI 视觉导演思考中…' }}</span>
             </div>
 

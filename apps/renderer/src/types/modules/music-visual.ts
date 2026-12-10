@@ -28,6 +28,21 @@ import type { LucideIconName } from './ui';
 export type MusicProjectSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
+ * 起始页提交自然语言创作指令后暂存的一次性导演任务，供制作页就绪后自动触发 AI 导演
+ */
+export interface PendingDirectorPrompt {
+  /**
+   * 用户输入的自然语言创作提示词（已去首尾空白）
+   */
+  prompt: string;
+
+  /**
+   * 起始页选中的模型配置 ID，未指定时由制作页回退至当前默认模型
+   */
+  modelId: string | null;
+}
+
+/**
  * 起始页下半区资源标签类型
  */
 export type LibraryTabId = 'inspirations' | 'projects' | 'templates';

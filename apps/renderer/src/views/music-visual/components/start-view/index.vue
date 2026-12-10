@@ -292,7 +292,14 @@ import type { ComposerAttachment, ComposerSubmitPayload, LibraryTabId } from '@/
 
 const musicVisualStore = useMusicVisualStore();
 const { projectList, templateList, isLoading, errorMessage } = storeToRefs(musicVisualStore);
-const { createAndOpenProject, openProject, deleteProject, deleteTemplate, stagePendingAudioFile } = musicVisualStore;
+const {
+  createAndOpenProject,
+  openProject,
+  deleteProject,
+  deleteTemplate,
+  stagePendingAudioFile,
+  stagePendingDirectorPrompt,
+} = musicVisualStore;
 
 const modelStore = useModelStore();
 const { activeModel } = storeToRefs(modelStore);
@@ -484,25 +491,34 @@ const handleToggleAspectRatio = (): void => {
  * 提交创作指令与可选音频附件，立即在 SQLite 创建项目并带着真实 WebGL2 封面进入制作页
  */
 const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<void> => {
-  const matched = matchInspirationByPrompt(payload.prompt);
+  const trimmedPrompt = payload.prompt.trim();
+  const matched = matchInspirationByPrompt(trimmedPrompt);
   const baseScene: MusicVisualScene = {
     ...DEFAULT_MUSIC_VISUAL_SCENE,
     ...matched.scene,
     palette: { ...matched.scene.palette },
     aspectRatio: draftAspectRatio.value,
-    moodPrompt: payload.prompt || matched.scene.moodPrompt,
+    moodPrompt: trimmedPrompt || matched.scene.moodPrompt,
   };
   const firstAudio = payload.attachments[0];
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
+  const preferredModelId = payload.modelId ?? activeModel.value?.id ?? null;
   stagePendingAudioFile(firstAudio?.file ?? null);
+  stagePendingDirectorPrompt(trimmedPrompt ? { prompt: trimmedPrompt, modelId: preferredModelId } : null);
 
-  await createAndOpenProject({
-    prompt: payload.prompt,
-    scene: baseScene,
-    audio: audioMeta,
-    coverDataUrl: getStaticInspirationThumb(baseScene.shaderId) ? '' : renderSceneThumbnail(baseScene, 480, 270),
-    lastModelId: payload.modelId ?? activeModel.value?.id ?? null,
-  });
+  try {
+    await createAndOpenProject({
+      prompt: trimmedPrompt,
+      scene: baseScene,
+      audio: audioMeta,
+      coverDataUrl: getStaticInspirationThumb(baseScene.shaderId) ? '' : renderSceneThumbnail(baseScene, 480, 270),
+      lastModelId: preferredModelId,
+    });
+  } catch (error) {
+    stagePendingAudioFile(null);
+    stagePendingDirectorPrompt(null);
+    throw error;
+  }
 
   draftAttachments.value = [];
 };
@@ -536,6 +552,7 @@ const handleStartFromInspiration = async (
   const firstAudio = draftAttachments.value[0];
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
+  stagePendingDirectorPrompt(null);
   const scene: MusicVisualScene = {
     ...inspiration.scene,
     palette: { ...inspiration.scene.palette },
@@ -559,6 +576,7 @@ const handleStartFromTemplate = async (template: MusicVisualTemplate): Promise<v
   const firstAudio = draftAttachments.value[0];
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, template.enable8D) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
+  stagePendingDirectorPrompt(null);
   const scene: MusicVisualScene = {
     ...template.scene,
     palette: { ...template.scene.palette },

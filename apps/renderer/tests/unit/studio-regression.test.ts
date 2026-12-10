@@ -1,5 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia';
 import { ref, shallowRef } from 'vue';
-import { describe, expect, it } from '@rstest/core';
+import { afterEach, describe, expect, it, rs } from '@rstest/core';
 import {
   DEFAULT_AUDIO_TRIM_RANGE,
   DEFAULT_MUSIC_VISUAL_SCENE,
@@ -8,6 +9,7 @@ import {
 import type { MusicVisualProject, UpdateMusicProjectInput } from '@prism-reel/shared';
 
 import type { WebAudioMusicPlayer } from '../../src/engine';
+import { useMusicVisualStore } from '../../src/stores';
 import { estimateRenderedWavBytes, resolveExportAudioPlan } from '../../src/utils';
 import {
   createScopedRequestGuard,
@@ -202,5 +204,36 @@ describe('渲染端导出音轨预判与音频导入竞态回归', () => {
     await crossTask;
 
     expect(committed).toHaveLength(0);
+  });
+
+  afterEach(() => {
+    rs.unstubAllGlobals();
+  });
+
+  it('起始页自然语言提示词一次性暂存消费，空白串不入队且切项目/退出制作页自动清空防串写', async () => {
+    setActivePinia(createPinia());
+    rs.stubGlobal('window', {});
+    const store = useMusicVisualStore();
+
+    store.stagePendingDirectorPrompt({ prompt: '   ', modelId: 'model-a' });
+    expect(store.consumePendingDirectorPrompt()).toBeNull();
+
+    store.stagePendingDirectorPrompt({ prompt: '  赛博霓虹雨夜，跟随鼓点呼吸  ', modelId: 'model-deepseek' });
+    expect(store.consumePendingDirectorPrompt()).toEqual({
+      prompt: '赛博霓虹雨夜，跟随鼓点呼吸',
+      modelId: 'model-deepseek',
+    });
+    // 一次性消费后不可重复触发
+    expect(store.consumePendingDirectorPrompt()).toBeNull();
+
+    // 打开已有历史项目或退出制作页时，必须清空遗留暂存指令
+    const created = await store.createAndOpenProject({ name: '历史项目' });
+    store.stagePendingDirectorPrompt({ prompt: '不应泄漏到旧项目', modelId: null });
+    await store.openProject(created.id);
+    expect(store.consumePendingDirectorPrompt()).toBeNull();
+
+    store.stagePendingDirectorPrompt({ prompt: '退出制作页后作废', modelId: 'model-qwen' });
+    store.exitStudio();
+    expect(store.consumePendingDirectorPrompt()).toBeNull();
   });
 });

@@ -215,6 +215,7 @@ PrismReel 支持 `dark`（默认）与 `light` 两套主题，由根节点 `html
 - **容器与反馈**：`BaseDialog`、`BaseConfirm`（全局单一宿主 + 命令式 `confirmDialog()`，统一承接项目/模板/模型删除与清空对话等破坏性操作二次确认）、`BaseToast`（全局宿主，提供成功、信息、警告和失败提示）、`BaseDrawer`、`BasePopoverCard`、`BaseScrollbar`、`BaseEmpty`、`BaseLoading`、`BaseIcon`
 - **业务复用**：`StudioShell`（工坊顶栏、导演栏和预览舞台的通用布局）、`ExportDialog`（工坊音轨摘要与通用 MP4 导出设置）、`PromptComposer`（工作台统一创作输入器）、`SettingsDialog`（多分区设置弹窗）
 - **悬停提示**：`BaseTooltip` 为控件提供主题化提示，触发器绑定插槽提供的 `describedBy`，保持键盘焦点与读屏说明。
+- **AI 生成反馈**：`BaseSparkLoading` 使用双星动画标识导演的流式生成，可按场景设置颜色、尺寸和循环时长，跟随系统的减少动画偏好。
 
 ---
 

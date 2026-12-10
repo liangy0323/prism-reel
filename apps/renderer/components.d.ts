@@ -24,6 +24,7 @@ declare module 'vue' {
     BaseSegmented: typeof import('./src/components/base/base-segmented/index.vue')['default']
     BaseSelect: typeof import('./src/components/base/base-select/index.vue')['default']
     BaseSlider: typeof import('./src/components/base/base-slider/index.vue')['default']
+    BaseSparkLoading: typeof import('./src/components/base/base-spark-loading/index.vue')['default']
     BaseSwitch: typeof import('./src/components/base/base-switch/index.vue')['default']
     BaseToast: typeof import('./src/components/base/base-toast/index.vue')['default']
     BaseTooltip: typeof import('./src/components/base/base-tooltip/index.vue')['default']

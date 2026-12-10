@@ -32,7 +32,7 @@ export const useMusicStudio = () => {
 
   const musicVisualStore = useMusicVisualStore();
   const { activeProject, saveStatus, errorMessage } = storeToRefs(musicVisualStore);
-  const { consumePendingAudioFile, exitStudio } = musicVisualStore;
+  const { consumePendingAudioFile, consumePendingDirectorPrompt, exitStudio } = musicVisualStore;
   const { saveStatusLabel, flushPendingSave, scheduleDebouncedSave, commitProjectPatchNow } = useStudioPersistence();
 
   const modelStore = useModelStore();
@@ -565,17 +565,31 @@ export const useMusicStudio = () => {
       if (!project) {
         return;
       }
+      const pendingPrompt = consumePendingDirectorPrompt();
       stopTransitionLoop();
       director.resetDirectorSession();
       hydrateDraftFromProject(project);
       void hydrateAudioForProject(project);
-      void loadDirectorHistoryForProject(project.id);
-      void nextTick(() => {
+      const historyReady = loadDirectorHistoryForProject(project.id);
+      void nextTick(async () => {
         if (!playback.stageEngine) {
           initStageEngine();
         } else {
           requestStaticRedraw();
         }
+
+        if (!pendingPrompt) {
+          return;
+        }
+        await historyReady;
+        if (activeProject.value?.id !== project.id) {
+          return;
+        }
+        void handleDirectorSubmit({
+          prompt: pendingPrompt.prompt,
+          modelId: pendingPrompt.modelId,
+          attachments: [],
+        });
       });
     },
     { immediate: true }
