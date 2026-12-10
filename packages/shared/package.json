@@ -1,6 +1,6 @@
 {
   "name": "@prism-reel/shared",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "PrismReel shared constants and TypeScript type declarations",
   "main": "./dist/index.js",
