@@ -287,7 +287,6 @@ import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
 import { renderSceneThumbnail } from '@/engine';
 import { useModelStore, useMusicVisualStore } from '@/stores';
-import type { ComposerAttachment, ComposerSubmitPayload } from '@/types';
 
 import {
   buildAmbientPreviewStyle,
@@ -296,11 +295,7 @@ import {
   getShaderDisplayName,
 } from '../../utils/format-helpers';
 import { getStaticInspirationThumb, INSPIRATION_THUMB_MAP } from '../../utils/inspiration-thumbs';
-
-/**
- * 起始页下半区资源标签类型
- */
-type LibraryTabId = 'inspirations' | 'projects' | 'templates';
+import type { ComposerAttachment, ComposerSubmitPayload, LibraryTabId } from '@/types';
 
 const musicVisualStore = useMusicVisualStore();
 const { projectList, templateList, isLoading, errorMessage } = storeToRefs(musicVisualStore);

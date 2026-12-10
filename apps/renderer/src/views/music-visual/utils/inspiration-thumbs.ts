@@ -1,11 +1,11 @@
-import cosmicNebulaThumb from '@/assets/inspirations/cosmic-nebula.jpg';
-import goldenDuskThumb from '@/assets/inspirations/golden-dusk.jpg';
-import inkLandscapeThumb from '@/assets/inspirations/ink-landscape.jpg';
-import moltenObsidianThumb from '@/assets/inspirations/molten-obsidian.jpg';
-import neonRainStreetThumb from '@/assets/inspirations/neon-rain-street.jpg';
-import neonStageThumb from '@/assets/inspirations/neon-stage.jpg';
-import prismAuroraThumb from '@/assets/inspirations/prism-aurora.jpg';
-import velvetBokehThumb from '@/assets/inspirations/velvet-bokeh.jpg';
+import cosmicNebulaThumb from '@/assets/images/cosmic-nebula.webp';
+import goldenDuskThumb from '@/assets/images/golden-dusk.webp';
+import inkLandscapeThumb from '@/assets/images/ink-landscape.webp';
+import moltenObsidianThumb from '@/assets/images/molten-obsidian.webp';
+import neonRainStreetThumb from '@/assets/images/neon-rain-street.webp';
+import neonStageThumb from '@/assets/images/neon-stage.webp';
+import prismAuroraThumb from '@/assets/images/prism-aurora.webp';
+import velvetBokehThumb from '@/assets/images/velvet-bokeh.webp';
 
 /**
  * 起始页 8 套内置流派场景的离线预烘焙 WebGL2 实景预览图映射表

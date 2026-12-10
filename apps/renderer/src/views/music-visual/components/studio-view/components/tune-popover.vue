@@ -70,20 +70,7 @@ import type { MusicVisualForegroundMode, ThemePalette } from '@prism-reel/shared
 import BaseButton from '@/components/base/base-button/index.vue';
 import BaseSegmented from '@/components/base/base-segmented/index.vue';
 import BaseSlider from '@/components/base/base-slider/index.vue';
-import type { LucideIconName } from '@/components/base/lucide-icon/icons';
-
-type EditablePaletteKey = 'bg' | 'c1' | 'c2' | 'accent';
-
-interface ForegroundOption {
-  value: MusicVisualForegroundMode;
-  label: string;
-  icon: LucideIconName;
-}
-
-interface PaletteSlot {
-  key: EditablePaletteKey;
-  label: string;
-}
+import type { EditablePaletteKey, ForegroundOption, PaletteSlot } from '@/types';
 
 const props = defineProps<{
   /**

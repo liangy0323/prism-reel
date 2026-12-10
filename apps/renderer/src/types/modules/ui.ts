@@ -1,6 +1,8 @@
+import type { MaybeRefOrGetter, Ref } from 'vue';
 import type { ExportQualityPreset, ExportResolutionPreset } from '@prism-reel/shared';
 
-import type { LucideIconName } from '@/components/base/lucide-icon/icons';
+import type { BAR_MAP } from '@/components/base/base-scrollbar/scrollbar-context';
+import type { lucideIcons } from '@/components/base/lucide-icon/icons';
 
 /**
  * 分段切换器中的可选项。
@@ -192,3 +194,62 @@ export interface ComposerSubmitPayload {
  * - `about`：版本信息、本地受控应用更新与离线包校验
  */
 export type SettingsSectionId = 'appearance' | 'models' | 'export' | 'about';
+
+export type BaseDrawerDirection = 'rtl' | 'ltr' | 'ttb' | 'btt';
+
+/**
+ * 通用空态插画语义变体
+ */
+export type BaseEmptyVariant = 'default' | 'music' | 'template';
+
+/**
+ * 通用空态尺寸档位
+ */
+export type BaseEmptySize = 'sm' | 'md' | 'lg';
+
+export type LucideIconName = keyof typeof lucideIcons;
+
+/**
+ * 单轴滚动条映射定义类型
+ */
+export type ScrollbarBarConfig = (typeof BAR_MAP)[keyof typeof BAR_MAP];
+
+/**
+ * 滚动容器注入给滑块子组件的上下文契约
+ */
+export interface ScrollbarContext {
+  /**
+   * 滚动条最外层容器元素引用，用于监听鼠标进出显隐滑块
+   */
+  scrollbarElement: Ref<HTMLDivElement | null>;
+
+  /**
+   * 实际发生滚动的包裹容器引用
+   */
+  wrapElement: Ref<HTMLDivElement | null>;
+}
+
+/**
+ * 附件管理配置项
+ */
+export interface UseComposerFilesOptions {
+  /**
+   * 是否允许拖拽添加文件
+   */
+  allowDrop: MaybeRefOrGetter<boolean>;
+
+  /**
+   * 允许的文件后缀或 MIME 前缀列表，为空时接受任意文件
+   */
+  accept: MaybeRefOrGetter<string[]>;
+
+  /**
+   * 允许附带的最大文件数量
+   */
+  maxFiles: MaybeRefOrGetter<number>;
+
+  /**
+   * 单个文件允许的最大体积（MB）
+   */
+  maxFileSizeMb: MaybeRefOrGetter<number>;
+}

@@ -154,11 +154,7 @@ import BaseButton from '@/components/base/base-button/index.vue';
 import BaseSegmented from '@/components/base/base-segmented/index.vue';
 import BaseSlider from '@/components/base/base-slider/index.vue';
 import { DEMO_MUSIC_LYRICS, formatLrcText, parseLrcText, resolveLyricScale } from '@/engine';
-
-interface LyricStyleOption {
-  value: MusicVisualLyricStyle;
-  label: string;
-}
+import type { LyricStyleOption } from '@/types';
 
 const props = defineProps<{
   /**

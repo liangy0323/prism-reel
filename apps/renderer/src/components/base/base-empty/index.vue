@@ -229,16 +229,7 @@
 
 <script setup lang="ts">
 import { useId } from 'vue';
-
-/**
- * 通用空态插画语义变体
- */
-export type BaseEmptyVariant = 'default' | 'music' | 'template';
-
-/**
- * 通用空态尺寸档位
- */
-export type BaseEmptySize = 'sm' | 'md' | 'lg';
+import type { BaseEmptySize, BaseEmptyVariant } from '@/types';
 
 /**
  * 通用空态占位组件输入参数

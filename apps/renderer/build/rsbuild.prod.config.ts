@@ -1,10 +1,7 @@
 import { defineConfig, mergeRsbuildConfig, type RsbuildConfig } from '@rsbuild/core';
+import { getBaseConfig } from './rsbuild.base.config';
 
-import { getBaseConfig, type RendererEnvMode } from './rsbuild.base.config';
-
-export default defineConfig(({ envMode }) => {
-  const mode: RendererEnvMode = envMode === 'test' ? 'test' : 'production';
-
+export default defineConfig(() => {
   const prodConfig: RsbuildConfig = {
     splitChunks: {
       preset: 'none',
@@ -25,5 +22,5 @@ export default defineConfig(({ envMode }) => {
     },
   };
 
-  return mergeRsbuildConfig(getBaseConfig(mode), prodConfig);
+  return mergeRsbuildConfig(getBaseConfig('production'), prodConfig);
 });

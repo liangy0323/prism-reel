@@ -10,8 +10,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["@rsbuild/core/types", "node"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@brand/*": ["../../assets/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

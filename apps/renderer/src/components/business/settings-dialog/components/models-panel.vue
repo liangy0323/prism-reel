@@ -255,52 +255,7 @@ import BaseSelect from '@/components/base/base-select/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useModelStore } from '@/stores';
-import type { SelectOption, SelectValue } from '@/types';
-
-/**
- * 模型编辑表单本地状态
- */
-interface ModelFormState {
-  /**
-   * 正在编辑的模型记录 ID，新增时为空字符串
-   */
-  id: string;
-
-  /**
-   * 选中的提供商标识
-   */
-  provider: ModelProviderId;
-
-  /**
-   * 模型展示名称
-   */
-  name: string;
-
-  /**
-   * 接口基址
-   */
-  baseUrl: string;
-
-  /**
-   * 远端或本地模型标识符
-   */
-  modelId: string;
-
-  /**
-   * 新输入的明文 API Key
-   */
-  apiKey: string;
-
-  /**
-   * 编辑态下是否清除已有 API Key
-   */
-  clearApiKey: boolean;
-
-  /**
-   * 是否设为默认模型
-   */
-  isDefault: boolean;
-}
+import type { ModelFormState, SelectOption, SelectValue } from '@/types';
 
 const modelStore = useModelStore();
 const { modelList, isLoading, isSaving, errorMessage } = storeToRefs(modelStore);

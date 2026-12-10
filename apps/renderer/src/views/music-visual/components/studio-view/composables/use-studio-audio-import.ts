@@ -1,9 +1,6 @@
-import type { Ref, ShallowRef } from 'vue';
 import { DEFAULT_AUDIO_TRIM_RANGE } from '@prism-reel/shared';
 import type {
   AudioTrimRange,
-  LyricLine,
-  MusicAudioFxPreset,
   MusicVisualAudioMeta,
   MusicVisualProject,
   MusicVisualScene,
@@ -11,18 +8,9 @@ import type {
 } from '@prism-reel/shared';
 
 import { resolveStoryboardConfig } from '@/engine';
-import type { WebAudioMusicPlayer } from '@/engine';
-import type { ComposerAttachment } from '@/types';
+import type { ComposerAttachment, ScopedAudioRequestToken, UseStudioAudioImportDeps } from '@/types';
 
 import { buildAudioMetaFromAttachment } from '../../../utils/format-helpers';
-
-/**
- * 音频导入与解析任务的身份令牌（同时绑定项目 ID 与递增序号，杜绝慢读文件与切项目竞态）
- */
-export interface ScopedAudioRequestToken {
-  readonly projectId: string;
-  readonly seq: number;
-}
 
 /**
  * 创建按项目归属与请求序号双校验的纯 TS 异步任务门卫（零 Vue 依赖，便于直接做竞态回归单测）
@@ -64,47 +52,6 @@ export const createScopedRequestGuard = (getActiveProjectId: () => string | null
     isCurrent,
   };
 };
-
-/**
- * 音乐视效制作页音频导入、波形分析与自动歌词匹配流程依赖集合
- */
-export interface UseStudioAudioImportDeps {
-  activeProject: Ref<MusicVisualProject | null>;
-  audioPlayer: WebAudioMusicPlayer;
-  liveScene: Ref<MusicVisualScene>;
-  liveLyrics: Ref<LyricLine[]>;
-  liveTrackTitle: Ref<string>;
-  liveArtist: Ref<string>;
-  liveTrim: Ref<AudioTrimRange>;
-  liveEnable8D: Ref<boolean>;
-  liveAudioFxPreset: Ref<MusicAudioFxPreset>;
-  liveAudioFxIntensity: Ref<number>;
-  livePlaybackRate: Ref<number>;
-  liveEffectivePlaybackRate: Ref<number>;
-  isPlaying: Ref<boolean>;
-  isAudioMuted: Ref<boolean>;
-  hasRealAudioTrack: Ref<boolean>;
-  isAnalyzingAudio: Ref<boolean>;
-  audioAnalysisError: Ref<string>;
-  analyzedDurationSec: Ref<number>;
-  analyzedBpm: Ref<number>;
-  waveformPeaks: ShallowRef<Float32Array>;
-  isResolvingLyrics: Ref<boolean>;
-  lyricStatusMessage: Ref<string>;
-  activeStoryboardSectionId: Ref<string | null>;
-  storyboardStatusMessage: Ref<string>;
-  getWantAutoPlayAfterLoad: () => boolean;
-  setWantAutoPlayAfterLoad: (value: boolean) => void;
-  stopPlaybackLoop: () => void;
-  startPlaybackLoop: () => void;
-  syncPreviewPosition: (timeSec: number, animated: boolean) => void;
-  requestStaticRedraw: () => void;
-  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
-  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
-  consumePendingAudioFile: () => File | null;
-  invalidatePendingStoryboard: () => void;
-  readFileArrayBuffer?: (file: File) => Promise<ArrayBuffer>;
-}
 
 /**
  * 收口制作页音频导入、项目重载恢复、Web Worker PCM 分析与三级自动歌词解析，

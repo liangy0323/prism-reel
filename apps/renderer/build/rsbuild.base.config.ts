@@ -6,14 +6,10 @@ import Components from 'unplugin-vue-components/rspack';
 
 import type { RsbuildConfig } from '@rsbuild/core';
 
-export type RendererEnvMode = 'development' | 'test' | 'production';
-
 export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
   const isDev = mode === 'development';
   // Electron 打包后通过 file:// 加载本地资源，生产态必须使用相对路径 './'
   const assetPrefix = isDev ? '/' : './';
-  // 标题栏直接使用品牌原稿，页签使用 public 中的多尺寸图标。
-  const brandDirectory = resolve(process.cwd(), '../../assets');
   const contentSecurityPolicy = [
     "default-src 'self'",
     "script-src 'self'",
@@ -33,9 +29,6 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
     source: {
       entry: {
         index: resolve(process.cwd(), './src/index.ts'),
-      },
-      define: {
-        'import.meta.env.APP_ENV': JSON.stringify(mode),
       },
     },
     output: {
@@ -65,7 +58,6 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
       extensions: ['.vue', '.ts', '.js', '.mjs'],
       alias: {
         '@': resolve(process.cwd(), './src'),
-        '@brand': brandDirectory,
       },
     },
     plugins: [pluginVue(), pluginSass()],

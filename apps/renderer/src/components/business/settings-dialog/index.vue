@@ -53,34 +53,13 @@ import { storeToRefs } from 'pinia';
 import BaseDialog from '@/components/base/base-dialog/index.vue';
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import type { LucideIconName } from '@/components/base/lucide-icon/icons';
 import { useModelStore, useSettingsStore, useUpdateStore } from '@/stores';
-import type { SettingsSectionId } from '@/types';
 
 import AboutPanel from './components/about-panel.vue';
 import AppearancePanel from './components/appearance-panel.vue';
 import ExportPanel from './components/export-panel.vue';
 import ModelsPanel from './components/models-panel.vue';
-
-/**
- * 设置弹窗左侧导航菜单项定义
- */
-interface SettingsNavItem {
-  /**
-   * 导航分区标识
-   */
-  id: SettingsSectionId;
-
-  /**
-   * 展示文案
-   */
-  label: string;
-
-  /**
-   * 对应 Lucide 图标名
-   */
-  icon: LucideIconName;
-}
+import type { SettingsNavItem, SettingsSectionId } from '@/types';
 
 const navItems: readonly SettingsNavItem[] = [
   { id: 'appearance', label: '主题', icon: 'Palette' },

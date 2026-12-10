@@ -545,7 +545,14 @@ import {
   WebAudioMusicPlayer,
 } from '@/engine';
 import { useModelStore, useMusicVisualStore, useSettingsStore } from '@/stores';
-import type { ComposerSubmitPayload, EngineAudioFrame, ForegroundOverlayContext, ShaderTransitionSpec } from '@/types';
+import type {
+  ActiveDockPopover,
+  ActiveShaderTransition,
+  ComposerSubmitPayload,
+  EngineAudioFrame,
+  ForegroundOverlayContext,
+  ShaderTransitionSpec,
+} from '@/types';
 import {
   AgentRequestError,
   cancelAgentRequest,
@@ -573,8 +580,6 @@ import TrimPopover from './components/trim-popover.vue';
 import TunePopover from './components/tune-popover.vue';
 import { useStudioAudioImport } from './composables/use-studio-audio-import';
 import { useStudioExport } from './composables/use-studio-export';
-
-type ActiveDockPopover = 'trim' | 'lyrics' | 'safe-area' | 'tune' | null;
 
 /**
  * 60fps 帧循环回传给 UI 时间轴与声像标签的最小节流间隔（~12.5fps）
@@ -747,13 +752,6 @@ const templateError = ref('');
  * 切景与 AI 版本恢复的双着色器 GPU 平滑转场时长（毫秒）
  */
 const SHADER_TRANSITION_DURATION_MS = 650;
-
-interface ActiveShaderTransition {
-  fromScene: MusicVisualScene;
-  startedAt: number;
-  durationMs: number;
-  style: MusicTransitionStyle;
-}
 
 let stageEngine: MusicVisualEngine | null = null;
 const audioPlayer = new WebAudioMusicPlayer();

@@ -89,14 +89,7 @@ import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { findLoudestClipWindow } from '@/engine';
 
 import { formatTimecode } from '../../../utils/format-helpers';
-
-type DragMode = 'start' | 'end' | 'move' | 'scrub' | null;
-
-interface ClipPresetItem {
-  id: string;
-  label: string;
-  sec: number | null;
-}
+import type { ClipPresetItem, DragMode } from '@/types';
 
 const MIN_CLIP_SEC = 3;
 

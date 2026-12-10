@@ -9,7 +9,7 @@
 
     <div class="about-panel__brand-card">
       <div class="about-panel__brand-main">
-        <img class="about-panel__logo" src="@brand/prism-reel.svg" alt="PrismReel" width="38" height="38" />
+        <img class="about-panel__logo" src="@/assets/images/prism-reel.svg" alt="PrismReel" width="38" height="38" />
         <div class="about-panel__brand-meta">
           <div class="about-panel__brand-title-row">
             <strong class="about-panel__brand-name">{{ runtimeInfo?.name || 'PrismReel' }}</strong>

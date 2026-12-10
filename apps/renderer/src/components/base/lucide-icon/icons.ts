@@ -113,6 +113,7 @@ import {
   X as XIcon,
   Zap as ZapIcon,
 } from '@lucide/vue';
+import type { LucideIconName } from '@/types';
 
 /**
  * 字符串图标名只解析到明确导入的组件，新增名称时按实际需求扩充。
@@ -233,8 +234,6 @@ export const lucideIcons = {
   X: XIcon,
   Zap: ZapIcon,
 };
-
-export type LucideIconName = keyof typeof lucideIcons;
 
 export const isLucideIconName = (value: unknown): value is LucideIconName =>
   typeof value === 'string' && Object.hasOwn(lucideIcons, value);

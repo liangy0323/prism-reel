@@ -85,8 +85,7 @@ import { useEscapeStack } from '@/composables/use-escape-stack';
 import { useSameTarget } from '@/composables/use-same-target';
 import { useScrollLock } from '@/composables/use-scroll-lock';
 import { useZIndex } from '@/composables/use-z-index';
-
-export type BaseDrawerDirection = 'rtl' | 'ltr' | 'ttb' | 'btt';
+import type { BaseDrawerDirection } from '@/types';
 
 defineOptions({ inheritAttrs: false });
 

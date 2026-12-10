@@ -575,8 +575,7 @@ import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { resolveExportedClipDurationSec } from '@/engine';
 
 import { formatTimecode } from '../../../utils/format-helpers';
-
-type PostFxNumericField = 'bloom' | 'grain' | 'chromaticOnBeat' | 'cameraPunch';
+import type { PostFxNumericField } from '@/types';
 
 const SHADER_LABEL_MAP = new Map<string, string>(
   MUSIC_VISUAL_INSPIRATIONS.map((item) => [item.scene.shaderId, item.title])

@@ -1,4 +1,5 @@
-import type { CSSProperties, InjectionKey, Ref } from 'vue';
+import type { CSSProperties, InjectionKey } from 'vue';
+import type { ScrollbarBarConfig, ScrollbarContext } from '@/types';
 
 /**
  * 滚动条轨道两端留白总像素（上 2px + 下 2px）
@@ -30,26 +31,6 @@ export const BAR_MAP = {
     direction: 'left',
   },
 } as const;
-
-/**
- * 单轴滚动条映射定义类型
- */
-export type ScrollbarBarConfig = (typeof BAR_MAP)[keyof typeof BAR_MAP];
-
-/**
- * 滚动容器注入给滑块子组件的上下文契约
- */
-export interface ScrollbarContext {
-  /**
-   * 滚动条最外层容器元素引用，用于监听鼠标进出显隐滑块
-   */
-  scrollbarElement: Ref<HTMLDivElement | null>;
-
-  /**
-   * 实际发生滚动的包裹容器引用
-   */
-  wrapElement: Ref<HTMLDivElement | null>;
-}
 
 /**
  * 滚动条上下文注入键

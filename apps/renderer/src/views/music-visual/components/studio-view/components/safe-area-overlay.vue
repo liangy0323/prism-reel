@@ -20,23 +20,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MusicVisualSafeAreaPreset } from '@prism-reel/shared';
-
-interface SafeAreaPresetMeta {
-  /**
-   * 顶部提示徽章文案
-   */
-  label: string;
-
-  /**
-   * 底部避让区域说明
-   */
-  bottomHint: string;
-
-  /**
-   * 是否存在右侧点赞/头像交互遮挡栏
-   */
-  hasRightRail: boolean;
-}
+import type { SafeAreaPresetMeta } from '@/types';
 
 const props = defineProps<{
   /**

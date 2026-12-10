@@ -3,6 +3,11 @@
 import type { IpcBridge } from '@prism-reel/shared';
 
 declare global {
+  /**
+   * 渲染端本地开发与发行打包的构建模式。
+   */
+  type RendererEnvMode = 'development' | 'production';
+
   interface Window {
     /**
      * Electron Preload 通过 contextBridge 注入的跨进程桥接对象

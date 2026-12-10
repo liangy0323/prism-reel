@@ -1,33 +1,6 @@
 import { ref } from 'vue';
-import type { MaybeRefOrGetter } from 'vue';
 import { toValue } from 'vue';
-
-import type { ComposerAttachment } from '@/types';
-
-/**
- * 附件管理配置项
- */
-interface UseComposerFilesOptions {
-  /**
-   * 是否允许拖拽添加文件
-   */
-  allowDrop: MaybeRefOrGetter<boolean>;
-
-  /**
-   * 允许的文件后缀或 MIME 前缀列表，为空时接受任意文件
-   */
-  accept: MaybeRefOrGetter<string[]>;
-
-  /**
-   * 允许附带的最大文件数量
-   */
-  maxFiles: MaybeRefOrGetter<number>;
-
-  /**
-   * 单个文件允许的最大体积（MB）
-   */
-  maxFileSizeMb: MaybeRefOrGetter<number>;
-}
+import type { ComposerAttachment, UseComposerFilesOptions } from '@/types';
 
 /**
  * 判断单个文件是否符合 accept 规则（支持 `.mp3` 后缀与 `audio/*` 通配 MIME）

@@ -247,10 +247,9 @@ import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { resolveExportDimensions, resolveExportedClipDurationSec } from '@/engine';
 import { useSettingsStore } from '@/stores';
-import type { ExportDialogStartPayload } from '@/types';
-import type { ExportProgressSnapshot, ExportRunResult } from '@/utils';
 
 import { formatTimecode, getAudioFxPresetMeta } from '../../../utils/format-helpers';
+import type { ExportDialogStartPayload, ExportProgressSnapshot, ExportRunResult } from '@/types';
 
 /**
  * 导出弹窗组件输入参数

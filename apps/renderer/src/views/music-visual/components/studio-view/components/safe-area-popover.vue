@@ -15,12 +15,7 @@
 import type { MusicVisualSafeAreaPreset } from '@prism-reel/shared';
 
 import BaseSegmented from '@/components/base/base-segmented/index.vue';
-
-interface SafeAreaOption {
-  value: MusicVisualSafeAreaPreset;
-  label: string;
-  description: string;
-}
+import type { SafeAreaOption } from '@/types';
 
 defineProps<{
   /**

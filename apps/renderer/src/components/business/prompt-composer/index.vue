@@ -150,11 +150,10 @@ import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import BaseSelect from '@/components/base/base-select/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import type { LucideIconName } from '@/components/base/lucide-icon/icons';
 import { useModelStore, useSettingsStore } from '@/stores';
-import type { ComposerAttachment, ComposerSubmitPayload, SelectOption, SelectValue } from '@/types';
 
 import { formatFileSize, useComposerFiles } from './composables/use-composer-files';
+import type { ComposerAttachment, ComposerSubmitPayload, LucideIconName, SelectOption, SelectValue } from '@/types';
 
 const promptText = defineModel<string>({ default: '' });
 

@@ -1,35 +1,14 @@
 import { computed, ref } from 'vue';
-import type { ComputedRef, Ref } from 'vue';
-import type { AudioTrimRange, MusicAudioFxPreset, MusicVisualProject, MusicVisualScene } from '@prism-reel/shared';
+import type { AudioTrimRange } from '@prism-reel/shared';
 
-import type { WebAudioMusicPlayer } from '@/engine';
-import type { ExportDialogStartPayload, ForegroundOverlayContext } from '@/types';
+import type {
+  ExportDialogStartPayload,
+  ExportProgressSnapshot,
+  ExportRunResult,
+  ExportTaskHandle,
+  UseStudioExportDeps,
+} from '@/types';
 import { ExportCanceledError, runMusicVisualExport } from '@/utils';
-import type { ExportProgressSnapshot, ExportRunResult, ExportTaskHandle } from '@/utils';
-
-/**
- * 音乐视效制作页离线导出流程依赖集合
- */
-export interface UseStudioExportDeps {
-  activeProject: Ref<MusicVisualProject | null>;
-  audioPlayer: WebAudioMusicPlayer;
-  liveScene: Ref<MusicVisualScene>;
-  liveTrackTitle: Ref<string>;
-  editableTitle: Ref<string>;
-  liveTrim: Ref<AudioTrimRange>;
-  liveEnable8D: Ref<boolean>;
-  liveAudioFxPreset: Ref<MusicAudioFxPreset>;
-  liveAudioFxIntensity: Ref<number>;
-  liveEffectivePlaybackRate: Ref<number>;
-  hasRealAudioTrack: Ref<boolean>;
-  analyzedDurationSec: Ref<number>;
-  clipBounds: ComputedRef<{ durationSec: number; trimStartSec: number; trimEndSec: number }>;
-  isPlaying: Ref<boolean>;
-  pausePreviewBeforeExport: () => void;
-  buildForegroundOverlay: () => ForegroundOverlayContext;
-  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
-  flushPendingSave: () => Promise<void>;
-}
 
 /**
  * 封装制作页高清 MP4 离线导出的弹窗状态、进度节流同步、取消与异常收口逻辑

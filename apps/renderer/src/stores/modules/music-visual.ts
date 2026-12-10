@@ -10,17 +10,8 @@ import type {
   UpdateMusicProjectInput,
 } from '@prism-reel/shared';
 
+import type { MusicProjectSaveStatus } from '@/types';
 import { toIpcPayload } from '@/utils';
-
-/**
- * 项目自动保存状态指示枚举联合
- *
- * - `idle`：初始静止态
- * - `saving`：正在向主进程 SQLite 写入
- * - `saved`：已成功保存最新更改
- * - `error`：保存失败待重试
- */
-export type MusicProjectSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
  * 提取面向用户的简明异常文案，剥离 Electron IPC 远程调用前缀

@@ -1,7 +1,7 @@
 <template>
   <header class="layout-header" :class="{ 'layout-header--desktop': electronAPI }">
     <strong class="layout-header__title">
-      <img class="layout-header__logo" src="@brand/prism-reel.svg" alt="" width="24" height="24" />
+      <img class="layout-header__logo" src="@/assets/images/prism-reel.svg" alt="" width="24" height="24" />
       PrismReel
     </strong>
     <div class="layout-header__actions">

@@ -79,21 +79,7 @@ import type { ThemeMode } from '@prism-reel/shared';
 
 import BaseSegmented from '@/components/base/base-segmented/index.vue';
 import { useTheme } from '@/composables/use-theme';
-
-/**
- * 颜色模式预览项结构
- */
-interface ThemeModeOption {
-  /**
-   * 主题模式标识
-   */
-  value: ThemeMode;
-
-  /**
-   * 卡片下方展示标签
-   */
-  label: string;
-}
+import type { ThemeModeOption } from '@/types';
 
 const themeOptions: readonly ThemeModeOption[] = [
   { value: 'light', label: '浅色' },

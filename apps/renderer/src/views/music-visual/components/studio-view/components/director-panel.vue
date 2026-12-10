@@ -265,12 +265,7 @@ import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
-import type { ComposerSubmitPayload } from '@/types';
-
-interface StarterPromptChip {
-  label: string;
-  prompt: string;
-}
+import type { ComposerSubmitPayload, StarterPromptChip } from '@/types';
 
 /**
  * AI 视觉导演面板组件输入参数
