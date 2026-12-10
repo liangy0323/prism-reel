@@ -3,9 +3,6 @@
   min-width: 0;
   min-height: 256px;
   overflow: hidden;
-  border: 1px solid var(--card-border-color);
-  border-radius: 18px;
-  background: var(--card-bg-color);
 
   &__canvas {
     position: absolute;
@@ -83,7 +80,7 @@
   }
 
   to {
-    opacity: 1;
+    opacity: 0.8;
   }
 }
 

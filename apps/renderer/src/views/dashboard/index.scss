@@ -1,4 +1,6 @@
 .dashboard-page {
+  --text-muted: var(--glass-card-text-muted);
+
   container: dashboard / inline-size;
   width: 100%;
   height: 100%;
@@ -11,6 +13,6 @@
     width: 100%;
     max-width: 1440px;
     margin: 0 auto;
-    padding: 6px 8px 20px 4px;
+    padding: 0 8px 20px 4px;
   }
 }

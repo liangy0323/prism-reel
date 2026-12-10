@@ -1,5 +1,5 @@
 <template>
-  <main class="workspace-page music-visual-page" aria-label="音乐视效">
+  <main class="workspace-page glass-card music-visual-page" aria-label="音乐视效">
     <studio-view v-if="isInStudio" />
     <start-view v-else />
   </main>
@@ -26,6 +26,8 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .music-visual-page {
+  --glass-card-backdrop: none;
+
   display: flex;
   flex-direction: column;
   overflow: hidden;

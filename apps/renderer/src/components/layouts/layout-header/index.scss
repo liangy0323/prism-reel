@@ -67,11 +67,6 @@
       outline-offset: -2px;
     }
 
-    &:disabled {
-      opacity: 0.55;
-      cursor: wait;
-    }
-
     &--close:hover,
     &--close:active {
       background: var(--header-close-hover-bg-color);

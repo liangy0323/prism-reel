@@ -116,15 +116,5 @@ export const useTheme = () => {
     }
   };
 
-  /**
-   * 在深色与浅色主题之间切换。
-   *
-   * @param event 可选触发事件，用于确定圆形扩散动画的起始坐标。
-   */
-  const toggleTheme = async (event?: Event): Promise<void> => {
-    const next: ThemeMode = mode.value === 'dark' ? 'light' : 'dark';
-    await setTheme(next, event);
-  };
-
-  return { mode, isPending, setTheme, toggleTheme };
+  return { mode, isPending, setTheme };
 };

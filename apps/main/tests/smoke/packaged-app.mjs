@@ -297,9 +297,10 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error('干净配置的深色主题不正确。');
   }
 
-  document.querySelector('[aria-label="切换到浅色主题"]').click();
-  await waitUntil(() => root.dataset.theme === 'light', '切换浅色主题失败。');
-  if (primary() !== '#17843a') throw new Error('浅色主题强调色不正确。');
+  if (document.querySelectorAll('.layout-header__actions button').length !== 4) {
+    throw new Error('标题栏右侧应保留四个窗口控制按钮。');
+  }
+  if (!document.querySelector('.layout-side.glass-card')) throw new Error('侧栏缺少通用卡片样式。');
 
   const pin = document.querySelector('.layout-header__action[aria-pressed]');
   let receivedState;
@@ -328,6 +329,20 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!settingsBtn) throw new Error('侧边栏缺少设置按钮。');
   settingsBtn.click();
   await waitUntil(() => document.querySelector('.settings-dialog'), '点击设置按钮未打开设置弹窗。');
+
+  const lightThemeBtn = [...document.querySelectorAll('.appearance-panel__modes [role="radio"]')].find(
+    (el) => el.textContent?.trim() === '浅色'
+  );
+  if (!lightThemeBtn) throw new Error('主题设置缺少浅色模式。');
+  lightThemeBtn.click();
+  await waitUntil(
+    () =>
+      root.dataset.theme === 'light' &&
+      lightThemeBtn.getAttribute('aria-checked') === 'true' &&
+      !lightThemeBtn.disabled,
+    '通过设置切换浅色主题失败。'
+  );
+  if (primary() !== '#17843a') throw new Error('浅色主题强调色不正确。');
 
   const modelsNavBtn = [...document.querySelectorAll('.settings-dialog__nav-item')].find((el) =>
     el.textContent?.includes('模型')

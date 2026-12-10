@@ -4,20 +4,9 @@
       <img class="layout-header__logo" src="@/assets/images/prism-reel.svg" alt="" width="24" height="24" />
       PrismReel
     </strong>
-    <div class="layout-header__actions">
+    <div v-if="electronAPI" class="layout-header__actions">
       <span v-if="actionError" class="layout-header__status" role="status">{{ actionError }}</span>
-      <button
-        type="button"
-        class="layout-header__action"
-        :title="themeActionLabel"
-        :aria-label="themeActionLabel"
-        :disabled="themePending"
-        @click="handleToggleTheme"
-      >
-        <lucide-icon :icon="mode === 'dark' ? 'Sun' : 'Moon'" :size="17" aria-hidden="true" />
-      </button>
-
-      <div v-if="electronAPI" class="layout-header__window-actions" role="group" aria-label="窗口控制">
+      <div class="layout-header__window-actions" role="group" aria-label="窗口控制">
         <button
           type="button"
           class="layout-header__action"
@@ -61,35 +50,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import { useTheme } from '@/composables/use-theme';
 import type { WindowState } from '@prism-reel/shared';
-
-const { mode, isPending: themePending, toggleTheme } = useTheme();
 
 const electronAPI = window.electronAPI;
 const windowState = ref<WindowState | null>(null);
 const actionError = ref('');
 let unsubscribeWindowState: (() => void) | undefined;
-
-const themeActionLabel = computed(() => (mode.value === 'dark' ? '切换到浅色主题' : '切换到深色主题'));
-
-/**
- * 主题写入与扩散动画期间由 useTheme 全局锁定，避免标题栏与其他入口并发覆盖偏好。
- *
- * @param event 按钮点击或键盘触发事件，用于计算主题扩散圆心。
- */
-const handleToggleTheme = async (event: MouseEvent): Promise<void> => {
-  if (themePending.value) return;
-  actionError.value = '';
-  try {
-    await toggleTheme(event);
-  } catch {
-    actionError.value = '主题切换失败，请重试';
-  }
-};
 
 /**
  * 执行窗口 IPC 请求，失败时在标题栏显示可重试的反馈。

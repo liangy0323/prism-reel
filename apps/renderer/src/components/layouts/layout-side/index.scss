@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 6px 12px 12px;
+  padding: 8px;
   user-select: none;
 
   &__nav {
@@ -63,7 +63,7 @@
   &__footer {
     flex: none;
     padding-top: 10px;
-    border-top: 1px solid var(--card-border-color);
+    border-top: 1px solid var(--glass-card-border);
   }
 
   &__update-dot {

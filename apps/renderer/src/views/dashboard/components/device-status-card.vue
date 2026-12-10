@@ -1,5 +1,5 @@
 <template>
-  <section class="dashboard-page__card device-bar" aria-labelledby="dashboard-device-title">
+  <section class="dashboard-page__card glass-card device-bar" aria-labelledby="dashboard-device-title">
     <header class="device-bar__head">
       <div class="device-bar__head-left">
         <span class="device-bar__live-dot" aria-hidden="true" />

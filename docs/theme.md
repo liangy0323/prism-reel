@@ -36,14 +36,13 @@ Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，深色
 
 ## 工作区与 Dashboard 卡片
 
-工作区底卡和 Dashboard 卡片都使用 `--card-bg-color` 实色背景和 `--card-border-color` 的 `1px` 实线边框，通过背景与边框的配色区分卡片与页面底色。
-
-- 常规子页面可使用 `.workspace-page` 作为工作区底卡，宽高均为 `100%`，圆角为 `8px`。[全局样式](../apps/renderer/src/assets/styles/modules/global.scss)
-- Dashboard 在页面底色上布局 5 张实色圆角（`18px`）核心卡片：顶层通栏 WebGL 极光点阵动效 Banner（底色与 `--card-bg-color` 无缝融合），中层三列等宽创作工坊卡片，底层通栏 4 列「本机工作站」设备规格横条；窄容器下自动切换为单列/两列自适应布局。[Dashboard 样式](../apps/renderer/src/views/dashboard/index.scss)
+- `.workspace-page` 提供相对定位和 `100%` 宽高。`.glass-card` 提供随主题变化的半透明底色、`1px` 边框、顶部光边和 `8px` 圆角。侧栏使用 `.glass-card`，音乐视效页同时使用两个类。[全局样式](../apps/renderer/src/assets/styles/modules/global.scss)
+- Dashboard 的 5 张独立卡片统一使用 `.glass-card`。顶层是通栏 WebGL 极光 Banner，中层是三列创作工坊卡片，底层是四列「本机工作站」设备横条。窄容器下切换为单列或两列。[Dashboard 样式](../apps/renderer/src/views/dashboard/index.scss)
+- `--workspace-ambient-bg` 为侧栏和工作区提供共同的背景光。`.glass-card` 使用 `blur(14px) saturate(110%)` 处理背后的光影。音乐视效主容器通过 `--glass-card-backdrop: none` 关闭滤镜，进入沉浸编辑时移除工作区背景光。
 
 ## 验收
 
 1. 用干净配置启动 Electron，确认首屏为深色，窗口底色与工作台卡片层次区分清楚。
-2. 切换至浅色，确认标题栏图标、侧栏、工作区底卡和 Dashboard 卡片的背景与边框同步刷新。关闭和重启后仍采用浅色。
-3. 在 Web 打开 Dashboard，确认可以切换两套配色，刷新恢复默认深色。
+2. 在「设置 → 主题」切换至浅色，确认原生窗口底色、标题栏图标、侧栏、工作区卡片和 Dashboard 卡片同步刷新。关闭和重启后仍采用浅色。
+3. 在 Web 打开 Dashboard，通过设置切换深浅主题，刷新恢复默认深色。
 4. 运行 `pnpm typecheck`、`pnpm test`。Windows 下运行 `pnpm package --dir` 和 `node apps/main/tests/smoke/packaged-app.mjs`，验证打包后的首帧、切换和窗口控制。

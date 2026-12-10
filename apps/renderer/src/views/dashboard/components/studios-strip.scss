@@ -11,9 +11,6 @@
     min-width: 0;
     min-height: 158px;
     padding: 20px 22px;
-    border: 1px solid var(--card-border-color);
-    border-radius: 18px;
-    background: var(--card-bg-color);
     text-align: left;
 
     &--ready {
@@ -31,10 +28,6 @@
         outline: 2px solid var(--focus-ring-color);
         outline-offset: 2px;
       }
-    }
-
-    &--soon {
-      opacity: 0.72;
     }
   }
 
@@ -95,6 +88,10 @@
     font-size: 1rem;
     font-weight: 600;
     letter-spacing: -0.01em;
+  }
+
+  &__card--soon &__title {
+    color: var(--text-secondary);
   }
 
   &__sub {

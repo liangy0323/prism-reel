@@ -8,12 +8,15 @@
   &__main {
     display: flex;
     flex: 1;
+    gap: 12px;
     min-height: 0;
+    padding: 6px 12px 12px;
+    background-image: var(--workspace-ambient-bg);
   }
 
   &__sidebar {
     display: flex;
-    flex: 0 0 212px;
+    flex: 0 0 188px;
     flex-direction: column;
     min-height: 0;
   }
@@ -22,11 +25,11 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
-    padding: 0 12px 12px 0;
   }
 
-  &--immersive &__content {
-    padding: 0 12px 12px;
+  &--immersive &__main {
+    padding-top: 0;
+    background-image: none;
   }
 
   &__update-banner {

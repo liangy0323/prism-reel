@@ -1,5 +1,5 @@
 <template>
-  <section class="dashboard-page__card hero-banner" aria-labelledby="dashboard-banner-title">
+  <section class="dashboard-page__card glass-card hero-banner" aria-labelledby="dashboard-banner-title">
     <canvas ref="canvasRef" class="hero-banner__canvas" aria-hidden="true" />
 
     <div class="hero-banner__inner">

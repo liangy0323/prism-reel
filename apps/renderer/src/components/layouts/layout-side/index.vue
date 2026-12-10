@@ -1,5 +1,5 @@
 <template>
-  <aside class="layout-side" aria-label="工作台导航">
+  <aside class="layout-side glass-card" aria-label="工作台导航">
     <nav class="layout-side__nav">
       <router-link to="/dashboard" class="layout-side__item" active-class="layout-side__item--active">
         <lucide-icon icon="LayoutDashboard" :size="16" aria-hidden="true" />

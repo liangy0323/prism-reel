@@ -3,9 +3,6 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--card-border-color);
-  border-radius: 18px;
-  background: var(--card-bg-color);
 
   &__head {
     display: flex;

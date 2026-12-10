@@ -2,7 +2,7 @@
   <section class="studios-strip" aria-label="创作工坊">
     <button
       type="button"
-      class="dashboard-page__card studios-strip__card studios-strip__card--ready"
+      class="dashboard-page__card glass-card studios-strip__card studios-strip__card--ready"
       @click="emit('enter-music-visual')"
     >
       <div class="studios-strip__top">
@@ -23,7 +23,7 @@
       </span>
     </button>
 
-    <article class="dashboard-page__card studios-strip__card studios-strip__card--soon">
+    <article class="dashboard-page__card glass-card studios-strip__card studios-strip__card--soon">
       <div class="studios-strip__top">
         <span class="studios-strip__icon">
           <lucide-icon icon="Zap" :size="18" aria-hidden="true" />
@@ -39,7 +39,7 @@
       <span class="studios-strip__footer">即将推出</span>
     </article>
 
-    <article class="dashboard-page__card studios-strip__card studios-strip__card--soon">
+    <article class="dashboard-page__card glass-card studios-strip__card studios-strip__card--soon">
       <div class="studios-strip__top">
         <span class="studios-strip__icon">
           <lucide-icon icon="ChartNoAxesCombined" :size="18" aria-hidden="true" />
