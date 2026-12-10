@@ -82,8 +82,7 @@ import { computed } from 'vue';
 import type { AppRuntimeInfo, ExportCapabilities, ExportDirectoryInfo, ModelProfile } from '@prism-reel/shared';
 
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import type { WebGLDeviceInfo } from '@/engine';
-import type { SettingsSectionId } from '@/types';
+import type { SettingsSectionId, WebGLDeviceInfo } from '@/types';
 
 interface Props {
   /**

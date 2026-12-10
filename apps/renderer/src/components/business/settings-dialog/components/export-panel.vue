@@ -39,27 +39,27 @@
         </div>
 
         <div class="export-panel__actions">
-          <button
-            type="button"
+          <base-button
+            :loading="isPicking"
+            variant="primary"
             class="export-panel__btn export-panel__btn--primary"
             :disabled="isBusy || isLoading"
             @click="handlePickDirectory"
           >
-            <circle-loading v-if="isPicking" :size="13" />
-            <lucide-icon v-else icon="FolderOpen" :size="13" aria-hidden="true" />
+            <lucide-icon v-if="!isPicking" icon="FolderOpen" :size="13" aria-hidden="true" />
             <span>{{ isPicking ? '正在校验目录…' : '更改目录' }}</span>
-          </button>
+          </base-button>
 
-          <button
+          <base-button
+            variant="secondary"
             v-if="dirInfo?.isCustom"
-            type="button"
             class="export-panel__btn export-panel__btn--ghost"
             :disabled="isBusy || isLoading"
             @click="handleResetDirectory"
           >
             <lucide-icon icon="RotateCw" :size="13" aria-hidden="true" />
             <span>恢复默认</span>
-          </button>
+          </base-button>
         </div>
 
         <div v-if="errorMessage" class="export-panel__error" role="alert">
@@ -101,6 +101,7 @@
 import { computed, onMounted, ref } from 'vue';
 import type { ExportDirectoryInfo } from '@prism-reel/shared';
 
+import BaseButton from '@/components/base/base-button/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 

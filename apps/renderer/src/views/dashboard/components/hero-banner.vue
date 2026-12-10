@@ -21,7 +21,7 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useTheme } from '@/composables/use-theme';
 import { DEFAULT_AURORA_COLOR, mountAuroraBanner } from '@/engine';
-import type { AuroraBannerHandle } from '@/engine';
+import type { AuroraBannerHandle } from '@/types';
 
 const emit = defineEmits<{
   'enter-music-visual': [];

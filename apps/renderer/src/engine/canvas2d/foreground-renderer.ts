@@ -1,11 +1,17 @@
 import { DEFAULT_LYRIC_SCALE, MAX_LYRIC_SCALE, MIN_LYRIC_SCALE } from '@prism-reel/shared';
 import type { MusicVisualScene } from '@prism-reel/shared';
 
+import type {
+  EngineAudioFrame,
+  ForegroundOverlayContext,
+  LyricTimelineState,
+  ShaderTransitionSpec,
+  TextLegibilityProfile,
+} from '@/types';
+
 import { resolveLyricTimelineState, splitEditorialPhrases } from '../lyrics/lrc-parser';
-import type { EngineAudioFrame, ForegroundOverlayContext, LyricTimelineState } from '../types';
 import { hexToRgb01 } from '../webgl/color';
 import { computeCameraTransform, computeTransitionBlend, resolvePostFxConfig } from '../webgl/post-fx';
-import type { ShaderTransitionSpec } from '../webgl/shader-renderer';
 
 const SERIF_FONT_STACK = '"Noto Serif SC", "Songti SC", "STSong", "PingFang SC", Georgia, serif';
 const SANS_FONT_STACK = '"PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif';
@@ -22,36 +28,6 @@ export const resolveLyricScale = (rawScale?: number): number => {
   }
   return Math.min(MAX_LYRIC_SCALE, Math.max(MIN_LYRIC_SCALE, rawScale));
 };
-
-/**
- * 确定性文字可读性护航参数（同时作用于实时舞台与离线 MP4 合成，彻底防止高能亮边吃字）
- */
-export interface TextLegibilityProfile {
-  /**
-   * 曲目主副标题柔和椭圆衬底中心压暗强度（0~0.72）
-   */
-  titleScrimAlpha: number;
-
-  /**
-   * 动态歌词区柔和椭圆衬底中心压暗强度（0~0.76）
-   */
-  lyricScrimAlpha: number;
-
-  /**
-   * 文本底层极细暗边护航描边透明度（0~0.62）
-   */
-  strokeAlpha: number;
-
-  /**
-   * 文本压暗投影透明度（0~0.92）
-   */
-  shadowAlpha: number;
-
-  /**
-   * 柔和压暗衬底基础深色 RGB（轻度融合当前场景底色，绝不显脏灰或生硬黑框）
-   */
-  scrimRgb: [number, number, number];
-}
 
 /**
  * 具备高亮光束、亮色山脊、星环吸积盘或高反差亮斑的着色器护航加权表

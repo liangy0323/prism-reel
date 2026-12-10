@@ -1,15 +1,5 @@
 <template>
-  <div class="lyrics-popover" role="dialog" aria-label="歌词与文案设置">
-    <div class="lyrics-popover__head">
-      <div class="lyrics-popover__title-group">
-        <span class="lyrics-popover__title">歌词与文案</span>
-        <span class="lyrics-popover__sub">逐字流光扫色 · 真实景深离焦 · 杂志潮流排版</span>
-      </div>
-      <button type="button" class="lyrics-popover__close" aria-label="关闭歌词与文案面板" @click="emit('close')">
-        <lucide-icon icon="X" :size="14" aria-hidden="true" />
-      </button>
-    </div>
-
+  <div class="lyrics-popover">
     <div class="lyrics-popover__grid">
       <div class="lyrics-popover__field">
         <label class="lyrics-popover__label" for="studio-track-title">主标题 / 歌名</label>
@@ -53,66 +43,52 @@
 
     <div class="lyrics-popover__row">
       <span class="lyrics-popover__label">歌词排版</span>
-      <div class="lyrics-popover__segmented" role="group" aria-label="歌词排版模式">
-        <button
-          v-for="item in lyricStyleOptions"
-          :key="item.value"
-          type="button"
-          class="lyrics-popover__seg-btn"
-          :class="{ 'lyrics-popover__seg-btn--active': lyricStyle === item.value }"
-          @click="emit('update:lyricStyle', item.value)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
+      <base-segmented
+        label="歌词排版模式"
+        :options="lyricStyleOptions"
+        :model-value="lyricStyle"
+        @update:model-value="emit('update:lyricStyle', $event)"
+      />
     </div>
 
     <div
       class="lyrics-popover__slider-group"
       :class="{ 'lyrics-popover__slider-group--disabled': lyricStyle === 'hidden' }"
     >
-      <div class="lyrics-popover__slider-head">
-        <label class="lyrics-popover__label" for="studio-lyric-scale">歌词大小</label>
-        <div class="lyrics-popover__slider-meta">
-          <span class="lyrics-popover__scale-value">{{ formattedScale }}</span>
-          <button
-            type="button"
-            class="lyrics-popover__mini-btn"
-            :disabled="lyricStyle === 'hidden' || isDefaultScale"
-            @click="emit('update:lyricScale', defaultLyricScale)"
-          >
-            重置
-          </button>
-        </div>
-      </div>
-      <input
-        id="studio-lyric-scale"
-        type="range"
-        class="lyrics-popover__range"
+      <base-slider
+        input-id="studio-lyric-scale"
+        label="歌词大小"
+        :readout="formattedScale"
+        :reset-value="defaultLyricScale"
         :min="minLyricScale"
         :max="maxLyricScale"
-        step="0.05"
-        :value="normalizedScale"
+        :step="0.05"
+        :model-value="normalizedScale"
         :disabled="lyricStyle === 'hidden'"
         aria-label="歌词大小缩放"
-        @input="handleScaleInput"
+        @update:model-value="handleScaleInput"
       />
     </div>
 
     <div class="lyrics-popover__row">
       <span class="lyrics-popover__label">时间偏移微调</span>
       <div class="lyrics-popover__offset-group">
-        <button type="button" class="lyrics-popover__mini-btn" @click="handleStepOffset(-0.2)">-0.2s</button>
+        <base-button variant="secondary" size="xs" class="lyrics-popover__mini-btn" @click="handleStepOffset(-0.2)"
+          >-0.2s</base-button
+        >
         <span class="lyrics-popover__offset-value">{{ formattedOffset }}</span>
-        <button type="button" class="lyrics-popover__mini-btn" @click="handleStepOffset(0.2)">+0.2s</button>
-        <button
-          type="button"
+        <base-button variant="secondary" size="xs" class="lyrics-popover__mini-btn" @click="handleStepOffset(0.2)"
+          >+0.2s</base-button
+        >
+        <base-button
+          variant="secondary"
+          size="xs"
           class="lyrics-popover__mini-btn"
           :disabled="lyricOffsetSec === 0"
           @click="emit('update:lyricOffsetSec', 0)"
         >
           归零
-        </button>
+        </base-button>
       </div>
     </div>
 
@@ -123,18 +99,22 @@
           <span class="lyrics-popover__count">（{{ lyrics.length }} 句）</span>
         </label>
         <div class="lyrics-popover__editor-actions">
-          <button
-            type="button"
+          <base-button
+            variant="ghost"
+            size="xs"
             class="lyrics-popover__link-btn"
-            :disabled="isResolvingLyrics"
+            :loading="isResolvingLyrics"
             :aria-busy="isResolvingLyrics"
             @click="emit('autoMatch')"
           >
-            <circle-loading v-if="isResolvingLyrics" :size="11" color="currentColor" />
             <span>{{ isResolvingLyrics ? '匹配中…' : '自动匹配' }}</span>
-          </button>
-          <button type="button" class="lyrics-popover__link-btn" @click="handleTriggerLrcPick">导入 .lrc</button>
-          <button type="button" class="lyrics-popover__link-btn" @click="handleFillDemoLyrics">填入示例</button>
+          </base-button>
+          <base-button variant="ghost" size="xs" class="lyrics-popover__link-btn" @click="handleTriggerLrcPick"
+            >导入 .lrc</base-button
+          >
+          <base-button variant="ghost" size="xs" class="lyrics-popover__link-btn" @click="handleFillDemoLyrics"
+            >填入示例</base-button
+          >
           <button
             v-if="lyrics.length > 0"
             type="button"
@@ -170,8 +150,9 @@ import { computed, ref, useTemplateRef, watch } from 'vue';
 import { DEFAULT_LYRIC_SCALE, MAX_LYRIC_SCALE, MIN_LYRIC_SCALE } from '@prism-reel/shared';
 import type { LyricLine, MusicVisualLyricStyle } from '@prism-reel/shared';
 
-import CircleLoading from '@/components/base/circle-loading/index.vue';
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import BaseButton from '@/components/base/base-button/index.vue';
+import BaseSegmented from '@/components/base/base-segmented/index.vue';
+import BaseSlider from '@/components/base/base-slider/index.vue';
 import { DEMO_MUSIC_LYRICS, formatLrcText, parseLrcText, resolveLyricScale } from '@/engine';
 
 interface LyricStyleOption {
@@ -235,7 +216,6 @@ const emit = defineEmits<{
   'update:lyricOffsetSec': [value: number];
   'update:lyrics': [value: LyricLine[]];
   autoMatch: [];
-  close: [];
 }>();
 
 const lrcInputRef = useTemplateRef<HTMLInputElement>('lrcInputRef');
@@ -255,7 +235,6 @@ const maxLyricScale = MAX_LYRIC_SCALE;
 
 const normalizedScale = computed<number>(() => resolveLyricScale(props.lyricScale));
 const formattedScale = computed<string>(() => `${Math.round(normalizedScale.value * 100)}%`);
-const isDefaultScale = computed<boolean>(() => Math.abs(normalizedScale.value - DEFAULT_LYRIC_SCALE) < 0.005);
 
 const formattedOffset = computed<string>(() => {
   if (props.lyricOffsetSec === 0) {
@@ -296,11 +275,7 @@ const handleTextFieldInput = (field: 'trackTitle' | 'artist' | 'channelWatermark
 /**
  * 响应歌词字号缩放滑块拖拽，规整至 [0.7, 1.6] 并实时驱动舞台重绘
  */
-const handleScaleInput = (event: Event): void => {
-  const raw = Number((event.target as HTMLInputElement | null)?.value);
-  if (!Number.isFinite(raw)) {
-    return;
-  }
+const handleScaleInput = (raw: number): void => {
   const next = Math.round(resolveLyricScale(raw) * 100) / 100;
   emit('update:lyricScale', next);
 };

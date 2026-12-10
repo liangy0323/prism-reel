@@ -14,9 +14,9 @@ const mainDistDirectory = path.resolve(__dirname, '../..');
  */
 export const getAppIconPath = (): string => {
   if (isDev()) {
-    return path.resolve(mainDistDirectory, '../../../assets/brand/prism-reel.png');
+    return path.resolve(mainDistDirectory, '../../../assets/prism-reel.png');
   }
-  return path.join(process.resourcesPath, 'brand/prism-reel.png');
+  return path.join(process.resourcesPath, 'prism-reel.png');
 };
 
 /**

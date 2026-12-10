@@ -82,38 +82,11 @@
     line-height: 1.4;
   }
 
-  &__close {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition:
-      background-color var(--transition-fast),
-      color var(--transition-fast);
-
-    &:hover {
-      background: var(--surface-hover);
-      color: var(--text-color);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--focus-ring-color);
-      outline-offset: -2px;
-    }
-
-    &--floating {
-      position: absolute;
-      top: 12px;
-      right: 12px;
-      z-index: 2;
-    }
+  &__close--floating {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
   }
 
   &__body {

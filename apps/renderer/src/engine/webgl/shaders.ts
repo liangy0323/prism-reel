@@ -1,9 +1,4 @@
-import type { MusicVisualShaderId } from '@prism-reel/shared';
-
-/**
- * 内置着色器键名联合类型（排除自定义 AI GLSL 模式）
- */
-export type BuiltinMusicShaderId = Exclude<MusicVisualShaderId, 'custom'>;
+import type { BuiltinMusicShaderId } from '@/types';
 
 /**
  * 全屏三角形顶点着色器（单三角形覆盖整幅画布，避免两三角形接缝与多余顶点开销）

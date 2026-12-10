@@ -1,25 +1,16 @@
 import type { ExportPixelFormat, MusicVisualScene } from '@prism-reel/shared';
 
+import type {
+  CompiledYuvPackProgram,
+  EngineAudioFrame,
+  ExportCanvasDimensions,
+  ForegroundOverlayContext,
+  ShaderTransitionSpec,
+} from '@/types';
+
 import { ForegroundCanvasRenderer } from '../canvas2d/foreground-renderer';
-import type { EngineAudioFrame, ExportCanvasDimensions, ForegroundOverlayContext } from '../types';
 import { WebGLShaderRenderer } from '../webgl/shader-renderer';
-import type { ShaderTransitionSpec } from '../webgl/shader-renderer';
 import { computeYuv420PackDimensions, YUV420_PACK_FRAGMENT_SHADER } from './yuv-packer';
-
-interface CompiledYuvPackProgram {
-  program: WebGLProgram;
-  uBgTex: WebGLUniformLocation | null;
-  uFgTex: WebGLUniformLocation | null;
-  uVideoSize: WebGLUniformLocation | null;
-}
-
-/**
- * 离屏管线产出的已就绪单帧原始像素载荷
- */
-export interface CompletedExportFrame {
-  seq: number;
-  buffer: ArrayBuffer;
-}
 
 /**
  * 纯 TS 离屏双层高清视频帧合成器（仅供离线确定性 MP4 导出使用）

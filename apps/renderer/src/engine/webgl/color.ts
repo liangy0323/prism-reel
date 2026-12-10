@@ -1,7 +1,4 @@
-/**
- * 归一化 RGB 三元组（每通道范围 0~1），供 WebGL2 vec3 uniform 直接消费
- */
-export type RgbTuple = [number, number, number];
+import type { RgbTuple } from '@/types';
 
 /**
  * 将 HEX 颜色字符串解析为 0~1 范围的 RGB 三元组，非法格式自动回退兜底色值

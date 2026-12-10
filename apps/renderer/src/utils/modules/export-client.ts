@@ -26,7 +26,7 @@ import {
   sampleAnalyzedAudioFrame,
   sampleSyntheticAudioFrame,
 } from '@/engine';
-import type { AnalyzedAudioTrack, EngineAudioFrame, ForegroundOverlayContext } from '@/engine';
+import type { AnalyzedAudioTrack, EngineAudioFrame, ForegroundOverlayContext } from '@/types';
 
 /**
  * 进度回调最小节流间隔（毫秒，约 12.5fps，遵守严禁高频刷新 Vue 响应式铁律）

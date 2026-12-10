@@ -1,6 +1,7 @@
-import type { AudioTrimRange, MusicAudioFxPreset } from '@prism-reel/shared';
+import type { AudioTrimRange } from '@prism-reel/shared';
 
-import type { EngineAudioFrame } from '../types';
+import type { AnalyzedAudioTrack, AudioFxState, EngineAudioFrame, UpdateAudioFxInput } from '@/types';
+
 import { analyzeAudioBufferInWorker } from './audio-analyzer-client';
 import {
   AudioFxProcessorChain,
@@ -8,14 +9,12 @@ import {
   computeAudioFxDspParameters,
   resolveAudioFxState,
 } from './audio-fx-graph';
-import type { AudioFxState } from './audio-fx-graph';
 import {
   AUDIO_ANALYSIS_FPS,
   AUDIO_SPECTRUM_BANDS,
   DEFAULT_WAVEFORM_BAR_COUNT,
   sampleAnalyzedAudioFrame,
 } from './pcm-analyzer';
-import type { AnalyzedAudioTrack } from './pcm-analyzer';
 import { resolveEffectiveClipBounds } from './synthetic-audio';
 
 /**
@@ -23,18 +22,6 @@ import { resolveEffectiveClipBounds } from './synthetic-audio';
  */
 export const buildProceduralHallImpulse = (ctx: BaseAudioContext): AudioBuffer =>
   buildSpatialImpulseBuffer(ctx, 'hall');
-
-/**
- * 实时多声场更新入参
- */
-export interface UpdateAudioFxInput {
-  preset?: MusicAudioFxPreset;
-  enable8D?: boolean;
-  intensity?: number;
-  playbackRate?: number;
-  panSpeedHz?: number;
-  reverbMix?: number;
-}
 
 /**
  * 当极少数非标编码音频触发 `decodeAudioData` 失败并降级为 HTMLAudioElement 播放时，

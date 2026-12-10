@@ -242,7 +242,7 @@ const isOpen = ref(false);
 const isOpenUpward = ref(false);
 const keyword = ref('');
 const activeIndex = ref(-1);
-const dropdownZIndex = ref(2000);
+const dropdownZIndex = ref(0);
 const dropdownStyle = ref<CSSProperties>({});
 
 const selectedOption = computed<SelectOption | null>(() => {
@@ -296,7 +296,7 @@ const updateDropdownPosition = (): void => {
     left: `${clampedLeft}px`,
     minWidth: `${minWidth}px`,
     maxWidth: `${Math.max(minWidth, window.innerWidth - 16)}px`,
-    zIndex: dropdownZIndex.value,
+    zIndex: `calc(var(--z-overlay-stack) + ${dropdownZIndex.value})`,
     ...(openUpward ? { bottom: `${window.innerHeight - rect.top + 6}px` } : { top: `${rect.bottom + 6}px` }),
   };
 };

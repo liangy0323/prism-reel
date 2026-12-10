@@ -1,22 +1,4 @@
-/**
- * WebGL2 打包 YUV420p (I420) 离屏目标尺寸描述符
- */
-export interface Yuv420PackDimensions {
-  /**
-   * 打包后 RGBA8 FBO 宽度（`width / 4`，每 texel 携带 4 个连续单通道字节）
-   */
-  packWidth: number;
-
-  /**
-   * 打包后 RGBA8 FBO 高度（`height * 3 / 2`：前 `height` 行为 Y，接着 `height/4` 行为 U，最后 `height/4` 行为 V）
-   */
-  packHeight: number;
-
-  /**
-   * 最终单帧原始 YUV420p 字节数（`width * height * 1.5`，较 RGBA 节省 62.5% 带宽）
-   */
-  byteLength: number;
-}
+import type { Yuv420PackDimensions } from '@/types';
 
 /**
  * 计算单帧视频尺寸对应的 WebGL2 RGBA8 紧致 YUV420p 打包目标尺寸

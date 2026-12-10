@@ -416,15 +416,12 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   }
 
   // 实测界面内切换画幅、切换着色器、开启安全区、切换前景主体与载入示例歌词，确保全部无 DataCloneError 且落盘。
-  const portraitBtn = [...document.querySelectorAll('.music-studio__ratio-btn')].find((el) =>
+  const portraitBtn = [...document.querySelectorAll('.music-studio__ratio-switch [role="radio"]')].find((el) =>
     el.textContent?.includes('9:16')
   );
   if (!portraitBtn) throw new Error('制作页缺少 9:16 画幅切换按钮。');
   portraitBtn.click();
-  await waitUntil(
-    () => portraitBtn.classList.contains('music-studio__ratio-btn--active'),
-    '制作页点击切换 9:16 画幅失败。'
-  );
+  await waitUntil(() => portraitBtn.getAttribute('aria-checked') === 'true', '制作页点击切换 9:16 画幅失败。');
 
   const presetButtons = [...document.querySelectorAll('.director-panel__preset-btn')];
   if (presetButtons.length < 8) throw new Error('制作页缺少 8 套着色器快捷切换按钮。');
@@ -441,15 +438,12 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!tuneBtn) throw new Error('制作页底部缺少微调按钮。');
   tuneBtn.click();
   await waitUntil(() => document.querySelector('.tune-popover'), '点击微调按钮未打开画面微调弹层。');
-  const vinylModeBtn = [...document.querySelectorAll('.tune-popover__mode-btn')].find((el) =>
+  const vinylModeBtn = [...document.querySelectorAll('.tune-popover [role="radio"]')].find((el) =>
     el.textContent?.includes('拟物黑胶')
   );
   if (!vinylModeBtn) throw new Error('微调弹层缺少拟物黑胶选项。');
   vinylModeBtn.click();
-  await waitUntil(
-    () => vinylModeBtn.classList.contains('tune-popover__mode-btn--active'),
-    '切换拟物黑胶前景主体失败。'
-  );
+  await waitUntil(() => vinylModeBtn.getAttribute('aria-checked') === 'true', '切换拟物黑胶前景主体失败。');
 
   // 打开「歌词与文案」弹层，填入示例歌词并切换为「电影单行」。
   const lyricsBtn = [...document.querySelectorAll('.music-studio__dock-btn')].find((el) =>
@@ -463,21 +457,18 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   );
   if (!fillDemoBtn) throw new Error('歌词弹层缺少填入示例按钮。');
   fillDemoBtn.click();
-  const cinemaLineBtn = [...document.querySelectorAll('.lyrics-popover__seg-btn')].find((el) =>
+  const cinemaLineBtn = [...document.querySelectorAll('.lyrics-popover [role="radio"]')].find((el) =>
     el.textContent?.includes('电影单行')
   );
   if (!cinemaLineBtn) throw new Error('歌词弹层缺少电影单行选项。');
   cinemaLineBtn.click();
-  await waitUntil(
-    () => cinemaLineBtn.classList.contains('lyrics-popover__seg-btn--active'),
-    '切换电影单行歌词模式失败。'
-  );
+  await waitUntil(() => cinemaLineBtn.getAttribute('aria-checked') === 'true', '切换电影单行歌词模式失败。');
   const lyricScaleInput = document.querySelector('#studio-lyric-scale');
   if (!lyricScaleInput) throw new Error('歌词弹层缺少「歌词大小」滑块控件。');
   lyricScaleInput.value = '1.35';
   lyricScaleInput.dispatchEvent(new Event('input', { bubbles: true }));
   await waitUntil(
-    () => document.querySelector('.lyrics-popover__scale-value')?.textContent?.trim() === '135%',
+    () => document.querySelector('#studio-lyric-scale')?.getAttribute('aria-valuetext') === '135%',
     '拖动歌词大小滑块后百分比读数未更新为 135%。'
   );
 
@@ -488,7 +479,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!safeAreaBtn) throw new Error('制作页底部缺少安全区按钮。');
   safeAreaBtn.click();
   await waitUntil(() => document.querySelector('.safe-area-popover'), '点击安全区按钮未打开弹层。');
-  const douyinBtn = [...document.querySelectorAll('.safe-area-popover__option')].find((el) =>
+  const douyinBtn = [...document.querySelectorAll('.safe-area-popover [role="radio"]')].find((el) =>
     el.textContent?.includes('抖音信息流')
   );
   if (!douyinBtn) throw new Error('安全区弹层缺少抖音信息流选项。');
@@ -793,12 +784,14 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!peekBtn) throw new Error('「AI 增强」抽屉顶栏缺少「暂隐看图」按钮。');
   peekBtn.click();
   await waitUntil(
-    () => Boolean(document.querySelector('.music-studio__peek-return-btn')) && !document.querySelector('.base-drawer--rtl'),
+    () =>
+      Boolean(document.querySelector('.music-studio__peek-return-btn')) && !document.querySelector('.base-drawer--rtl'),
     '点击「暂隐看图」后未收起抽屉或未展示「返回 AI 增强调节」悬浮胶囊。'
   );
   document.querySelector('.music-studio__peek-return-btn')?.click();
   await waitUntil(
-    () => Boolean(document.querySelector('.base-drawer--rtl')) && !document.querySelector('.music-studio__peek-return-btn'),
+    () =>
+      Boolean(document.querySelector('.base-drawer--rtl')) && !document.querySelector('.music-studio__peek-return-btn'),
     '点击「返回 AI 增强调节」后未恢复打开抽屉。'
   );
 
@@ -979,7 +972,9 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     syncedStoryboardProject.scene.storyboard.advisor !== 'ai-director' ||
     syncedStoryboardProject.scene.storyboard.sections.length < 2
   ) {
-    throw new Error(`AI 整曲情绪分镜未正确持久化到 SQLite：${JSON.stringify(syncedStoryboardProject?.scene?.storyboard)}`);
+    throw new Error(
+      `AI 整曲情绪分镜未正确持久化到 SQLite：${JSON.stringify(syncedStoryboardProject?.scene?.storyboard)}`
+    );
   }
 
   // V2-4 实机验证：打开「歌词与文案」弹层，确认 4 种动态歌词模式齐全并切换至「杂志爆发（editorial-kinetic）」持久化后参与真实 MP4 导出。
@@ -989,17 +984,14 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   if (!studioLyricsBtn) throw new Error('制作页底部缺少歌词与文案按钮。');
   studioLyricsBtn.click();
   await waitUntil(() => document.querySelector('.lyrics-popover'), 'V2-4 打开歌词弹层失败。');
-  const lyricSegBtns = [...document.querySelectorAll('.lyrics-popover__seg-btn')];
+  const lyricSegBtns = [...document.querySelectorAll('.lyrics-popover [role="radio"]')];
   if (lyricSegBtns.length !== 4) {
     throw new Error(`歌词排版模式数量异常：期望 4 种，实际 ${lyricSegBtns.length} 种。`);
   }
   const editorialBtn = lyricSegBtns.find((el) => el.textContent?.includes('杂志爆发'));
   if (!editorialBtn) throw new Error('歌词弹层缺少「杂志爆发」排版选项。');
   editorialBtn.click();
-  await waitUntil(
-    () => editorialBtn.classList.contains('lyrics-popover__seg-btn--active'),
-    '切换「杂志爆发」动态歌词模式失败。'
-  );
+  await waitUntil(() => editorialBtn.getAttribute('aria-checked') === 'true', '切换「杂志爆发」动态歌词模式失败。');
 
   let syncedKineticProject = null;
   for (let attempt = 0; attempt < 25; attempt += 1) {
@@ -1057,8 +1049,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   let trimmedExportProject = null;
   for (let attempt = 0; attempt < 25; attempt += 1) {
     trimmedExportProject = await api.musicVisual.getProject(audioProject.id);
-    const span =
-      (trimmedExportProject?.audio?.trim?.endSec ?? 0) - (trimmedExportProject?.audio?.trim?.startSec ?? 0);
+    const span = (trimmedExportProject?.audio?.trim?.endSec ?? 0) - (trimmedExportProject?.audio?.trim?.startSec ?? 0);
     if (span >= 3.1 && span <= 4.3) {
       break;
     }
@@ -1077,7 +1068,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
       `波形手柄拖拽裁剪未按预期横跨分镜边界（边界 ${storyboardBoundarySec}s，实测 [${exportedTrimStart}s, ${exportedTrimEnd}s]）。`
     );
   }
-  document.querySelector('.trim-popover__close')?.click();
+  document.querySelector('.base-popover-card__close')?.click();
   await waitUntil(() => !document.querySelector('.trim-popover'), '关闭波形裁剪弹层失败。');
 
   // T5 + V2-1 实机验证：打开「导出 MP4」弹窗 → 校验 Slowed 慢放时长联动 → 720p 30fps 标准编码 → 本地 FFmpeg 生成真实 MP4。
@@ -1094,7 +1085,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
 
   exportTopBtn.click();
   await waitUntil(() => document.querySelector('.export-dialog'), '点击导出 MP4 未打开导出弹窗。');
-  const exportSegBtns = [...document.querySelectorAll('.export-dialog__seg-btn')];
+  const exportSegBtns = [...document.querySelectorAll('.export-dialog [role="radio"]')];
   if (
     !exportSegBtns.some((el) => el.textContent?.includes('30 fps')) ||
     !exportSegBtns.some((el) => el.textContent?.includes('60 fps'))
@@ -1107,7 +1098,9 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   }
 
   const pickExportSeg = (label) => {
-    const btn = [...document.querySelectorAll('.export-dialog__seg-btn')].find((el) => el.textContent?.includes(label));
+    const btn = [...document.querySelectorAll('.export-dialog [role="radio"]')].find((el) =>
+      el.textContent?.includes(label)
+    );
     if (!btn) throw new Error(`导出弹窗缺少参数选项：${label}`);
     btn.click();
   };
@@ -1152,8 +1145,8 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error('安全红线告警：export.revealFile 未拦截非导出白名单路径。');
   }
 
-  const finishExportDialogBtn = [...document.querySelectorAll('.export-dialog__btn--ghost')].find((el) =>
-    el.textContent?.trim() === '完成'
+  const finishExportDialogBtn = [...document.querySelectorAll('.export-dialog__btn--ghost')].find(
+    (el) => el.textContent?.trim() === '完成'
   );
   finishExportDialogBtn?.click();
   await waitUntil(() => !document.querySelector('.export-dialog'), '关闭导出完成弹窗失败。');
@@ -1164,7 +1157,9 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     '真实音频项目返回起始页失败。'
   );
   if (document.querySelector('.music-start__error')) {
-    throw new Error(`真实音频项目返回起始页后出现意外错误：${document.querySelector('.music-start__error').textContent}`);
+    throw new Error(
+      `真实音频项目返回起始页后出现意外错误：${document.querySelector('.music-start__error').textContent}`
+    );
   }
   await api.musicVisual.deleteProject(audioProject.id);
   const cascadeAfterDelete = await api.musicVisual.listDirectorMessages(audioProject.id);
@@ -1224,7 +1219,7 @@ async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
 
 const executable = fileURLToPath(new URL('../../../../release/win-unpacked/PrismReel.exe', import.meta.url));
 await access(executable);
-const brandPngPath = join(dirname(executable), 'resources', 'brand', 'prism-reel.png');
+const brandPngPath = join(dirname(executable), 'resources', 'prism-reel.png');
 await access(brandPngPath);
 const unpackedFfmpeg = join(
   dirname(executable),

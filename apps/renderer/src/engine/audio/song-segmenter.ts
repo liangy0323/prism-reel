@@ -1,7 +1,8 @@
 import { MUSIC_SECTION_KIND_META } from '@prism-reel/shared';
 import type { AudioTrimRange, DetectedAudioSection, LyricLine, MusicSectionKind } from '@prism-reel/shared';
 
-import type { AnalyzedAudioTrack } from './pcm-analyzer';
+import type { AnalyzedAudioTrack } from '@/types';
+
 import { resolveEffectiveClipBounds } from './synthetic-audio';
 
 /**

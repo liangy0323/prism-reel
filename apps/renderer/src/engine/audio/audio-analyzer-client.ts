@@ -1,11 +1,11 @@
-import type { AudioWorkerAnalyzeRequest, AudioWorkerAnalyzeResponse } from './audio-analysis.worker';
-import { analyzePcmAudio, DEFAULT_WAVEFORM_BAR_COUNT } from './pcm-analyzer';
-import type { AnalyzedAudioTrack } from './pcm-analyzer';
+import type {
+  AnalyzedAudioTrack,
+  AudioWorkerAnalyzeRequest,
+  AudioWorkerAnalyzeResponse,
+  PendingWorkerJob,
+} from '@/types';
 
-interface PendingWorkerJob {
-  resolve: (result: AnalyzedAudioTrack) => void;
-  reject: (error: Error) => void;
-}
+import { analyzePcmAudio, DEFAULT_WAVEFORM_BAR_COUNT } from './pcm-analyzer';
 
 let sharedWorker: Worker | null = null;
 let isWorkerUnavailable = false;

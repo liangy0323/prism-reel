@@ -11,7 +11,7 @@
     "types": ["@rsbuild/core/types", "node"],
     "paths": {
       "@/*": ["./src/*"],
-      "@brand/*": ["../../assets/brand/*"]
+      "@brand/*": ["../../assets/*"]
     }
   },
   "include": [

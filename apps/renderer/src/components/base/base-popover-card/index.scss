@@ -1,0 +1,63 @@
+.base-popover-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(var(--popover-width), calc(100vw - 48px));
+  max-height: max(170px, calc(100dvh - 220px));
+  padding: 14px;
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-popover);
+  transform-origin: center bottom;
+
+  &__header {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  &__heading {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__title {
+    color: var(--text-color);
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+
+  &__subtitle {
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+  }
+
+  &__body {
+    min-height: 0;
+    margin: -3px;
+    padding: 3px;
+    overflow: auto;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  &-enter-active,
+  &-leave-active {
+    transition:
+      opacity var(--transition-fast),
+      transform 160ms var(--ease-out-expo);
+  }
+
+  &-enter-from,
+  &-leave-to {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  &-leave-active {
+    pointer-events: none;
+  }
+}

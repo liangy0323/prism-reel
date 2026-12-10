@@ -9,7 +9,7 @@
 
     <div class="about-panel__brand-card">
       <div class="about-panel__brand-main">
-        <img class="about-panel__logo" src="@/assets/images/prism-reel.svg" alt="PrismReel" width="38" height="38" />
+        <img class="about-panel__logo" src="@brand/prism-reel.svg" alt="PrismReel" width="38" height="38" />
         <div class="about-panel__brand-meta">
           <div class="about-panel__brand-title-row">
             <strong class="about-panel__brand-name">{{ runtimeInfo?.name || 'PrismReel' }}</strong>
@@ -124,68 +124,77 @@
             </p>
             <div v-if="lastInstallResult.copyCommand" class="about-panel__command-bar">
               <code class="about-panel__command-code">{{ lastInstallResult.copyCommand }}</code>
-              <button type="button" class="about-panel__btn about-panel__btn--ghost" @click="handleCopyCommand">
+              <base-button
+                variant="ghost"
+                size="sm"
+                class="about-panel__btn about-panel__btn--ghost"
+                @click="handleCopyCommand"
+              >
                 <lucide-icon :icon="copiedCommand ? 'Check' : 'Copy'" :size="13" aria-hidden="true" />
                 <span>{{ copiedCommand ? '已复制' : '复制命令' }}</span>
-              </button>
+              </base-button>
             </div>
           </div>
 
           <div class="about-panel__actions">
-            <button
+            <base-button
+              variant="primary"
+              size="sm"
               v-if="canInstall"
-              type="button"
               class="about-panel__btn about-panel__btn--primary"
-              :disabled="snapshot?.status === 'installing'"
+              :loading="snapshot?.status === 'installing'"
               @click="handleInstall"
             >
-              <circle-loading v-if="snapshot?.status === 'installing'" :size="13" />
-              <lucide-icon v-else icon="Rocket" :size="13" aria-hidden="true" />
+              <lucide-icon v-if="!(snapshot?.status === 'installing')" icon="Rocket" :size="13" aria-hidden="true" />
               <span>{{ installButtonLabel }}</span>
-            </button>
+            </base-button>
 
-            <button
+            <base-button
+              variant="primary"
+              size="sm"
               v-else-if="canDownload"
-              type="button"
               class="about-panel__btn about-panel__btn--primary"
               :disabled="isBusy"
               @click="handleDownload"
             >
               <lucide-icon icon="Download" :size="13" aria-hidden="true" />
               <span>立即下载更新</span>
-            </button>
+            </base-button>
 
-            <button
+            <base-button
+              variant="ghost"
+              size="sm"
               v-if="snapshot?.status === 'downloading'"
-              type="button"
               class="about-panel__btn about-panel__btn--ghost"
               @click="handleCancelDownload"
             >
               <lucide-icon icon="X" :size="13" aria-hidden="true" />
               <span>取消下载</span>
-            </button>
+            </base-button>
 
-            <button
+            <base-button
+              :loading="snapshot?.status === 'checking'"
+              variant="secondary"
+              size="sm"
               v-if="snapshot?.status !== 'downloading' && snapshot?.status !== 'verifying'"
-              type="button"
               class="about-panel__btn"
               :class="canInstall || canDownload ? 'about-panel__btn--ghost' : 'about-panel__btn--primary'"
               :disabled="isBusy"
               @click="handleCheckUpdates"
             >
-              <circle-loading v-if="snapshot?.status === 'checking'" :size="13" />
-              <lucide-icon v-else icon="RotateCw" :size="13" aria-hidden="true" />
+              <lucide-icon v-if="!(snapshot?.status === 'checking')" icon="RotateCw" :size="13" aria-hidden="true" />
               <span>{{ snapshot?.status === 'checking' ? '正在检查…' : '检查更新' }}</span>
-            </button>
+            </base-button>
 
-            <button
+            <base-button
+              variant="ghost"
+              size="sm"
               v-if="snapshot?.status === 'available' && snapshot.release && !snapshot.isSkipped"
-              type="button"
               class="about-panel__btn about-panel__btn--ghost"
               @click="handleSkipVersion"
             >
               <span>跳过此版本</span>
-            </button>
+            </base-button>
           </div>
 
           <div v-if="displayError" class="about-panel__error" role="alert">
@@ -260,23 +269,25 @@
               :disabled="isSavingPreferences"
               @keydown.enter.prevent="handleSaveMirror"
             />
-            <button
-              type="button"
+            <base-button
+              variant="ghost"
+              size="sm"
               class="about-panel__btn about-panel__btn--ghost"
               :disabled="isSavingPreferences || mirrorDraft.trim() === preferences.mirrorBaseUrl"
               @click="handleSaveMirror"
             >
               <span>保存</span>
-            </button>
-            <button
+            </base-button>
+            <base-button
+              variant="ghost"
+              size="sm"
               v-if="preferences.mirrorBaseUrl"
-              type="button"
               class="about-panel__btn about-panel__btn--ghost"
               :disabled="isSavingPreferences"
               @click="handleClearMirror"
             >
               <span>清空</span>
-            </button>
+            </base-button>
           </div>
         </div>
       </div>
@@ -300,16 +311,17 @@
               placeholder="可选：粘贴官方 64 位 SHA-256（留空则自动匹配同目录 SHA256SUMS.txt）"
               :disabled="isVerifyingLocal || isBusy"
             />
-            <button
-              type="button"
+            <base-button
+              :loading="isVerifyingLocal"
+              variant="ghost"
+              size="sm"
               class="about-panel__btn about-panel__btn--ghost"
               :disabled="isVerifyingLocal || isBusy"
               @click="handleVerifyLocalFile"
             >
-              <circle-loading v-if="isVerifyingLocal" :size="13" />
-              <lucide-icon v-else icon="ShieldCheck" :size="13" aria-hidden="true" />
+              <lucide-icon v-if="!isVerifyingLocal" icon="ShieldCheck" :size="13" aria-hidden="true" />
               <span>{{ isVerifyingLocal ? '正在校验…' : '选择文件校验' }}</span>
-            </button>
+            </base-button>
           </div>
           <div
             v-if="lastVerifyResult && !lastVerifyResult.canceled && lastVerifyResult.actualSha256"
@@ -327,16 +339,17 @@
               当前占用 {{ formatBytes(cacheBytes) }}；升级到新版后启动空闲期会自动清理过期缓存包。
             </span>
           </div>
-          <button
-            type="button"
+          <base-button
+            :loading="isClearingCache"
+            variant="ghost"
+            size="sm"
             class="about-panel__btn about-panel__btn--ghost"
             :disabled="isClearingCache || isBusy || cacheBytes === 0"
             @click="handleClearCache"
           >
-            <circle-loading v-if="isClearingCache" :size="13" />
-            <lucide-icon v-else icon="Trash2" :size="13" aria-hidden="true" />
+            <lucide-icon v-if="!isClearingCache" icon="Trash2" :size="13" aria-hidden="true" />
             <span>清理缓存</span>
-          </button>
+          </base-button>
         </div>
       </div>
     </template>
@@ -347,7 +360,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 
-import CircleLoading from '@/components/base/circle-loading/index.vue';
+import BaseButton from '@/components/base/base-button/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useUpdateStore } from '@/stores';
 

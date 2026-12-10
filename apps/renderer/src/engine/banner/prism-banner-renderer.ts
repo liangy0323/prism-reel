@@ -1,44 +1,6 @@
 import type { ThemeMode } from '@prism-reel/shared';
 
-/**
- * 首页图形硬件探测结果（通过离屏短生命周期 WebGL2 上下文读取并立即释放）
- */
-export interface WebGLDeviceInfo {
-  /**
-   * 当前渲染环境是否支持 WebGL2
-   */
-  webgl2Supported: boolean;
-
-  /**
-   * 清洗后的 GPU 显卡名称（无法识别时回退通用标识）
-   */
-  gpuRenderer: string;
-
-  /**
-   * WebGL2 最大纹理边长（像素），用于反映显卡渲染规格
-   */
-  maxTextureSize: number;
-}
-
-/**
- * Aurora 极光点阵背景控制器句柄
- */
-export interface AuroraBannerHandle {
-  /**
-   * 切换深浅主题，实时同步底色、极光高光与点阵穿透参数
-   */
-  setTheme: (mode: ThemeMode) => void;
-
-  /**
-   * 更新极光主色调（支持 #RGB / #RRGGBB）
-   */
-  setColor: (color: string) => void;
-
-  /**
-   * 销毁动画帧、观察器与全部 WebGL 显存资源
-   */
-  dispose: () => void;
-}
+import type { AuroraBannerHandle, AuroraThemePreset, WebGLDeviceInfo } from '@/types';
 
 /**
  * 默认极光光晕颜色（高通透翡翠绿）
@@ -171,17 +133,6 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }
 `;
-
-interface AuroraThemePreset {
-  baseRgb: readonly [number, number, number];
-  dotRgb: readonly [number, number, number];
-  peak: number;
-  shape: readonly [number, number];
-  core: number;
-  gamma: number;
-  pulse: number;
-  dotOpacity: number;
-}
 
 /**
  * 深浅主题标定参数：底色严格对齐 --card-bg-color（深色 #1c1c1c、浅色 #ffffff），实现极光与卡片无缝融边

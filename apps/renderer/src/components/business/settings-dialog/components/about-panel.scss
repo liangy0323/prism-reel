@@ -71,7 +71,7 @@
     border-radius: 999px;
     background: var(--color-primary-soft);
     color: var(--color-primary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.74rem;
     font-weight: 600;
   }
@@ -203,16 +203,17 @@
 
   &__prerelease-tag {
     padding: 1px 6px;
-    border: 1px solid var(--card-border-color);
+    border: 1px solid var(--color-warning-border);
     border-radius: 999px;
-    color: var(--text-secondary);
+    background: var(--color-warning-soft);
+    color: var(--color-warning);
     font-size: 0.7rem;
     font-weight: 500;
   }
 
   &__release-meta {
     color: var(--text-muted);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.74rem;
   }
 
@@ -272,14 +273,14 @@
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
-    border: 1px solid var(--color-primary-border);
+    border: 1px solid var(--color-success-border);
     border-radius: var(--radius-md);
-    background: var(--color-primary-soft);
+    background: var(--color-success-soft);
   }
 
   &__verified-icon {
     flex: none;
-    color: var(--color-primary);
+    color: var(--color-success);
   }
 
   &__verified-meta {
@@ -293,7 +294,7 @@
   &__verified-file {
     overflow: hidden;
     color: var(--text-color);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.79rem;
     font-weight: 600;
     text-overflow: ellipsis;
@@ -301,8 +302,8 @@
   }
 
   &__verified-hash {
-    color: var(--color-primary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--color-success);
+    font-family: var(--font-mono);
     font-size: 0.73rem;
   }
 
@@ -338,7 +339,7 @@
     border-radius: var(--radius-sm);
     background: var(--surface-subtle);
     color: var(--text-color);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.76rem;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -377,52 +378,6 @@
     }
   }
 
-  &__btn {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 13px;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background-color var(--transition-fast),
-      border-color var(--transition-fast),
-      opacity var(--transition-fast);
-
-    &:disabled {
-      opacity: 0.52;
-      cursor: not-allowed;
-    }
-
-    &--primary {
-      border: 1px solid transparent;
-      background: var(--color-primary);
-      color: var(--color-primary-contrast);
-      font-weight: 600;
-
-      &:hover:not(:disabled) {
-        opacity: 0.92;
-      }
-    }
-
-    &--ghost {
-      border: 1px solid var(--card-border-color);
-      background: transparent;
-      color: var(--text-secondary);
-
-      &:hover:not(:disabled) {
-        border-color: var(--border-strong);
-        background: var(--surface-hover);
-        color: var(--text-color);
-      }
-    }
-  }
-
   &__error {
     display: flex;
     align-items: center;
@@ -442,10 +397,10 @@
     gap: 7px;
     margin-bottom: 14px;
     padding: 8px 11px;
-    border: 1px solid var(--color-primary-border);
+    border: 1px solid var(--color-info-border);
     border-radius: var(--radius-md);
-    background: var(--color-primary-soft);
-    color: var(--color-primary);
+    background: var(--color-info-soft);
+    color: var(--color-info);
     font-size: 0.8rem;
     line-height: 1.45;
   }
@@ -497,7 +452,7 @@
       border-radius: 4px;
       background: var(--surface-subtle);
       color: var(--text-secondary);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: var(--font-mono);
       font-size: 0.78rem;
     }
   }
@@ -572,7 +527,7 @@
     }
 
     &--mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: var(--font-mono);
       font-size: 0.76rem;
     }
   }
@@ -594,7 +549,7 @@
 
   &__hash-value {
     color: var(--text-color);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.74rem;
     word-break: break-all;
   }

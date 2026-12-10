@@ -1,11 +1,11 @@
 import type { MusicVisualScene, StageCompositionMetrics } from '@prism-reel/shared';
 
+import type { EngineAudioFrame, ForegroundOverlayContext, ShaderCompileResult, ShaderTransitionSpec } from '@/types';
+
 import { ForegroundCanvasRenderer } from './canvas2d/foreground-renderer';
 import { sampleStageCompositionMetrics } from './cover/cover-composer';
-import { resolveStageResolution } from './types';
-import type { EngineAudioFrame, ForegroundOverlayContext } from './types';
+import { resolveStageResolution } from './render-dimensions';
 import { WebGLShaderRenderer } from './webgl/shader-renderer';
-import type { ShaderCompileResult, ShaderTransitionSpec } from './webgl/shader-renderer';
 
 /**
  * 音乐视效统一确定性双层渲染内核

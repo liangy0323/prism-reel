@@ -1,0 +1,87 @@
+.base-button {
+  --button-height: 36px;
+  --button-padding: 12px;
+  --button-font-size: 0.82rem;
+  --button-bg: var(--surface-subtle);
+  --button-hover-bg: var(--surface-hover);
+  --button-color: var(--text-color);
+  --button-border: var(--card-border-color);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--button-height);
+  padding-inline: var(--button-padding);
+  border: 1px solid var(--button-border);
+  border-radius: var(--radius-md);
+  background: var(--button-bg);
+  color: var(--button-color);
+  font-size: var(--button-font-size);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+
+  &:hover:not(:disabled) {
+    background: var(--button-hover-bg);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &--xs {
+    --button-height: 24px;
+    --button-padding: 7px;
+    --button-font-size: 0.73rem;
+  }
+
+  &--sm {
+    --button-height: 30px;
+    --button-padding: 9px;
+    --button-font-size: 0.77rem;
+  }
+
+  &--primary {
+    --button-bg: var(--color-primary);
+    --button-hover-bg: color-mix(in srgb, var(--color-primary) 88%, var(--text-color));
+    --button-color: var(--color-primary-contrast);
+    --button-border: transparent;
+  }
+
+  &--ghost,
+  &--icon {
+    --button-bg: transparent;
+    --button-border: transparent;
+    --button-color: var(--text-secondary);
+  }
+
+  &--danger {
+    --button-bg: var(--color-danger-soft);
+    --button-hover-bg: color-mix(in srgb, var(--color-danger) 20%, var(--surface-elevated));
+    --button-color: var(--color-danger);
+    --button-border: var(--color-danger-border);
+  }
+
+  &--icon {
+    width: var(--button-height);
+    padding: 0;
+    border-radius: var(--radius-sm);
+
+    &:hover:not(:disabled) {
+      color: var(--text-color);
+    }
+  }
+}

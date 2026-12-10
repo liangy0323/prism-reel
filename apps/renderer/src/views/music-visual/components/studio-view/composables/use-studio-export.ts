@@ -2,8 +2,8 @@ import { computed, ref } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import type { AudioTrimRange, MusicAudioFxPreset, MusicVisualProject, MusicVisualScene } from '@prism-reel/shared';
 
-import type { ForegroundOverlayContext, WebAudioMusicPlayer } from '@/engine';
-import type { ExportDialogStartPayload } from '@/types';
+import type { WebAudioMusicPlayer } from '@/engine';
+import type { ExportDialogStartPayload, ForegroundOverlayContext } from '@/types';
 import { ExportCanceledError, runMusicVisualExport } from '@/utils';
 import type { ExportProgressSnapshot, ExportRunResult, ExportTaskHandle } from '@/utils';
 

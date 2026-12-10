@@ -9,38 +9,12 @@ import type {
   ThemePalette,
 } from '@prism-reel/shared';
 
+import type { BuiltinMusicShaderId, EvaluatedStoryboardFrame } from '@/types';
+
 import { createPostFxForPreset, resolvePostFxConfig } from '../webgl/post-fx';
-import type { ShaderTransitionSpec } from '../webgl/shader-renderer';
 
-type BuiltinShaderId = Exclude<MusicVisualShaderId, 'custom'>;
-
-/**
- * 确定性分镜时间轴在任意时刻 `t` 的求值结果（同时驱动实时 60fps 舞台与 1080p60 离线导出）
- */
-export interface EvaluatedStoryboardFrame {
-  /**
-   * 当前时刻生效的完整渲染场景（已叠加分镜段落覆写与保护字段）
-   */
-  activeScene: MusicVisualScene;
-
-  /**
-   * 处于跨段转场窗口时返回确定性双着色器转场描述符，否则为 null
-   */
-  transition: ShaderTransitionSpec | null;
-
-  /**
-   * 当前命中分镜段落（未启用分镜时为 null）
-   */
-  activeSection: MusicStoryboardSection | null;
-
-  /**
-   * 当前命中分镜段落索引（未启用时为 -1）
-   */
-  activeIndex: number;
-}
-
-const INSPIRATION_PALETTE_MAP = new Map<BuiltinShaderId, ThemePalette>(
-  MUSIC_VISUAL_INSPIRATIONS.map((item) => [item.scene.shaderId as BuiltinShaderId, item.scene.palette])
+const INSPIRATION_PALETTE_MAP = new Map<BuiltinMusicShaderId, ThemePalette>(
+  MUSIC_VISUAL_INSPIRATIONS.map((item) => [item.scene.shaderId as BuiltinMusicShaderId, item.scene.palette])
 );
 
 /**
@@ -112,13 +86,13 @@ export const buildRuleBasedStoryboard = (
   baseScene: MusicVisualScene,
   detectedSections: readonly DetectedAudioSection[]
 ): MusicVisualStoryboard => {
-  const baseBuiltin: BuiltinShaderId = baseScene.shaderId === 'custom' ? 'prism-aurora' : baseScene.shaderId;
-  const pickPalette = (shaderId: BuiltinShaderId): Partial<ThemePalette> => {
+  const baseBuiltin: BuiltinMusicShaderId = baseScene.shaderId === 'custom' ? 'prism-aurora' : baseScene.shaderId;
+  const pickPalette = (shaderId: BuiltinMusicShaderId): Partial<ThemePalette> => {
     const matched = INSPIRATION_PALETTE_MAP.get(shaderId);
     return matched ? { ...matched } : { ...baseScene.palette };
   };
 
-  const chorusShader: BuiltinShaderId =
+  const chorusShader: BuiltinMusicShaderId =
     baseBuiltin === 'neon-stage'
       ? 'molten-obsidian'
       : baseBuiltin === 'molten-obsidian'
@@ -126,10 +100,10 @@ export const buildRuleBasedStoryboard = (
         : baseBuiltin === 'ink-landscape'
           ? 'golden-dusk'
           : 'neon-stage';
-  const verseShader: BuiltinShaderId =
+  const verseShader: BuiltinMusicShaderId =
     baseBuiltin === 'prism-aurora' ? 'velvet-bokeh' : baseBuiltin === 'velvet-bokeh' ? 'neon-rain-street' : baseBuiltin;
-  const preChorusShader: BuiltinShaderId = baseBuiltin === 'cosmic-nebula' ? 'molten-obsidian' : 'cosmic-nebula';
-  const bridgeShader: BuiltinShaderId = baseBuiltin === 'velvet-bokeh' ? 'prism-aurora' : 'velvet-bokeh';
+  const preChorusShader: BuiltinMusicShaderId = baseBuiltin === 'cosmic-nebula' ? 'molten-obsidian' : 'cosmic-nebula';
+  const bridgeShader: BuiltinMusicShaderId = baseBuiltin === 'velvet-bokeh' ? 'prism-aurora' : 'velvet-bokeh';
 
   const preserveHiddenLyrics = baseScene.lyricStyle === 'hidden';
 

@@ -39,70 +39,6 @@
     font-size: 0.8125rem;
   }
 
-  &__primary-btn,
-  &__secondary-btn {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 34px;
-    padding: 0 14px;
-    border-radius: var(--radius-md);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      opacity var(--transition-fast),
-      background-color var(--transition-fast),
-      border-color var(--transition-fast);
-
-    &:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--focus-ring-color);
-      outline-offset: 2px;
-    }
-  }
-
-  &__primary-btn {
-    border: 0;
-    background: var(--color-primary);
-    color: var(--color-primary-contrast);
-
-    &:hover:not(:disabled) {
-      opacity: 0.9;
-    }
-  }
-
-  &__secondary-btn {
-    border: 1px solid var(--card-border-color);
-    background: transparent;
-    color: var(--text-color);
-
-    &:hover:not(:disabled) {
-      background: var(--surface-hover);
-    }
-  }
-
-  &__text-btn {
-    padding: 4px 8px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      background: var(--surface-hover);
-      color: var(--text-color);
-    }
-  }
-
   &__loading {
     display: flex;
     align-items: center;
@@ -260,7 +196,7 @@
 
   &__mono {
     flex: none;
-    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   &__sep {
@@ -438,7 +374,7 @@
     }
 
     &--mono {
-      font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+      font-family: var(--font-mono);
       font-size: 0.8125rem;
     }
 

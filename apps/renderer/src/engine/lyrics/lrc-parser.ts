@@ -1,6 +1,6 @@
 import type { LyricLine, LyricWordSpan } from '@prism-reel/shared';
 
-import type { EditorialLyricPhrases, LyricTimelineState } from '../types';
+import type { EditorialLyricPhrases, LyricTimelineState } from '@/types';
 
 /**
  * 单句歌词切换时的确定性弹簧滚动过渡时长（秒）

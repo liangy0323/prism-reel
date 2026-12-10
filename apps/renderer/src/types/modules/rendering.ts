@@ -1,6 +1,6 @@
-import type { AspectRatio, ExportResolutionPreset, LyricLine } from '@prism-reel/shared';
+import type { LyricLine, MusicStoryboardSection, MusicVisualScene } from '@prism-reel/shared';
 
-import type { ShaderAudioSample } from './webgl/shader-renderer';
+import type { ShaderAudioSample, ShaderTransitionSpec } from './webgl';
 
 /**
  * 同时兼容 Canvas 2D `drawImage` 与 WebGL2 `texImage2D` 的位图封面源类型
@@ -148,115 +148,56 @@ export interface StageRenderResolution {
 }
 
 /**
- * 按画幅比例推导 WebGL2 背景与 HiDPI 前景的标准预览分辨率
- *
- * @param aspectRatio 当前场景画幅比例
- * @param devicePixelRatio 宿主设备像素比，默认 2
+ * 确定性文字可读性护航参数（同时作用于实时舞台与离线 MP4 合成，彻底防止高能亮边吃字）
  */
-export const resolveStageResolution = (aspectRatio: AspectRatio, devicePixelRatio = 2): StageRenderResolution => {
-  const pixelRatio = Math.min(Math.max(Number.isFinite(devicePixelRatio) ? devicePixelRatio : 1, 1), 2);
-
-  if (aspectRatio === '9:16') {
-    return {
-      bgWidth: 540,
-      bgHeight: 960,
-      fgWidth: 540,
-      fgHeight: 960,
-      pixelRatio,
-    };
-  }
-
-  if (aspectRatio === '1:1') {
-    return {
-      bgWidth: 720,
-      bgHeight: 720,
-      fgWidth: 720,
-      fgHeight: 720,
-      pixelRatio,
-    };
-  }
-
-  return {
-    bgWidth: 960,
-    bgHeight: 540,
-    fgWidth: 960,
-    fgHeight: 540,
-    pixelRatio,
-  };
-};
-
-/**
- * 离线导出双层画布目标物理尺寸与前景逻辑倍率配置
- */
-export interface ExportCanvasDimensions {
+export interface TextLegibilityProfile {
   /**
-   * 最终输出视频物理像素宽度（偶数，兼容 yuv420p）
+   * 曲目主副标题柔和椭圆衬底中心压暗强度（0~0.72）
    */
-  width: number;
+  titleScrimAlpha: number;
 
   /**
-   * 最终输出视频物理像素高度（偶数，兼容 yuv420p）
+   * 动态歌词区柔和椭圆衬底中心压暗强度（0~0.76）
    */
-  height: number;
+  lyricScrimAlpha: number;
 
   /**
-   * 与实时舞台严格一致的前景逻辑宽度，确保导出字号、边距与预览 1:1 对齐
+   * 文本底层极细暗边护航描边透明度（0~0.62）
    */
-  logicalWidth: number;
+  strokeAlpha: number;
 
   /**
-   * 与实时舞台严格一致的前景逻辑高度
+   * 文本压暗投影透明度（0~0.92）
    */
-  logicalHeight: number;
+  shadowAlpha: number;
 
   /**
-   * 前景 Canvas 2D 渲染倍率（等于 width / logicalWidth）
+   * 柔和压暗衬底基础深色 RGB（轻度融合当前场景底色，绝不显脏灰或生硬黑框）
    */
-  pixelRatio: number;
+  scrimRgb: [number, number, number];
 }
 
 /**
- * 根据画幅比例与分辨率档位计算像素级对齐的导出双层尺寸
- *
- * @param aspectRatio 当前场景画幅比例
- * @param resolution 导出分辨率档位（720p 或 1080p）
+ * 确定性分镜时间轴在任意时刻 `t` 的求值结果（同时驱动实时 60fps 舞台与 1080p60 离线导出）
  */
-export const resolveExportDimensions = (
-  aspectRatio: AspectRatio,
-  resolution: ExportResolutionPreset = '1080p'
-): ExportCanvasDimensions => {
-  const is720p = resolution === '720p';
+export interface EvaluatedStoryboardFrame {
+  /**
+   * 当前时刻生效的完整渲染场景（已叠加分镜段落覆写与保护字段）
+   */
+  activeScene: MusicVisualScene;
 
-  if (aspectRatio === '9:16') {
-    const width = is720p ? 720 : 1080;
-    const height = is720p ? 1280 : 1920;
-    return {
-      width,
-      height,
-      logicalWidth: 540,
-      logicalHeight: 960,
-      pixelRatio: width / 540,
-    };
-  }
+  /**
+   * 处于跨段转场窗口时返回确定性双着色器转场描述符，否则为 null
+   */
+  transition: ShaderTransitionSpec | null;
 
-  if (aspectRatio === '1:1') {
-    const size = is720p ? 720 : 1080;
-    return {
-      width: size,
-      height: size,
-      logicalWidth: 720,
-      logicalHeight: 720,
-      pixelRatio: size / 720,
-    };
-  }
+  /**
+   * 当前命中分镜段落（未启用分镜时为 null）
+   */
+  activeSection: MusicStoryboardSection | null;
 
-  const width = is720p ? 1280 : 1920;
-  const height = is720p ? 720 : 1080;
-  return {
-    width,
-    height,
-    logicalWidth: 960,
-    logicalHeight: 540,
-    pixelRatio: width / 960,
-  };
-};
+  /**
+   * 当前命中分镜段落索引（未启用时为 -1）
+   */
+  activeIndex: number;
+}

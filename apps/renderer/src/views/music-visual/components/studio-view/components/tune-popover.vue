@@ -1,72 +1,46 @@
 <template>
-  <div class="tune-popover" role="dialog" aria-label="画面微调设置">
-    <div class="tune-popover__head">
-      <div class="tune-popover__title-group">
-        <span class="tune-popover__title">前景与光影微调</span>
-        <span class="tune-popover__sub">实时驱动 WebGL2 着色器与 HiDPI 前景层</span>
-      </div>
-      <button type="button" class="tune-popover__close" aria-label="关闭画面微调面板" @click="emit('close')">
-        <lucide-icon icon="X" :size="14" aria-hidden="true" />
-      </button>
-    </div>
-
+  <div class="tune-popover">
     <div class="tune-popover__section">
       <span class="tune-popover__label">前景主体</span>
-      <div class="tune-popover__mode-grid">
-        <button
-          v-for="mode in foregroundOptions"
-          :key="mode.value"
-          type="button"
-          class="tune-popover__mode-btn"
-          :class="{ 'tune-popover__mode-btn--active': foregroundMode === mode.value }"
-          @click="emit('update:foregroundMode', mode.value)"
-        >
-          <lucide-icon :icon="mode.icon" :size="14" aria-hidden="true" />
-          <span>{{ mode.label }}</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="tune-popover__slider-group">
-      <div class="tune-popover__slider-row">
-        <label class="tune-popover__label" for="studio-intensity-range">音画律动强度</label>
-        <span class="tune-popover__value">{{ intensity.toFixed(2) }}x</span>
-      </div>
-      <input
-        id="studio-intensity-range"
-        type="range"
-        class="tune-popover__range"
-        min="0.2"
-        max="1.6"
-        step="0.05"
-        :value="intensity"
-        @input="handleRangeInput('intensity', $event)"
+      <base-segmented
+        class="tune-popover__mode-grid"
+        label="前景主体"
+        layout="tiles"
+        size="md"
+        :options="foregroundOptions"
+        :model-value="foregroundMode"
+        @update:model-value="emit('update:foregroundMode', $event)"
       />
     </div>
 
-    <div class="tune-popover__slider-group">
-      <div class="tune-popover__slider-row">
-        <label class="tune-popover__label" for="studio-speed-range">背景光影流速</label>
-        <span class="tune-popover__value">{{ speed.toFixed(2) }}x</span>
-      </div>
-      <input
-        id="studio-speed-range"
-        type="range"
-        class="tune-popover__range"
-        min="0.3"
-        max="2.0"
-        step="0.05"
-        :value="speed"
-        @input="handleRangeInput('speed', $event)"
-      />
-    </div>
+    <base-slider
+      input-id="studio-intensity-range"
+      label="音画律动强度"
+      :readout="intensity.toFixed(2) + 'x'"
+      :min="0.2"
+      :max="1.6"
+      :step="0.05"
+      :model-value="intensity"
+      @update:model-value="emit('update:intensity', $event)"
+    />
+
+    <base-slider
+      input-id="studio-speed-range"
+      label="背景光影流速"
+      :readout="speed.toFixed(2) + 'x'"
+      :min="0.3"
+      :max="2.0"
+      :step="0.05"
+      :model-value="speed"
+      @update:model-value="emit('update:speed', $event)"
+    />
 
     <div class="tune-popover__section">
       <div class="tune-popover__palette-head">
         <span class="tune-popover__label">氛围色板</span>
-        <button type="button" class="tune-popover__reset-btn" @click="emit('resetPalette')">
+        <base-button variant="ghost" size="xs" class="tune-popover__reset-btn" @click="emit('resetPalette')">
           还原当前着色器默认色
-        </button>
+        </base-button>
       </div>
 
       <div class="tune-popover__palette-grid">
@@ -90,9 +64,12 @@
 </template>
 
 <script setup lang="ts">
+import { DEFAULT_MUSIC_VISUAL_SCENE } from '@prism-reel/shared';
 import type { MusicVisualForegroundMode, ThemePalette } from '@prism-reel/shared';
 
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import BaseButton from '@/components/base/base-button/index.vue';
+import BaseSegmented from '@/components/base/base-segmented/index.vue';
+import BaseSlider from '@/components/base/base-slider/index.vue';
 import type { LucideIconName } from '@/components/base/lucide-icon/icons';
 
 type EditablePaletteKey = 'bg' | 'c1' | 'c2' | 'accent';
@@ -136,7 +113,6 @@ const emit = defineEmits<{
   'update:speed': [value: number];
   'update:palette': [value: ThemePalette];
   resetPalette: [];
-  close: [];
 }>();
 
 const foregroundOptions: readonly ForegroundOption[] = [
@@ -166,22 +142,10 @@ const normalizeHexColor = (hex: string): string => {
     const b = cleaned[3];
     return `#${r}${r}${g}${g}${b}${b}`;
   }
-  return '#42b883';
-};
-
-/**
- * 分发滑块数值变化
- */
-const handleRangeInput = (field: 'intensity' | 'speed', event: Event): void => {
-  const raw = Number((event.target as HTMLInputElement | null)?.value);
-  if (!Number.isFinite(raw)) {
-    return;
-  }
-  if (field === 'intensity') {
-    emit('update:intensity', raw);
-  } else {
-    emit('update:speed', raw);
-  }
+  return (
+    getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() ||
+    DEFAULT_MUSIC_VISUAL_SCENE.palette.accent
+  );
 };
 
 /**

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./assets/brand/prism-reel.svg" width="84" height="84" alt="PrismReel Logo" />
+<img src="./assets/prism-reel.svg" width="84" height="84" alt="PrismReel Logo" />
 
 # PrismReel
 

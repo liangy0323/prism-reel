@@ -31,9 +31,8 @@ import type { ExportCapabilities, ExportDirectoryInfo } from '@prism-reel/shared
 
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import { probeWebGLDeviceInfo } from '@/engine';
-import type { WebGLDeviceInfo } from '@/engine';
 import { useModelStore, useSettingsStore, useUpdateStore } from '@/stores';
-import type { SettingsSectionId } from '@/types';
+import type { SettingsSectionId, WebGLDeviceInfo } from '@/types';
 
 import DeviceStatusCard from './components/device-status-card.vue';
 import HeroBanner from './components/hero-banner.vue';

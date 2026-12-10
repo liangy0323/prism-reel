@@ -19,15 +19,16 @@
           <span class="ai-enhance-drawer__sub">空间声场、电影后期、智能封面与整曲分镜控制台</span>
         </div>
 
-        <button
-          type="button"
+        <base-button
+          variant="secondary"
+          size="xs"
           class="ai-enhance-drawer__peek-btn"
           title="暂时收起抽屉查看全幅舞台（保留当前滚动与调节位置）"
           @click="emit('peekStage')"
         >
           <lucide-icon icon="Eye" :size="13" aria-hidden="true" />
           <span>暂隐看图</span>
-        </button>
+        </base-button>
       </div>
     </template>
 
@@ -69,14 +70,14 @@
         <div v-if="fxPreset !== 'off'" class="ai-enhance-drawer__sliders">
           <label class="ai-enhance-drawer__slider-row">
             <span class="ai-enhance-drawer__slider-label">声场强度</span>
-            <input
-              type="range"
+            <base-slider
               class="ai-enhance-drawer__range"
-              min="0.15"
-              max="1"
-              step="0.05"
-              :value="fxIntensity"
-              @input="handleIntensityInput"
+              :min="0.15"
+              :max="1"
+              :step="0.05"
+              :model-value="fxIntensity"
+              :readout="Math.round(fxIntensity * 100) + '%'"
+              @update:model-value="handleIntensityInput"
             />
             <span class="ai-enhance-drawer__slider-val">{{ Math.round(fxIntensity * 100) }}%</span>
           </label>
@@ -84,14 +85,14 @@
           <template v-if="fxPreset === 'slowed-reverb'">
             <label class="ai-enhance-drawer__slider-row">
               <span class="ai-enhance-drawer__slider-label">慢放倍速</span>
-              <input
-                type="range"
+              <base-slider
                 class="ai-enhance-drawer__range"
-                min="0.78"
-                max="0.94"
-                step="0.01"
-                :value="playbackRate"
-                @input="handleRateInput"
+                :min="0.78"
+                :max="0.94"
+                :step="0.01"
+                :model-value="playbackRate"
+                :readout="playbackRate.toFixed(2) + 'x'"
+                @update:model-value="handleRateInput"
               />
               <span class="ai-enhance-drawer__slider-val">{{ playbackRate.toFixed(2) }}x</span>
             </label>
@@ -134,14 +135,14 @@
               <span class="ai-enhance-drawer__slider-label">光学泛光</span>
               <span class="ai-enhance-drawer__slider-val">{{ Math.round(postFx.bloom * 100) }}%</span>
             </div>
-            <input
-              type="range"
+            <base-slider
               class="ai-enhance-drawer__range"
-              min="0"
-              max="1"
-              step="0.02"
-              :value="postFx.bloom"
-              @input="handlePostFxSliderInput('bloom', $event)"
+              :min="0"
+              :max="1"
+              :step="0.02"
+              :model-value="postFx.bloom"
+              :readout="Math.round(postFx.bloom * 100) + '%'"
+              @update:model-value="handlePostFxSliderInput('bloom', $event)"
             />
           </label>
 
@@ -150,14 +151,14 @@
               <span class="ai-enhance-drawer__slider-label">35mm 颗粒</span>
               <span class="ai-enhance-drawer__slider-val">{{ Math.round(postFx.grain * 100) }}%</span>
             </div>
-            <input
-              type="range"
+            <base-slider
               class="ai-enhance-drawer__range"
-              min="0"
-              max="1"
-              step="0.02"
-              :value="postFx.grain"
-              @input="handlePostFxSliderInput('grain', $event)"
+              :min="0"
+              :max="1"
+              :step="0.02"
+              :model-value="postFx.grain"
+              :readout="Math.round(postFx.grain * 100) + '%'"
+              @update:model-value="handlePostFxSliderInput('grain', $event)"
             />
           </label>
 
@@ -166,14 +167,14 @@
               <span class="ai-enhance-drawer__slider-label">强拍色散</span>
               <span class="ai-enhance-drawer__slider-val">{{ Math.round(postFx.chromaticOnBeat * 100) }}%</span>
             </div>
-            <input
-              type="range"
+            <base-slider
               class="ai-enhance-drawer__range"
-              min="0"
-              max="1"
-              step="0.02"
-              :value="postFx.chromaticOnBeat"
-              @input="handlePostFxSliderInput('chromaticOnBeat', $event)"
+              :min="0"
+              :max="1"
+              :step="0.02"
+              :model-value="postFx.chromaticOnBeat"
+              :readout="Math.round(postFx.chromaticOnBeat * 100) + '%'"
+              @update:model-value="handlePostFxSliderInput('chromaticOnBeat', $event)"
             />
           </label>
 
@@ -182,14 +183,14 @@
               <span class="ai-enhance-drawer__slider-label">镜头脉冲</span>
               <span class="ai-enhance-drawer__slider-val">{{ Math.round(postFx.cameraPunch * 100) }}%</span>
             </div>
-            <input
-              type="range"
+            <base-slider
               class="ai-enhance-drawer__range"
-              min="0"
-              max="1"
-              step="0.02"
-              :value="postFx.cameraPunch"
-              @input="handlePostFxSliderInput('cameraPunch', $event)"
+              :min="0"
+              :max="1"
+              :step="0.02"
+              :model-value="postFx.cameraPunch"
+              :readout="Math.round(postFx.cameraPunch * 100) + '%'"
+              @update:model-value="handlePostFxSliderInput('cameraPunch', $event)"
             />
           </label>
         </div>
@@ -238,8 +239,9 @@
             </template>
           </p>
           <div class="ai-enhance-drawer__gate-actions">
-            <button
-              type="button"
+            <base-button
+              variant="primary"
+              size="sm"
               class="ai-enhance-drawer__primary-btn ai-enhance-drawer__cover-enable-btn"
               :class="{ 'ai-enhance-drawer__primary-btn--loading': isResolvingCover }"
               :disabled="!canEnableSmartCover || isResolvingCover"
@@ -249,7 +251,7 @@
               <circle-loading v-if="isResolvingCover" :size="13" color="currentColor" />
               <lucide-icon v-else icon="Sparkles" :size="13" aria-hidden="true" />
               <span>{{ isResolvingCover ? '正在寻图与 AI 择位…' : '开启智能封面 · AI 择位' }}</span>
-            </button>
+            </base-button>
             <button
               v-if="!hasAudioTrack"
               type="button"
@@ -349,14 +351,13 @@
 
             <label class="ai-enhance-drawer__slider-row">
               <span class="ai-enhance-drawer__slider-label">封面大小</span>
-              <input
-                type="range"
+              <base-slider
                 class="ai-enhance-drawer__range"
-                min="0.65"
-                max="1.35"
-                step="0.05"
-                :value="cover.placement.scale"
-                @input="handleCoverScaleInput"
+                :min="0.65"
+                :max="1.35"
+                :step="0.05"
+                :model-value="cover.placement.scale"
+                @update:model-value="handleCoverScaleInput"
               />
               <span class="ai-enhance-drawer__slider-val">{{ Math.round(cover.placement.scale * 100) }}%</span>
             </label>
@@ -444,8 +445,9 @@
             </template>
           </p>
           <div class="ai-enhance-drawer__gate-actions">
-            <button
-              type="button"
+            <base-button
+              variant="primary"
+              size="sm"
               class="ai-enhance-drawer__primary-btn ai-enhance-drawer__storyboard-btn"
               :class="{ 'ai-enhance-drawer__primary-btn--loading': isPlanningStoryboard }"
               :disabled="!hasAudioTrack || isPlanningStoryboard"
@@ -455,7 +457,7 @@
               <circle-loading v-if="isPlanningStoryboard" :size="13" color="currentColor" />
               <lucide-icon v-else icon="Clapperboard" :size="13" aria-hidden="true" />
               <span>{{ isPlanningStoryboard ? '正在切分段落与编排分镜…' : '一键生成整曲分镜剧本' }}</span>
-            </button>
+            </base-button>
             <button
               v-if="!hasAudioTrack"
               type="button"
@@ -565,6 +567,8 @@ import type {
   MusicVisualStoryboard,
 } from '@prism-reel/shared';
 
+import BaseButton from '@/components/base/base-button/index.vue';
+import BaseSlider from '@/components/base/base-slider/index.vue';
 import BaseDrawer from '@/components/base/base-drawer/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
@@ -774,21 +778,15 @@ const handleSelectPreset = (preset: MusicAudioFxPreset): void => {
 /**
  * 响应声场强度滑块拖拽
  */
-const handleIntensityInput = (event: Event): void => {
-  const nextVal = Number((event.target as HTMLInputElement | null)?.value);
-  if (Number.isFinite(nextVal)) {
-    emit('updateIntensity', Math.round(nextVal * 100) / 100);
-  }
+const handleIntensityInput = (nextVal: number): void => {
+  emit('updateIntensity', Math.round(nextVal * 100) / 100);
 };
 
 /**
  * 响应 Slowed + Reverb 倍速滑块拖拽
  */
-const handleRateInput = (event: Event): void => {
-  const nextVal = Number((event.target as HTMLInputElement | null)?.value);
-  if (Number.isFinite(nextVal)) {
-    emit('updatePlaybackRate', Math.round(nextVal * 100) / 100);
-  }
+const handleRateInput = (nextVal: number): void => {
+  emit('updatePlaybackRate', Math.round(nextVal * 100) / 100);
 };
 
 /**
@@ -801,21 +799,15 @@ const handleSelectPostFxPreset = (preset: MusicPostFxPreset): void => {
 /**
  * 响应电影后期四维光学滑块拖拽微调
  */
-const handlePostFxSliderInput = (field: PostFxNumericField, event: Event): void => {
-  const nextVal = Number((event.target as HTMLInputElement | null)?.value);
-  if (Number.isFinite(nextVal)) {
-    emit('updatePostFx', { [field]: Math.round(nextVal * 100) / 100 });
-  }
+const handlePostFxSliderInput = (field: PostFxNumericField, nextVal: number): void => {
+  emit('updatePostFx', { [field]: Math.round(nextVal * 100) / 100 });
 };
 
 /**
  * 响应封面缩放滑块拖拽微调
  */
-const handleCoverScaleInput = (event: Event): void => {
-  const nextVal = Number((event.target as HTMLInputElement | null)?.value);
-  if (Number.isFinite(nextVal)) {
-    emit('updateCoverScale', Math.round(nextVal * 100) / 100);
-  }
+const handleCoverScaleInput = (nextVal: number): void => {
+  emit('updateCoverScale', Math.round(nextVal * 100) / 100);
 };
 
 /**

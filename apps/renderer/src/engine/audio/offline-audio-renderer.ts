@@ -1,4 +1,4 @@
-import type { AudioTrimRange, MusicAudioFxPreset } from '@prism-reel/shared';
+import type { OfflineAudioRenderOptions } from '@/types';
 
 import {
   AudioFxProcessorChain,
@@ -12,56 +12,6 @@ import { resolveEffectiveClipBounds } from './synthetic-audio';
  * 离线导出立体声 WAV 默认采样率（与 FFmpeg AAC 44.1kHz 输出匹配）
  */
 const OFFLINE_EXPORT_SAMPLE_RATE = 44_100;
-
-/**
- * 离线渲染多声场音轨时的配置参数
- */
-export interface OfflineAudioRenderOptions {
-  /**
-   * 已解码的原始音频缓冲
-   */
-  sourceBuffer: AudioBuffer;
-
-  /**
-   * 裁剪与首尾淡入淡出配置
-   */
-  trim: AudioTrimRange;
-
-  /**
-   * 是否启用一键 8D 环绕声场（旧版兼容字段，当 fxPreset 未指定时用于回退推导）
-   */
-  enable8D?: boolean;
-
-  /**
-   * 当前生效的多维空间/氛围声场预设
-   */
-  fxPreset?: MusicAudioFxPreset;
-
-  /**
-   * 声场效果强度（0~1）
-   */
-  fxIntensity?: number;
-
-  /**
-   * 播放倍速（仅 slowed-reverb 模式下小于 1）
-   */
-  playbackRate?: number;
-
-  /**
-   * 8D 左右环绕旋转频率（Hz）
-   */
-  panSpeedHz?: number;
-
-  /**
-   * 空间混响干湿比（0~1）
-   */
-  reverbMix?: number;
-
-  /**
-   * 目标输出采样率（默认 44100）
-   */
-  sampleRate?: number;
-}
 
 /**
  * 将双声道浮点 PCM 样本（[-1, 1]）编码为标准 16-bit Little-Endian 立体声 RIFF WAV 字节流

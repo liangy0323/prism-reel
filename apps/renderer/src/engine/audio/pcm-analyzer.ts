@@ -1,6 +1,5 @@
-import type { AudioTrimRange } from '@prism-reel/shared';
+import type { AnalyzedAudioTrack, AnalyzedSampleOptions, EngineAudioFrame } from '@/types';
 
-import type { EngineAudioFrame } from '../types';
 import { resolveEffectiveClipBounds } from './synthetic-audio';
 
 /**
@@ -50,86 +49,6 @@ const SIN_TABLE = new Float32Array(FFT_HALF);
     SIN_TABLE[i] = Math.sin(angle);
   }
 })();
-
-/**
- * 离线 PCM/FFT/节拍分析产出结构（全部使用紧凑 TypedArray，支持零拷贝跨线程 Transfer）
- */
-export interface AnalyzedAudioTrack {
-  /**
-   * 音频精确总时长（秒）
-   */
-  durationSec: number;
-
-  /**
-   * 估算曲目速度（BPM，未检测到明显周期节拍时回退 120）
-   */
-  bpm: number;
-
-  /**
-   * 归一化波形振幅柱数组（每项 0.06~1.0），供波形裁剪弹层绘制
-   */
-  waveformPeaks: Float32Array;
-
-  /**
-   * 特征时间轴帧率（Hz）
-   */
-  framesPerSec: number;
-
-  /**
-   * 时间轴总帧数
-   */
-  frameCount: number;
-
-  /**
-   * 逐帧低频能量轨迹（0~1）
-   */
-  bassTrack: Float32Array;
-
-  /**
-   * 逐帧中频能量轨迹（0~1）
-   */
-  midTrack: Float32Array;
-
-  /**
-   * 逐帧高频能量轨迹（0~1）
-   */
-  highTrack: Float32Array;
-
-  /**
-   * 逐帧频谱通量鼓点瞬态包络（0~1）
-   */
-  beatTrack: Float32Array;
-
-  /**
-   * 逐帧 32 段量化频谱矩阵（长度 `frameCount * 32`，值域 `0~255`）
-   */
-  spectrumTrack: Uint8Array;
-}
-
-/**
- * 按指定时间点查询真实分析音轨的配置项
- */
-export interface AnalyzedSampleOptions {
-  /**
-   * 是否开启 8D 环绕方位调制
-   */
-  enable8D: boolean;
-
-  /**
-   * 8D 左右环绕旋转频率（Hz）
-   */
-  panSpeedHz?: number;
-
-  /**
-   * 当前生效的裁剪区间
-   */
-  trim?: AudioTrimRange | null;
-
-  /**
-   * 是否处于播放动态态
-   */
-  animated?: boolean;
-}
 
 /**
  * 原地执行 512 点基-2 Cooley-Tukey FFT，并将前半幅值写入 `magnitudes`

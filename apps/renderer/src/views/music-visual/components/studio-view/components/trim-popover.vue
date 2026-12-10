@@ -1,15 +1,5 @@
 <template>
-  <div class="trim-popover" role="dialog" aria-label="音频波形裁剪区间">
-    <div class="trim-popover__head">
-      <div class="trim-popover__title-group">
-        <span class="trim-popover__title">波形区间裁剪</span>
-        <span class="trim-popover__sub">拖拽左右手柄或平移选区，预览与导出实时联动循环</span>
-      </div>
-      <button type="button" class="trim-popover__close" aria-label="关闭波形裁剪面板" @click="emit('close')">
-        <lucide-icon icon="X" :size="14" aria-hidden="true" />
-      </button>
-    </div>
-
+  <div class="trim-popover">
     <div v-if="isAnalyzing" class="trim-popover__state">
       <circle-loading :size="18" />
       <span>正在后台 Web Worker 提取真实 PCM 波形与鼓点特征…</span>
@@ -17,10 +7,10 @@
 
     <div v-else-if="!hasAudio || durationSec <= 0" class="trim-popover__empty">
       <p class="trim-popover__empty-text">导入本地 MP3 / WAV / FLAC 音频后，可在此可视化拖拽高潮片段与首尾淡入淡出。</p>
-      <button type="button" class="trim-popover__import-btn" @click="emit('requestImport')">
+      <base-button variant="secondary" size="sm" class="trim-popover__import-btn" @click="emit('requestImport')">
         <lucide-icon icon="Music" :size="14" aria-hidden="true" />
         <span>选择本地音频</span>
-      </button>
+      </base-button>
     </div>
 
     <template v-else>
@@ -67,16 +57,17 @@
 
       <div class="trim-popover__footer">
         <div class="trim-popover__presets">
-          <button
+          <base-button
+            variant="secondary"
+            size="xs"
             v-for="preset in clipPresets"
             :key="preset.id"
-            type="button"
             class="trim-popover__preset-btn"
             :disabled="preset.sec !== null && durationSec < preset.sec"
             @click="handleApplyPreset(preset.sec)"
           >
             {{ preset.label }}
-          </button>
+          </base-button>
         </div>
 
         <label class="trim-popover__fade-toggle">
@@ -92,6 +83,7 @@
 import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import type { AudioTrimRange } from '@prism-reel/shared';
 
+import BaseButton from '@/components/base/base-button/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { findLoudestClipWindow } from '@/engine';
@@ -150,7 +142,6 @@ const emit = defineEmits<{
   commitTrim: [value: AudioTrimRange];
   seek: [timeSec: number];
   requestImport: [];
-  close: [];
 }>();
 
 const waveBoxRef = useTemplateRef<HTMLDivElement>('waveBoxRef');
@@ -231,7 +222,7 @@ const drawWaveform = (): void => {
   ctx.clearRect(0, 0, logicalW, logicalH);
 
   const styles = getComputedStyle(document.documentElement);
-  const activeColor = styles.getPropertyValue('--color-primary').trim() || '#42b883';
+  const activeColor = styles.getPropertyValue('--color-primary').trim() || styles.color;
   const isLight = document.documentElement.dataset.theme === 'light';
   const dimColor = isLight ? 'rgba(24, 28, 25, 0.22)' : 'rgba(255, 255, 255, 0.22)';
 

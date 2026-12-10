@@ -34,53 +34,18 @@
 
         <div class="export-dialog__group">
           <span class="export-dialog__label">输出分辨率</span>
-          <div class="export-dialog__segments" role="radiogroup" aria-label="输出分辨率">
-            <button
-              v-for="opt in resolutionOptions"
-              :key="opt.value"
-              type="button"
-              class="export-dialog__seg-btn"
-              :class="{ 'export-dialog__seg-btn--active': selectedResolution === opt.value }"
-              @click="selectedResolution = opt.value"
-            >
-              <span class="export-dialog__seg-title">{{ opt.label }}</span>
-              <span class="export-dialog__seg-sub">{{ opt.desc }}</span>
-            </button>
-          </div>
+          <base-segmented v-model="selectedResolution" label="输出分辨率" size="md" :options="resolutionOptions" />
         </div>
 
         <div class="export-dialog__row-grid">
           <div class="export-dialog__group">
             <span class="export-dialog__label">帧率</span>
-            <div class="export-dialog__segments" role="radiogroup" aria-label="帧率">
-              <button
-                v-for="fpsOpt in fpsOptions"
-                :key="fpsOpt.value"
-                type="button"
-                class="export-dialog__seg-btn"
-                :class="{ 'export-dialog__seg-btn--active': selectedFps === fpsOpt.value }"
-                @click="selectedFps = fpsOpt.value"
-              >
-                <span class="export-dialog__seg-title">{{ fpsOpt.label }}</span>
-                <span class="export-dialog__seg-sub">{{ fpsOpt.desc }}</span>
-              </button>
-            </div>
+            <base-segmented v-model="selectedFps" label="帧率" size="md" :options="fpsOptions" />
           </div>
 
           <div class="export-dialog__group">
             <span class="export-dialog__label">画质编码</span>
-            <div class="export-dialog__segments" role="radiogroup" aria-label="画质编码">
-              <button
-                v-for="qOpt in qualityOptions"
-                :key="qOpt.value"
-                type="button"
-                class="export-dialog__seg-btn"
-                :class="{ 'export-dialog__seg-btn--active': selectedQuality === qOpt.value }"
-                @click="selectedQuality = qOpt.value"
-              >
-                <span class="export-dialog__seg-title">{{ qOpt.label }}</span>
-              </button>
-            </div>
+            <base-segmented v-model="selectedQuality" label="画质编码" size="md" :options="qualityOptions" />
           </div>
         </div>
 
@@ -111,26 +76,25 @@
 
         <div v-if="!hasAudioTrack" class="export-dialog__group">
           <span class="export-dialog__label">纯视觉导出时长（尚未导入音频）</span>
-          <div class="export-dialog__segments" role="radiogroup" aria-label="纯视觉导出时长">
-            <button
-              v-for="sec in noAudioDurationOptions"
-              :key="sec"
-              type="button"
-              class="export-dialog__seg-btn"
-              :class="{ 'export-dialog__seg-btn--active': noAudioDurationSec === sec }"
-              @click="noAudioDurationSec = sec"
-            >
-              <span class="export-dialog__seg-title">{{ sec }} 秒</span>
-            </button>
-          </div>
+          <base-segmented
+            v-model="noAudioDurationSec"
+            label="纯视觉导出时长"
+            size="md"
+            :options="noAudioDurationOptions"
+          />
         </div>
 
         <div class="export-dialog__group">
           <div class="export-dialog__label-row">
             <label class="export-dialog__label" for="export-output-path">保存位置</label>
-            <button type="button" class="export-dialog__dir-setting-btn" @click="handleOpenExportSettings">
+            <base-button
+              variant="ghost"
+              size="xs"
+              class="export-dialog__dir-setting-btn"
+              @click="handleOpenExportSettings"
+            >
               修改默认目录
-            </button>
+            </base-button>
           </div>
           <div class="export-dialog__path-box">
             <input
@@ -143,10 +107,10 @@
               :title="selectedOutputPath || defaultSavePathPlaceholder"
               @click="handlePickPath"
             />
-            <button type="button" class="export-dialog__path-btn" @click="handlePickPath">
+            <base-button variant="secondary" size="sm" class="export-dialog__path-btn" @click="handlePickPath">
               <lucide-icon icon="FolderOpen" :size="13" aria-hidden="true" />
               <span>另选位置</span>
-            </button>
+            </base-button>
           </div>
         </div>
 
@@ -225,42 +189,42 @@
 
     <template #footer>
       <template v-if="status === 'idle' || status === 'error'">
-        <button type="button" class="export-dialog__btn export-dialog__btn--ghost" @click="visible = false">
+        <base-button variant="secondary" class="export-dialog__btn export-dialog__btn--ghost" @click="visible = false">
           取消
-        </button>
-        <button
-          type="button"
+        </base-button>
+        <base-button
+          variant="primary"
           class="export-dialog__btn export-dialog__btn--primary"
           :disabled="isPickingPath"
           @click="handleConfirmStart"
         >
           <lucide-icon icon="Download" :size="14" aria-hidden="true" />
           <span>开始导出 MP4</span>
-        </button>
+        </base-button>
       </template>
 
       <template v-else-if="status === 'exporting'">
-        <button type="button" class="export-dialog__btn export-dialog__btn--danger" @click="emits('cancel')">
+        <base-button variant="danger" class="export-dialog__btn export-dialog__btn--danger" @click="emits('cancel')">
           取消导出
-        </button>
+        </base-button>
       </template>
 
       <template v-else-if="status === 'done'">
-        <button type="button" class="export-dialog__btn export-dialog__btn--ghost" @click="emits('reset')">
+        <base-button variant="secondary" class="export-dialog__btn export-dialog__btn--ghost" @click="emits('reset')">
           再次导出
-        </button>
-        <button type="button" class="export-dialog__btn export-dialog__btn--ghost" @click="visible = false">
+        </base-button>
+        <base-button variant="secondary" class="export-dialog__btn export-dialog__btn--ghost" @click="visible = false">
           完成
-        </button>
-        <button
+        </base-button>
+        <base-button
+          variant="primary"
           v-if="result"
-          type="button"
           class="export-dialog__btn export-dialog__btn--primary"
           @click="emits('reveal', result.outputPath)"
         >
           <lucide-icon icon="FolderOpen" :size="14" aria-hidden="true" />
           <span>在文件夹中查看</span>
-        </button>
+        </base-button>
       </template>
     </template>
   </base-dialog>
@@ -276,6 +240,8 @@ import type {
   MusicAudioFxPreset,
 } from '@prism-reel/shared';
 
+import BaseButton from '@/components/base/base-button/index.vue';
+import BaseSegmented from '@/components/base/base-segmented/index.vue';
 import BaseDialog from '@/components/base/base-dialog/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
@@ -333,14 +299,14 @@ const noAudioDurationSec = ref<number>(15);
 const selectedOutputPath = ref<string>('');
 const isPickingPath = ref(false);
 
-const resolutionOptions: readonly { value: ExportResolutionPreset; label: string; desc: string }[] = [
-  { value: '1080p', label: '1080p 高清', desc: '推荐发布画质' },
-  { value: '720p', label: '720p 极速', desc: '预览与轻量出片' },
+const resolutionOptions: readonly { value: ExportResolutionPreset; label: string; description: string }[] = [
+  { value: '1080p', label: '1080p 高清', description: '推荐发布画质' },
+  { value: '720p', label: '720p 极速', description: '预览与轻量出片' },
 ];
 
-const fpsOptions: readonly { value: 30 | 60; label: string; desc: string }[] = [
-  { value: 30, label: '30 fps', desc: '推荐 · 速度 2×' },
-  { value: 60, label: '60 fps', desc: '丝滑高刷' },
+const fpsOptions: readonly { value: 30 | 60; label: string; description: string }[] = [
+  { value: 30, label: '30 fps', description: '推荐 · 速度 2×' },
+  { value: 60, label: '60 fps', description: '丝滑高刷' },
 ];
 
 const qualityOptions: readonly { value: ExportQualityPreset; label: string }[] = [
@@ -349,7 +315,7 @@ const qualityOptions: readonly { value: ExportQualityPreset; label: string }[] =
   { value: 'master', label: '母带级' },
 ];
 
-const noAudioDurationOptions = [5, 15, 30] as const;
+const noAudioDurationOptions = [5, 15, 30].map((value) => ({ value, label: `${value} 秒` }));
 
 const isExporting = computed<boolean>(() => props.status === 'exporting');
 

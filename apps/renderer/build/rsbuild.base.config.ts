@@ -13,7 +13,7 @@ export const getBaseConfig = (mode: RendererEnvMode): RsbuildConfig => {
   // Electron 打包后通过 file:// 加载本地资源，生产态必须使用相对路径 './'
   const assetPrefix = isDev ? '/' : './';
   // 标题栏直接使用品牌原稿，页签使用 public 中的多尺寸图标。
-  const brandDirectory = resolve(process.cwd(), '../../assets/brand');
+  const brandDirectory = resolve(process.cwd(), '../../assets');
   const contentSecurityPolicy = [
     "default-src 'self'",
     "script-src 'self'",

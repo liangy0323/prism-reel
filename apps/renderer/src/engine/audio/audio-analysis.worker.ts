@@ -1,24 +1,6 @@
+import type { AudioWorkerAnalyzeRequest, AudioWorkerAnalyzeResponse } from '@/types';
+
 import { analyzePcmAudio, DEFAULT_WAVEFORM_BAR_COUNT } from './pcm-analyzer';
-import type { AnalyzedAudioTrack } from './pcm-analyzer';
-
-/**
- * 渲染线程发往音频分析 Worker 的消息载荷
- */
-export interface AudioWorkerAnalyzeRequest {
-  requestId: number;
-  channelData: Float32Array;
-  sampleRate: number;
-  barCount?: number;
-}
-
-/**
- * 音频分析 Worker 回传给主线程的消息载荷
- */
-export interface AudioWorkerAnalyzeResponse {
-  requestId: number;
-  result?: AnalyzedAudioTrack;
-  error?: string;
-}
 
 const workerScope = globalThis as unknown as {
   onmessage: ((event: MessageEvent<AudioWorkerAnalyzeRequest>) => void) | null;

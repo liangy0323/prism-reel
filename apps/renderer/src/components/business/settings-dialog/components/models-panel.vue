@@ -8,10 +8,10 @@
         </p>
       </div>
 
-      <button v-if="!isEditing" type="button" class="models-panel__primary-btn" @click="handleStartCreate()">
+      <base-button variant="primary" v-if="!isEditing" class="models-panel__primary-btn" @click="handleStartCreate()">
         <lucide-icon icon="Plus" :size="15" aria-hidden="true" />
         <span>添加模型</span>
-      </button>
+      </base-button>
     </header>
 
     <div v-if="activeFeedbackError" class="models-panel__error" role="status">
@@ -22,9 +22,15 @@
     <form v-if="isEditing" class="models-panel__form" @submit.prevent="handleSubmitForm">
       <div class="models-panel__form-head">
         <h3 class="models-panel__form-title">{{ formState.id ? '编辑模型配置' : '新增模型配置' }}</h3>
-        <button type="button" class="models-panel__text-btn" :disabled="isSaving" @click="handleCancelEdit">
+        <base-button
+          variant="ghost"
+          size="sm"
+          class="models-panel__text-btn"
+          :disabled="isSaving"
+          @click="handleCancelEdit"
+        >
           返回列表
-        </button>
+        </base-button>
       </div>
 
       <div class="models-panel__field">
@@ -120,12 +126,17 @@
       </label>
 
       <div class="models-panel__form-actions">
-        <button type="button" class="models-panel__secondary-btn" :disabled="isSaving" @click="handleCancelEdit">
+        <base-button
+          variant="secondary"
+          class="models-panel__secondary-btn"
+          :disabled="isSaving"
+          @click="handleCancelEdit"
+        >
           取消
-        </button>
-        <button type="submit" class="models-panel__primary-btn" :disabled="isSaving">
+        </base-button>
+        <base-button variant="primary" type="submit" class="models-panel__primary-btn" :loading="isSaving">
           <span>{{ isSaving ? '保存中…' : '保存配置' }}</span>
-        </button>
+        </base-button>
       </div>
     </form>
 
@@ -239,6 +250,7 @@ import { storeToRefs } from 'pinia';
 import { MODEL_PROVIDER_PRESETS } from '@prism-reel/shared';
 import type { ModelProfile, ModelProviderId, ModelProviderPreset } from '@prism-reel/shared';
 
+import BaseButton from '@/components/base/base-button/index.vue';
 import BaseSelect from '@/components/base/base-select/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';

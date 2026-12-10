@@ -11,7 +11,7 @@
         v-if="visible"
         class="base-drawer__overlay"
         :class="[`base-drawer__overlay--${props.direction}`, { 'base-drawer__overlay--modeless': !props.modal }]"
-        :style="{ zIndex: overlayZIndex }"
+        :style="{ zIndex: `calc(var(--z-drawer) + ${overlayZIndex})` }"
         @click="sameTargetEvents.onClick"
         @mousedown="sameTargetEvents.onMousedown"
         @mouseup="sameTargetEvents.onMouseup"
@@ -33,26 +33,28 @@
                 <h3 :id="titleId" class="base-drawer__title">{{ props.title }}</h3>
               </slot>
             </div>
-            <button
+            <base-button
+              variant="icon"
+              size="sm"
               v-if="props.showClose"
-              type="button"
               class="base-drawer__close"
               aria-label="关闭抽屉"
               @click="requestClose"
             >
               <lucide-icon icon="X" :size="16" aria-hidden="true" />
-            </button>
+            </base-button>
           </header>
 
-          <button
+          <base-button
+            variant="icon"
+            size="sm"
             v-else-if="props.showClose"
-            type="button"
             class="base-drawer__close base-drawer__close--floating"
             aria-label="关闭抽屉"
             @click="requestClose"
           >
             <lucide-icon icon="X" :size="16" aria-hidden="true" />
-          </button>
+          </base-button>
 
           <div v-if="isRendered" class="base-drawer__body" :class="{ 'base-drawer__body--flush': !props.bodyPadding }">
             <base-scrollbar v-if="props.bodyPadding" ref="scrollbarRef">
@@ -76,6 +78,7 @@
 import { computed, nextTick, ref, useId, useSlots, useTemplateRef, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 
+import BaseButton from '@/components/base/base-button/index.vue';
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useEscapeStack } from '@/composables/use-escape-stack';
@@ -192,7 +195,7 @@ const { nextZIndex } = useZIndex();
 
 const titleId = `base-drawer-title-${useId()}`;
 const scrollbarRef = useTemplateRef<InstanceType<typeof BaseScrollbar>>('scrollbarRef');
-const overlayZIndex = ref(2000);
+const overlayZIndex = ref(0);
 const isRendered = ref(false);
 let savedScrollTop = 0;
 

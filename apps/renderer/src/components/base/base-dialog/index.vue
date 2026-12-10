@@ -10,7 +10,7 @@
         v-if="visible"
         class="base-dialog__overlay"
         :class="{ 'base-dialog__overlay--center': props.alignCenter }"
-        :style="{ zIndex: overlayZIndex }"
+        :style="{ zIndex: `calc(var(--z-dialog) + ${overlayZIndex})` }"
         @click="sameTargetEvents.onClick"
         @mousedown="sameTargetEvents.onMousedown"
         @mouseup="sameTargetEvents.onMouseup"
@@ -29,26 +29,28 @@
             <slot name="header" :title-id="titleId" :close="requestClose">
               <h3 :id="titleId" class="base-dialog__title">{{ props.title }}</h3>
             </slot>
-            <button
+            <base-button
+              variant="icon"
+              size="sm"
               v-if="props.showClose"
-              type="button"
               class="base-dialog__close"
               aria-label="关闭弹窗"
               @click="requestClose"
             >
               <lucide-icon icon="X" :size="16" aria-hidden="true" />
-            </button>
+            </base-button>
           </header>
 
-          <button
+          <base-button
+            variant="icon"
+            size="sm"
             v-else-if="props.showClose"
-            type="button"
             class="base-dialog__close base-dialog__close--floating"
             aria-label="关闭弹窗"
             @click="requestClose"
           >
             <lucide-icon icon="X" :size="16" aria-hidden="true" />
-          </button>
+          </base-button>
 
           <div v-if="isRendered" class="base-dialog__body" :class="{ 'base-dialog__body--flush': !props.bodyPadding }">
             <base-scrollbar v-if="props.bodyPadding">
@@ -72,6 +74,7 @@
 import { computed, ref, useId, useSlots, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 
+import BaseButton from '@/components/base/base-button/index.vue';
 import BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
 import { useEscapeStack } from '@/composables/use-escape-stack';
@@ -179,7 +182,7 @@ const slots = useSlots();
 const { nextZIndex } = useZIndex();
 
 const titleId = `base-dialog-title-${useId()}`;
-const overlayZIndex = ref(2000);
+const overlayZIndex = ref(0);
 const isRendered = ref(false);
 
 const hasHeader = computed<boolean>(() => {

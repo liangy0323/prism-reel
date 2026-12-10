@@ -2,10 +2,10 @@
   <div v-if="activeProject" class="music-studio">
     <header class="music-studio__topbar">
       <div class="music-studio__topbar-left">
-        <button type="button" class="music-studio__back-btn" @click="handleBackToStart">
+        <base-button variant="secondary" class="music-studio__back-btn" @click="handleBackToStart">
           <lucide-icon icon="ArrowLeft" :size="15" aria-hidden="true" />
           <span>返回项目大厅</span>
-        </button>
+        </base-button>
 
         <input
           v-model="editableTitle"
@@ -30,33 +30,28 @@
       <div class="music-studio__topbar-right">
         <span class="music-studio__spec-badge">{{ stageSpecLabel }}</span>
 
-        <div class="music-studio__ratio-switch" role="group" aria-label="画幅切换">
-          <button
-            v-for="ratio in aspectRatioOptions"
-            :key="ratio"
-            type="button"
-            class="music-studio__ratio-btn"
-            :class="{ 'music-studio__ratio-btn--active': liveScene.aspectRatio === ratio }"
-            @click="handleChangeAspectRatio(ratio)"
-          >
-            {{ ratio }}
-          </button>
-        </div>
+        <base-segmented
+          class="music-studio__ratio-switch"
+          label="画幅切换"
+          :options="aspectRatioOptions"
+          :model-value="liveScene.aspectRatio"
+          @update:model-value="handleChangeAspectRatio"
+        />
 
-        <button type="button" class="music-studio__secondary-btn" @click="handleOpenTemplateDialog">
+        <base-button variant="secondary" class="music-studio__secondary-btn" @click="handleOpenTemplateDialog">
           <lucide-icon icon="BookmarkPlus" :size="14" aria-hidden="true" />
           <span>存为模板</span>
-        </button>
+        </base-button>
 
-        <button
-          type="button"
+        <base-button
+          variant="primary"
           class="music-studio__primary-btn"
           title="使用本地 FFmpeg 零拷贝管道导出高清无水印 MP4"
           @click="handleOpenExportDialog"
         >
           <lucide-icon icon="Download" :size="14" aria-hidden="true" />
           <span>导出 MP4</span>
-        </button>
+        </base-button>
       </div>
     </header>
 
@@ -168,72 +163,6 @@
           </div>
         </div>
 
-        <div
-          v-if="activePopover"
-          ref="popoverHostRef"
-          class="music-studio__popover-host"
-          :class="{ 'music-studio__popover-host--with-ribbon': hasActiveStoryboard }"
-        >
-          <trim-popover
-            v-if="activePopover === 'trim'"
-            :has-audio="hasRealAudioTrack"
-            :is-analyzing="isAnalyzingAudio"
-            :duration-sec="analyzedDurationSec"
-            :bpm="analyzedBpm"
-            :waveform-peaks="waveformPeaks"
-            :trim="liveTrim"
-            :current-time-sec="displayTimeSec"
-            @update:trim="handleLiveTrimChange"
-            @commit-trim="handleCommitTrim"
-            @seek="handleSeekTo"
-            @request-import="handleTriggerAudioPick"
-            @close="closePopover"
-          />
-
-          <lyrics-popover
-            v-else-if="activePopover === 'lyrics'"
-            :track-title="liveTrackTitle"
-            :artist="liveArtist"
-            :channel-watermark="liveScene.channelWatermark"
-            :lyric-style="liveScene.lyricStyle"
-            :lyric-scale="liveScene.lyricScale ?? DEFAULT_LYRIC_SCALE"
-            :lyric-offset-sec="liveScene.lyricOffsetSec"
-            :lyrics="liveLyrics"
-            :is-resolving-lyrics="isResolvingLyrics"
-            :lyric-status-message="lyricStatusMessage"
-            @update:track-title="handleUpdateTrackTitle"
-            @update:artist="handleUpdateArtist"
-            @update:channel-watermark="handleUpdateChannelWatermark"
-            @update:lyric-style="handleUpdateLyricStyle"
-            @update:lyric-scale="handleUpdateLyricScale"
-            @update:lyric-offset-sec="handleUpdateLyricOffset"
-            @update:lyrics="handleUpdateLyrics"
-            @auto-match="handleManualAutoMatchLyrics"
-            @close="closePopover"
-          />
-
-          <safe-area-popover
-            v-else-if="activePopover === 'safe-area'"
-            :preset="liveScene.safeAreaPreset"
-            @select="handleSelectSafeArea"
-            @close="closePopover"
-          />
-
-          <tune-popover
-            v-else-if="activePopover === 'tune'"
-            :foreground-mode="liveScene.foregroundMode"
-            :intensity="liveScene.intensity"
-            :speed="liveScene.speed"
-            :palette="liveScene.palette"
-            @update:foreground-mode="handleUpdateForegroundMode"
-            @update:intensity="handleUpdateIntensity"
-            @update:speed="handleUpdateSpeed"
-            @update:palette="handleUpdatePalette"
-            @reset-palette="handleResetPalette"
-            @close="closePopover"
-          />
-        </div>
-
         <div v-if="audioAnalysisError" class="music-studio__audio-banner" role="alert">
           <lucide-icon icon="CircleAlert" :size="14" aria-hidden="true" />
           <span>{{ audioAnalysisError }}</span>
@@ -242,127 +171,195 @@
           </button>
         </div>
 
-        <div v-if="hasActiveStoryboard" ref="storyboardRibbonRef" class="music-studio__ribbon-wrap">
-          <storyboard-ribbon
-            :sections="liveStoryboard.sections"
-            :trim-start-sec="clipBounds.trimStartSec"
-            :trim-end-sec="clipBounds.trimEndSec"
-            :current-time-sec="displayTimeSec"
-            :active-section-id="activeStoryboardSectionId"
-            @seek="handleSeekStoryboardSection"
-            @open-control="handleOpenStoryboardControl"
-          />
-        </div>
+        <div class="music-studio__controls">
+          <div class="music-studio__popover-host">
+            <base-popover-card
+              :open="activePopover !== null"
+              :title="dockPopoverMeta?.title ?? ''"
+              :subtitle="dockPopoverMeta?.subtitle"
+              :width="dockPopoverMeta?.width"
+              :outside-exceptions="[dockRef, storyboardRibbonRef]"
+              @close="closePopover"
+            >
+              <trim-popover
+                v-if="activePopover === 'trim'"
+                :has-audio="hasRealAudioTrack"
+                :is-analyzing="isAnalyzingAudio"
+                :duration-sec="analyzedDurationSec"
+                :bpm="analyzedBpm"
+                :waveform-peaks="waveformPeaks"
+                :trim="liveTrim"
+                :current-time-sec="displayTimeSec"
+                @update:trim="handleLiveTrimChange"
+                @commit-trim="handleCommitTrim"
+                @seek="handleSeekTo"
+                @request-import="handleTriggerAudioPick"
+              />
 
-        <div ref="dockRef" class="music-studio__dock" role="toolbar" aria-label="预览控制栏">
-          <button
-            type="button"
-            class="music-studio__play-btn"
-            :aria-label="isPlaying ? '暂停画面' : '播放预览'"
-            :title="isPlaying ? '暂停画面（Space）' : '播放预览（Space）'"
-            @click="handleTogglePlayback"
-          >
-            <lucide-icon :icon="isPlaying ? 'Pause' : 'Play'" :size="14" aria-hidden="true" />
-          </button>
+              <lyrics-popover
+                v-else-if="activePopover === 'lyrics'"
+                :track-title="liveTrackTitle"
+                :artist="liveArtist"
+                :channel-watermark="liveScene.channelWatermark"
+                :lyric-style="liveScene.lyricStyle"
+                :lyric-scale="liveScene.lyricScale ?? DEFAULT_LYRIC_SCALE"
+                :lyric-offset-sec="liveScene.lyricOffsetSec"
+                :lyrics="liveLyrics"
+                :is-resolving-lyrics="isResolvingLyrics"
+                :lyric-status-message="lyricStatusMessage"
+                @update:track-title="handleUpdateTrackTitle"
+                @update:artist="handleUpdateArtist"
+                @update:channel-watermark="handleUpdateChannelWatermark"
+                @update:lyric-style="handleUpdateLyricStyle"
+                @update:lyric-scale="handleUpdateLyricScale"
+                @update:lyric-offset-sec="handleUpdateLyricOffset"
+                @update:lyrics="handleUpdateLyrics"
+                @auto-match="handleManualAutoMatchLyrics"
+              />
 
-          <button
-            type="button"
-            class="music-studio__icon-btn"
-            :class="{
-              'music-studio__icon-btn--muted': hasRealAudioTrack && isAudioMuted,
-              'music-studio__icon-btn--disabled': !hasRealAudioTrack,
-            }"
-            :disabled="!hasRealAudioTrack"
-            :aria-label="hasRealAudioTrack ? (isAudioMuted ? '取消静音' : '静音') : '导入音频后可调节音量'"
-            :title="hasRealAudioTrack ? (isAudioMuted ? '取消静音' : '静音') : '导入音频后可调节音量'"
-            @click="handleToggleMute"
-          >
-            <lucide-icon :icon="isAudioMuted ? 'VolumeX' : 'Volume2'" :size="15" aria-hidden="true" />
-          </button>
+              <safe-area-popover
+                v-else-if="activePopover === 'safe-area'"
+                :preset="liveScene.safeAreaPreset"
+                @select="handleSelectSafeArea"
+              />
 
-          <div class="music-studio__timeline">
-            <span class="music-studio__timecode">{{ formatTimecode(displayTimeSec) }}</span>
-            <input
-              type="range"
-              class="music-studio__scrubber"
-              aria-label="预览时间轴"
-              :min="clipBounds.trimStartSec"
-              :max="clipBounds.trimEndSec"
-              step="0.05"
-              :value="displayTimeSec"
-              @input="handleScrubTimeline"
-            />
-            <span class="music-studio__timecode">{{ formatTimecode(clipBounds.trimEndSec) }}</span>
+              <tune-popover
+                v-else-if="activePopover === 'tune'"
+                :foreground-mode="liveScene.foregroundMode"
+                :intensity="liveScene.intensity"
+                :speed="liveScene.speed"
+                :palette="liveScene.palette"
+                @update:foreground-mode="handleUpdateForegroundMode"
+                @update:intensity="handleUpdateIntensity"
+                @update:speed="handleUpdateSpeed"
+                @update:palette="handleUpdatePalette"
+                @reset-palette="handleResetPalette"
+              />
+            </base-popover-card>
           </div>
 
-          <span class="music-studio__dock-divider" aria-hidden="true" />
+          <div v-if="hasActiveStoryboard" ref="storyboardRibbonRef" class="music-studio__ribbon-wrap">
+            <storyboard-ribbon
+              :sections="liveStoryboard.sections"
+              :trim-start-sec="clipBounds.trimStartSec"
+              :trim-end-sec="clipBounds.trimEndSec"
+              :current-time-sec="displayTimeSec"
+              :active-section-id="activeStoryboardSectionId"
+              @seek="handleSeekStoryboardSection"
+              @open-control="handleOpenStoryboardControl"
+            />
+          </div>
 
-          <button
-            type="button"
-            class="music-studio__dock-btn"
-            :class="{ 'music-studio__dock-btn--active': activePopover === 'trim' || isTrimActive }"
-            :aria-expanded="activePopover === 'trim'"
-            title="可视化拖拽 PCM 波形裁剪区间与首尾淡入淡出"
-            @click="togglePopover('trim')"
-          >
-            <lucide-icon icon="SlidersHorizontal" :size="14" aria-hidden="true" />
-            <span>{{ trimButtonLabel }}</span>
-          </button>
+          <div ref="dockRef" class="music-studio__dock" role="toolbar" aria-label="预览控制栏">
+            <button
+              type="button"
+              class="music-studio__play-btn"
+              :aria-label="isPlaying ? '暂停画面' : '播放预览'"
+              :title="isPlaying ? '暂停画面（Space）' : '播放预览（Space）'"
+              @click="handleTogglePlayback"
+            >
+              <lucide-icon :icon="isPlaying ? 'Pause' : 'Play'" :size="14" aria-hidden="true" />
+            </button>
 
-          <button
-            type="button"
-            class="music-studio__dock-btn"
-            :class="{
-              'music-studio__dock-btn--active':
-                isAiEnhanceDrawerOpen ||
-                liveAudioFxPreset !== 'off' ||
-                livePostFx.preset !== 'clean' ||
-                liveCover.enabled ||
-                hasActiveStoryboard,
-            }"
-            :aria-expanded="isAiEnhanceDrawerOpen"
-            title="打开右侧 AI 增强控制抽屉（多维声场音效、电影后期、智能封面与整曲分镜）"
-            @click="handleToggleAiEnhanceDrawer"
-          >
-            <lucide-icon icon="Sparkles" :size="14" aria-hidden="true" />
-            <span>AI 增强</span>
-            <span v-if="aiEnhanceDockTag" class="music-studio__pan-tag">{{ aiEnhanceDockTag }}</span>
-          </button>
+            <button
+              type="button"
+              class="music-studio__icon-btn"
+              :class="{
+                'music-studio__icon-btn--muted': hasRealAudioTrack && isAudioMuted,
+                'music-studio__icon-btn--disabled': !hasRealAudioTrack,
+              }"
+              :disabled="!hasRealAudioTrack"
+              :aria-label="hasRealAudioTrack ? (isAudioMuted ? '取消静音' : '静音') : '导入音频后可调节音量'"
+              :title="hasRealAudioTrack ? (isAudioMuted ? '取消静音' : '静音') : '导入音频后可调节音量'"
+              @click="handleToggleMute"
+            >
+              <lucide-icon :icon="isAudioMuted ? 'VolumeX' : 'Volume2'" :size="15" aria-hidden="true" />
+            </button>
 
-          <button
-            type="button"
-            class="music-studio__dock-btn"
-            :class="{ 'music-studio__dock-btn--active': activePopover === 'lyrics' || hasActiveLyrics }"
-            :aria-expanded="activePopover === 'lyrics'"
-            @click="togglePopover('lyrics')"
-          >
-            <lucide-icon icon="FileText" :size="14" aria-hidden="true" />
-            <span>歌词与文案</span>
-          </button>
+            <div class="music-studio__timeline">
+              <span class="music-studio__timecode">{{ formatTimecode(displayTimeSec) }}</span>
+              <base-slider
+                class="music-studio__scrubber"
+                aria-label="预览时间轴"
+                :min="clipBounds.trimStartSec"
+                :max="clipBounds.trimEndSec"
+                :step="0.05"
+                :model-value="displayTimeSec"
+                :readout="formatTimecode(displayTimeSec)"
+                @update:model-value="handleSeekTo"
+              />
+              <span class="music-studio__timecode">{{ formatTimecode(clipBounds.trimEndSec) }}</span>
+            </div>
 
-          <button
-            type="button"
-            class="music-studio__dock-btn"
-            :class="{
-              'music-studio__dock-btn--active': activePopover === 'safe-area' || liveScene.safeAreaPreset !== 'none',
-            }"
-            :aria-expanded="activePopover === 'safe-area'"
-            @click="togglePopover('safe-area')"
-          >
-            <lucide-icon icon="Shield" :size="14" aria-hidden="true" />
-            <span>{{ safeAreaButtonLabel }}</span>
-          </button>
+            <span class="music-studio__dock-divider" aria-hidden="true" />
 
-          <button
-            type="button"
-            class="music-studio__dock-btn"
-            :class="{ 'music-studio__dock-btn--active': activePopover === 'tune' }"
-            :aria-expanded="activePopover === 'tune'"
-            @click="togglePopover('tune')"
-          >
-            <lucide-icon icon="Palette" :size="14" aria-hidden="true" />
-            <span>微调</span>
-          </button>
+            <button
+              type="button"
+              class="music-studio__dock-btn"
+              :class="{ 'music-studio__dock-btn--active': activePopover === 'trim' || isTrimActive }"
+              :aria-expanded="activePopover === 'trim'"
+              title="可视化拖拽 PCM 波形裁剪区间与首尾淡入淡出"
+              @click="togglePopover('trim')"
+            >
+              <lucide-icon icon="SlidersHorizontal" :size="14" aria-hidden="true" />
+              <span>{{ trimButtonLabel }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="music-studio__dock-btn"
+              :class="{
+                'music-studio__dock-btn--active':
+                  isAiEnhanceDrawerOpen ||
+                  liveAudioFxPreset !== 'off' ||
+                  livePostFx.preset !== 'clean' ||
+                  liveCover.enabled ||
+                  hasActiveStoryboard,
+              }"
+              :aria-expanded="isAiEnhanceDrawerOpen"
+              title="打开右侧 AI 增强控制抽屉（多维声场音效、电影后期、智能封面与整曲分镜）"
+              @click="handleToggleAiEnhanceDrawer"
+            >
+              <lucide-icon icon="Sparkles" :size="14" aria-hidden="true" />
+              <span>AI 增强</span>
+              <span v-if="aiEnhanceDockTag" class="music-studio__pan-tag">{{ aiEnhanceDockTag }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="music-studio__dock-btn"
+              :class="{ 'music-studio__dock-btn--active': activePopover === 'lyrics' || hasActiveLyrics }"
+              :aria-expanded="activePopover === 'lyrics'"
+              @click="togglePopover('lyrics')"
+            >
+              <lucide-icon icon="FileText" :size="14" aria-hidden="true" />
+              <span>歌词与文案</span>
+            </button>
+
+            <button
+              type="button"
+              class="music-studio__dock-btn"
+              :class="{
+                'music-studio__dock-btn--active': activePopover === 'safe-area' || liveScene.safeAreaPreset !== 'none',
+              }"
+              :aria-expanded="activePopover === 'safe-area'"
+              @click="togglePopover('safe-area')"
+            >
+              <lucide-icon icon="Shield" :size="14" aria-hidden="true" />
+              <span>{{ safeAreaButtonLabel }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="music-studio__dock-btn"
+              :class="{ 'music-studio__dock-btn--active': activePopover === 'tune' }"
+              :aria-expanded="activePopover === 'tune'"
+              @click="togglePopover('tune')"
+            >
+              <lucide-icon icon="Palette" :size="14" aria-hidden="true" />
+              <span>微调</span>
+            </button>
+          </div>
         </div>
       </section>
     </div>
@@ -439,15 +436,15 @@
       </form>
 
       <template #footer="{ close }">
-        <button type="button" class="music-studio__secondary-btn" @click="close()">取消</button>
-        <button
-          type="button"
+        <base-button variant="secondary" class="music-studio__secondary-btn" @click="close()">取消</base-button>
+        <base-button
+          variant="primary"
           class="music-studio__primary-btn"
           :disabled="isSavingTemplate"
           @click="handleSaveTemplate"
         >
           {{ isSavingTemplate ? '保存中…' : '保存模板' }}
-        </button>
+        </base-button>
       </template>
     </base-dialog>
 
@@ -518,11 +515,13 @@ import type {
   UpdateMusicProjectInput,
 } from '@prism-reel/shared';
 
+import BaseButton from '@/components/base/base-button/index.vue';
+import BaseSegmented from '@/components/base/base-segmented/index.vue';
 import BaseDialog from '@/components/base/base-dialog/index.vue';
+import BasePopoverCard from '@/components/base/base-popover-card/index.vue';
+import BaseSlider from '@/components/base/base-slider/index.vue';
 import CircleLoading from '@/components/base/circle-loading/index.vue';
 import LucideIcon from '@/components/base/lucide-icon/index.vue';
-import { useClickOutside } from '@/composables/use-click-outside';
-import { useEscapeStack } from '@/composables/use-escape-stack';
 import {
   buildRuleBasedStoryboard,
   compressImageToCoverDataUrl,
@@ -545,9 +544,8 @@ import {
   sampleSyntheticAudioFrame,
   WebAudioMusicPlayer,
 } from '@/engine';
-import type { EngineAudioFrame, ForegroundOverlayContext, ShaderTransitionSpec } from '@/engine';
 import { useModelStore, useMusicVisualStore, useSettingsStore } from '@/stores';
-import type { ComposerSubmitPayload } from '@/types';
+import type { ComposerSubmitPayload, EngineAudioFrame, ForegroundOverlayContext, ShaderTransitionSpec } from '@/types';
 import {
   AgentRequestError,
   cancelAgentRequest,
@@ -611,17 +609,28 @@ const bgCanvasRef = useTemplateRef<HTMLCanvasElement>('bgCanvasRef');
 const fgCanvasRef = useTemplateRef<HTMLCanvasElement>('fgCanvasRef');
 const studioAudioInputRef = useTemplateRef<HTMLInputElement>('studioAudioInputRef');
 const dockRef = useTemplateRef<HTMLDivElement>('dockRef');
-const popoverHostRef = useTemplateRef<HTMLDivElement>('popoverHostRef');
 const storyboardRibbonRef = useTemplateRef<HTMLDivElement>('storyboardRibbonRef');
 
 const inspirations = MUSIC_VISUAL_INSPIRATIONS;
-const aspectRatioOptions: readonly AspectRatio[] = ['16:9', '9:16', '1:1'] as const;
+const aspectRatioOptions = [
+  { value: '16:9', label: '16:9' },
+  { value: '9:16', label: '9:16' },
+  { value: '1:1', label: '1:1' },
+] as const;
 const audioInputAccept = MUSIC_AUDIO_ACCEPT_RULES.join(',');
 
 const editableTitle = ref('');
 const isPlaying = ref(false);
 const isWebGLSupported = ref(true);
 const activePopover = ref<ActiveDockPopover>(null);
+
+const DOCK_POPOVER_META = {
+  trim: { title: '波形区间裁剪', subtitle: '拖拽左右手柄或平移选区，预览与导出实时联动循环', width: 640 },
+  lyrics: { title: '歌词与文案', subtitle: '逐字流光扫色 · 真实景深离焦 · 杂志潮流排版', width: 460 },
+  'safe-area': { title: '平台安全区参考线', subtitle: '仅用于预览校对排版，导出 MP4 时自动隐藏', width: 392 },
+  tune: { title: '前景与光影微调', subtitle: '实时驱动 WebGL2 着色器与 HiDPI 前景层', width: 412 },
+};
+const dockPopoverMeta = computed(() => (activePopover.value ? DOCK_POPOVER_META[activePopover.value] : null));
 const isAiEnhanceDrawerOpen = ref(false);
 const isDirectorCollapsed = ref(false);
 const autoCollapsedDirectorForDrawer = ref(false);
@@ -1392,17 +1401,6 @@ const handleSeekTo = (nextSec: number): void => {
   previewTimeSec = audioPlayer.hasLoadedTrack ? audioPlayer.seek(clamped) : clamped;
   displayTimeSec.value = previewTimeSec;
   renderStageAt(previewTimeSec, isPlaying.value);
-};
-
-/**
- * 拖动时间轴滑块时立即确定性跳转到对应时刻并重绘双层画布
- */
-const handleScrubTimeline = (event: Event): void => {
-  const nextSec = Number((event.target as HTMLInputElement | null)?.value);
-  if (!Number.isFinite(nextSec)) {
-    return;
-  }
-  handleSeekTo(nextSec);
 };
 
 /**
@@ -3151,10 +3149,6 @@ const handleWindowKeydown = (event: KeyboardEvent): void => {
   event.preventDefault();
   void handleTogglePlayback();
 };
-
-const isPopoverOpen = computed<boolean>(() => activePopover.value !== null);
-useClickOutside(() => [dockRef.value, popoverHostRef.value, storyboardRibbonRef.value], isPopoverOpen, closePopover);
-useEscapeStack(isPopoverOpen, closePopover);
 
 watch(
   () => isSettingsOpen.value,

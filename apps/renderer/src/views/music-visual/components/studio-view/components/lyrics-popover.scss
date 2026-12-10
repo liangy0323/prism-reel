@@ -2,53 +2,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: min(460px, calc(100vw - 48px));
-  padding: 14px;
-  border: 1px solid var(--card-border-color);
-  border-radius: var(--radius-lg);
-  background: var(--surface-elevated);
-  box-shadow: var(--shadow-popover);
-
-  &__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  &__title-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  &__title {
-    color: var(--text-color);
-    font-size: 0.84rem;
-    font-weight: 600;
-  }
-
-  &__sub {
-    color: var(--text-muted);
-    font-size: 0.72rem;
-  }
-
-  &__close {
-    display: inline-grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-
-    &:hover {
-      background: var(--surface-hover);
-      color: var(--text-color);
-    }
-  }
 
   &__grid {
     display: grid;
@@ -97,7 +50,7 @@
   &__textarea {
     min-height: 98px;
     padding: 8px 10px;
-    font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.74rem;
     line-height: 1.5;
     resize: vertical;
@@ -108,36 +61,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-  }
-
-  &__segmented {
-    display: inline-flex;
-    padding: 2px;
-    border: 1px solid var(--card-border-color);
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
-  }
-
-  &__seg-btn {
-    height: 25px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 0.74rem;
-    font-weight: 500;
-    cursor: pointer;
-
-    &:hover {
-      color: var(--text-color);
-    }
-
-    &--active {
-      background: var(--card-bg-color);
-      color: var(--color-primary);
-      font-weight: 600;
-    }
   }
 
   &__slider-group {
@@ -151,39 +74,6 @@
     }
   }
 
-  &__slider-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  &__slider-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  &__scale-value {
-    min-width: 40px;
-    color: var(--text-color);
-    font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
-    font-size: 0.76rem;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
-
-  &__range {
-    width: 100%;
-    height: 4px;
-    accent-color: var(--color-primary);
-    cursor: pointer;
-
-    &:disabled {
-      cursor: not-allowed;
-    }
-  }
-
   &__offset-group {
     display: inline-flex;
     align-items: center;
@@ -193,31 +83,10 @@
   &__offset-value {
     min-width: 46px;
     color: var(--text-color);
-    font-family: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.76rem;
     font-variant-numeric: tabular-nums;
     text-align: center;
-  }
-
-  &__mini-btn {
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--card-border-color);
-    border-radius: var(--radius-sm);
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    font-size: 0.72rem;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      border-color: var(--border-strong);
-      color: var(--text-color);
-    }
-
-    &:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
   }
 
   &__editor-head {
@@ -231,32 +100,6 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-  }
-
-  &__link-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--color-primary);
-    font-size: 0.73rem;
-    font-weight: 500;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      text-decoration: underline;
-    }
-
-    &:disabled {
-      opacity: 0.7;
-      cursor: wait;
-    }
-
-    &--danger {
-      color: var(--color-danger);
-    }
   }
 
   &__status {

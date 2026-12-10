@@ -1,64 +1,7 @@
 import { DEFAULT_AUDIO_FX_INTENSITY, DEFAULT_SLOWED_PLAYBACK_RATE } from '@prism-reel/shared';
 import type { MusicAudioFxPreset } from '@prism-reel/shared';
 
-/**
- * 脉冲响应混响空间类型
- */
-export type AudioFxImpulseProfile = 'none' | 'hall' | 'arena' | 'dream' | 'room';
-
-/**
- * 完整的多声场音效运行态配置
- */
-export interface AudioFxState {
-  /**
-   * 生效的声场预设
-   */
-  preset: MusicAudioFxPreset;
-
-  /**
-   * 效果强度（0~1）
-   */
-  intensity: number;
-
-  /**
-   * 播放倍速（仅 slowed-reverb 小于 1，其余恒为 1）
-   */
-  playbackRate: number;
-
-  /**
-   * 8D 环绕左右旋转频率（Hz）
-   */
-  panSpeedHz: number;
-
-  /**
-   * 8D 兼容混响干湿基数（0~1）
-   */
-  reverbMix: number;
-}
-
-/**
- * 由纯函数计算得出的各 Web Audio DSP 节点参数快照（零浏览器依赖，可直接单测）
- */
-export interface AudioFxDspParameters {
-  impulseProfile: AudioFxImpulseProfile;
-  bassFilterType: BiquadFilterType;
-  bassFreqHz: number;
-  bassGainDb: number;
-  midFreqHz: number;
-  midQ: number;
-  midGainDb: number;
-  toneFilterType: BiquadFilterType;
-  toneFreqHz: number;
-  toneGainDb: number;
-  dryGain: number;
-  wetGain: number;
-  vinylNoiseGain: number;
-  spatialPanDepth: number;
-  compressorThresholdDb: number;
-  compressorRatio: number;
-  effectivePlaybackRate: number;
-  visualBassBoost: number;
-}
+import type { AudioFxDspParameters, AudioFxImpulseProfile, AudioFxState } from '@/types';
 
 /**
  * 根据声场预设与用户输入计算受限后的有效播放倍速

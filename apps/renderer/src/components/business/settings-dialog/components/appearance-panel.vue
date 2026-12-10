@@ -14,37 +14,37 @@
           <span class="appearance-panel__row-desc">在浅色与深色模式之间切换，桌面端会自动持久化偏好。</span>
         </div>
 
-        <div class="appearance-panel__modes" role="radiogroup" aria-label="界面颜色模式">
-          <button
-            v-for="option in themeOptions"
-            :key="option.mode"
-            type="button"
-            role="radio"
-            class="appearance-panel__mode-card"
-            :class="{ 'appearance-panel__mode-card--active': mode === option.mode }"
-            :aria-checked="mode === option.mode"
-            :disabled="isPending"
-            @click="handleSelectMode(option.mode, $event)"
-          >
-            <span
-              class="appearance-panel__preview"
-              :class="`appearance-panel__preview--${option.mode}`"
-              aria-hidden="true"
-            >
-              <span class="appearance-panel__preview-side">
-                <span class="appearance-panel__preview-dot" />
-                <span class="appearance-panel__preview-bar" />
-                <span class="appearance-panel__preview-bar appearance-panel__preview-bar--short" />
+        <base-segmented
+          class="appearance-panel__modes"
+          label="界面颜色模式"
+          layout="tiles"
+          :options="themeOptions"
+          :model-value="mode"
+          :disabled="isPending"
+          @select="handleSelectMode"
+        >
+          <template #option="{ option }">
+            <span class="appearance-panel__preview-option">
+              <span
+                class="appearance-panel__preview"
+                :class="`appearance-panel__preview--${option.value}`"
+                aria-hidden="true"
+              >
+                <span class="appearance-panel__preview-side">
+                  <span class="appearance-panel__preview-dot" />
+                  <span class="appearance-panel__preview-bar" />
+                  <span class="appearance-panel__preview-bar appearance-panel__preview-bar--short" />
+                </span>
+                <span class="appearance-panel__preview-main">
+                  <span class="appearance-panel__preview-line appearance-panel__preview-line--accent" />
+                  <span class="appearance-panel__preview-line" />
+                  <span class="appearance-panel__preview-line appearance-panel__preview-line--short" />
+                </span>
               </span>
-              <span class="appearance-panel__preview-main">
-                <span class="appearance-panel__preview-line appearance-panel__preview-line--accent" />
-                <span class="appearance-panel__preview-line" />
-                <span class="appearance-panel__preview-line appearance-panel__preview-line--short" />
-              </span>
+              <span class="appearance-panel__mode-name">{{ option.label }}</span>
             </span>
-            <span class="appearance-panel__mode-name">{{ option.label }}</span>
-          </button>
-        </div>
+          </template>
+        </base-segmented>
       </div>
 
       <div v-if="themeError" class="appearance-panel__error" role="status">{{ themeError }}</div>
@@ -77,6 +77,7 @@
 import { computed, ref } from 'vue';
 import type { ThemeMode } from '@prism-reel/shared';
 
+import BaseSegmented from '@/components/base/base-segmented/index.vue';
 import { useTheme } from '@/composables/use-theme';
 
 /**
@@ -86,7 +87,7 @@ interface ThemeModeOption {
   /**
    * 主题模式标识
    */
-  mode: ThemeMode;
+  value: ThemeMode;
 
   /**
    * 卡片下方展示标签
@@ -95,8 +96,8 @@ interface ThemeModeOption {
 }
 
 const themeOptions: readonly ThemeModeOption[] = [
-  { mode: 'light', label: '浅色' },
-  { mode: 'dark', label: '深色' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
 ];
 
 const { mode, isPending, setTheme } = useTheme();
@@ -107,7 +108,7 @@ const activePrimaryLabel = computed(() => (mode.value === 'dark' ? '翠绿 · #4
 /**
  * 切换为指定主题，并将点击事件透传给圆形扩散动效计算圆心
  */
-const handleSelectMode = async (targetMode: ThemeMode, event: MouseEvent): Promise<void> => {
+const handleSelectMode = async (targetMode: ThemeMode, event: MouseEvent | KeyboardEvent): Promise<void> => {
   if (isPending.value || mode.value === targetMode) {
     return;
   }

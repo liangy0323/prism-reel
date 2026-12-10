@@ -1,5 +1,18 @@
 import type { ExportQualityPreset, ExportResolutionPreset } from '@prism-reel/shared';
 
+import type { LucideIconName } from '@/components/base/lucide-icon/icons';
+
+/**
+ * 分段切换器中的可选项。
+ */
+export interface SegmentedOption<Value extends string | number> {
+  value: Value;
+  label: string;
+  description?: string;
+  icon?: LucideIconName;
+  disabled?: boolean;
+}
+
 /**
  * 音乐视效导出弹窗提交的参数载荷
  */

@@ -1,35 +1,20 @@
 <template>
-  <div class="safe-area-popover" role="dialog" aria-label="平台安全区参考线">
-    <div class="safe-area-popover__head">
-      <div class="safe-area-popover__title-group">
-        <span class="safe-area-popover__title">平台安全区参考线</span>
-        <span class="safe-area-popover__sub">仅用于预览校对排版，导出 MP4 时自动隐藏</span>
-      </div>
-      <button type="button" class="safe-area-popover__close" aria-label="关闭安全区面板" @click="emit('close')">
-        <lucide-icon icon="X" :size="14" aria-hidden="true" />
-      </button>
-    </div>
-
-    <div class="safe-area-popover__grid">
-      <button
-        v-for="option in safeAreaOptions"
-        :key="option.value"
-        type="button"
-        class="safe-area-popover__option"
-        :class="{ 'safe-area-popover__option--active': preset === option.value }"
-        @click="emit('select', option.value)"
-      >
-        <span class="safe-area-popover__option-title">{{ option.label }}</span>
-        <span class="safe-area-popover__option-desc">{{ option.description }}</span>
-      </button>
-    </div>
+  <div class="safe-area-popover">
+    <base-segmented
+      label="平台安全区预设"
+      layout="tiles"
+      size="md"
+      :options="safeAreaOptions"
+      :model-value="preset"
+      @update:model-value="emit('select', $event)"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { MusicVisualSafeAreaPreset } from '@prism-reel/shared';
 
-import LucideIcon from '@/components/base/lucide-icon/index.vue';
+import BaseSegmented from '@/components/base/base-segmented/index.vue';
 
 interface SafeAreaOption {
   value: MusicVisualSafeAreaPreset;
@@ -49,11 +34,6 @@ const emit = defineEmits<{
    * 选中新的安全区预设
    */
   select: [preset: MusicVisualSafeAreaPreset];
-
-  /**
-   * 关闭弹层
-   */
-  close: [];
 }>();
 
 const safeAreaOptions: readonly SafeAreaOption[] = [
@@ -79,5 +59,3 @@ const safeAreaOptions: readonly SafeAreaOption[] = [
   },
 ] as const;
 </script>
-
-<style lang="scss" src="./safe-area-popover.scss" scoped></style>

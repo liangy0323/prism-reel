@@ -1,9 +1,7 @@
 /**
- * 弹层默认起始层级
+ * 按打开顺序分配的相对层级，起始高度由主题令牌提供。
  */
-const DEFAULT_INITIAL_Z_INDEX = 2000;
-
-let currentZIndex = DEFAULT_INITIAL_Z_INDEX;
+let currentZIndex = 0;
 
 /**
  * 全局弹层层级管理器
