@@ -12,6 +12,7 @@ import { disposeAudioAnalysisWorker, evaluateStoryboardAtTime, resolveEffectiveC
 import { useModelStore, useMusicVisualStore, useSettingsStore } from '@/stores';
 import { buildAmbientPreviewStyle, formatTimecode } from '../../../utils/format-helpers';
 import { useStudioAudioImport } from './use-studio-audio-import';
+import { useStudioBackgroundAssets } from './use-studio-background-assets';
 import { useStudioExport } from './use-studio-export';
 import { useStudioDraft } from './use-studio-draft';
 import { useStudioDock } from './use-studio-dock';
@@ -122,7 +123,8 @@ export const useMusicStudio = () => {
   const { isTemplateDialogOpen, openTemplateDialog, ...templateView } = useStudioTemplate(
     liveScene,
     liveEnable8D,
-    cloneSceneDraft
+    cloneSceneDraft,
+    (scene) => backgroundAssets.getBackgroundImageForScene(scene)
   );
 
   const playback = useStudioPlayback({
@@ -138,6 +140,7 @@ export const useMusicStudio = () => {
     get loadedCoverImage() {
       return coverStoryboard.loadedCoverImage;
     },
+    getBackgroundImageForScene: (scene) => backgroundAssets.getBackgroundImageForScene(scene),
     liveTrim,
     activeStoryboardSectionId,
     cloneSceneDraft,
@@ -180,6 +183,12 @@ export const useMusicStudio = () => {
     handleUpdateAudioFxIntensity,
     handleUpdateAudioPlaybackRate,
   } = playback;
+
+  const backgroundAssets = useStudioBackgroundAssets({
+    activeProject,
+    liveScene,
+    requestStaticRedraw,
+  });
 
   const coverStoryboard = useStudioCoverStoryboard({
     liveCover,
@@ -270,9 +279,16 @@ export const useMusicStudio = () => {
     importAudioFileToStudio: (file) => importAudioFileToStudio(file),
     loadModels,
     syncCoverImageCache,
+    hasRealAudioTrack,
+    projectImageAssets: backgroundAssets.projectImageAssets,
+    getBackgroundImageForScene: (scene) => backgroundAssets.getBackgroundImageForScene(scene),
+    importImageAttachmentToProject: backgroundAssets.importImageAttachmentToProject,
+    syncBackgroundImageCache: backgroundAssets.syncBackgroundImageCache,
   });
   const {
     directorMessages,
+    messageImageSuggestions,
+    applyingSuggestionId,
     activeVersionId,
     isDirectorGenerating,
     directorStreamingStatus,
@@ -284,6 +300,7 @@ export const useMusicStudio = () => {
     resolveReadyModelProfile,
     buildAgentAudioContext,
     handleDirectorSubmit,
+    handleApplySuggestedImage,
     handleStopDirector,
     handleRestoreVersion,
     handleClearDirectorHistory,
@@ -502,6 +519,7 @@ export const useMusicStudio = () => {
     liveEnable8D,
     liveLyrics,
     activeVersionId,
+    getBackgroundImageForScene: (scene) => backgroundAssets.getBackgroundImageForScene(scene),
     hasActiveLyrics,
     hasActiveStoryboard,
     activeStoryboardSection,
@@ -570,6 +588,7 @@ export const useMusicStudio = () => {
       director.resetDirectorSession();
       hydrateDraftFromProject(project);
       void hydrateAudioForProject(project);
+      const assetsReady = backgroundAssets.hydrateBackgroundAssetsForProject(project);
       const historyReady = loadDirectorHistoryForProject(project.id);
       void nextTick(async () => {
         if (!playback.stageEngine) {
@@ -581,14 +600,14 @@ export const useMusicStudio = () => {
         if (!pendingPrompt) {
           return;
         }
-        await historyReady;
+        await Promise.all([historyReady, assetsReady]);
         if (activeProject.value?.id !== project.id) {
           return;
         }
         void handleDirectorSubmit({
           prompt: pendingPrompt.prompt,
           modelId: pendingPrompt.modelId,
-          attachments: [],
+          attachments: pendingPrompt.attachments ?? [],
         });
       });
     },
@@ -609,6 +628,7 @@ export const useMusicStudio = () => {
     coverStoryboard.storyboardPlanSeq += 1;
     coverStoryboard.loadedCoverImage = null;
     coverStoryboard.loadedCoverDataUrl = '';
+    backgroundAssets.disposeBackgroundAssets();
     audioPlayer.dispose();
     disposeAudioAnalysisWorker();
     playback.stageEngine?.dispose();
@@ -636,6 +656,8 @@ export const useMusicStudio = () => {
     directorErrorMessage,
     directorErrorNeedsModelConfig,
     directorMessages,
+    messageImageSuggestions,
+    applyingSuggestionId,
     directorStreamingReasoning,
     directorStreamingStatus,
     directorStreamingText,
@@ -650,6 +672,7 @@ export const useMusicStudio = () => {
     handleCommitTrim,
     handleCycleStoryboardTransition,
     handleDirectorSubmit,
+    handleApplySuggestedImage,
     handleDisableCover,
     handleDisableStoryboard,
     handleEnableSmartCover,

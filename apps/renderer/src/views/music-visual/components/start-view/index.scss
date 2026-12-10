@@ -51,32 +51,6 @@
     background: var(--surface-subtle);
   }
 
-  &__chip {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 10px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background-color var(--transition-fast),
-      border-color var(--transition-fast),
-      color var(--transition-fast);
-
-    &:hover {
-      border-color: var(--card-border-color);
-      background: var(--surface-hover);
-      color: var(--text-color);
-    }
-  }
-
   &__error {
     display: inline-flex;
     align-items: center;

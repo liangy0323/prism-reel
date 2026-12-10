@@ -106,6 +106,7 @@ const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
       replyText: message.replyText,
       patch: message.patch,
       modelName: message.modelName,
+      ...(message.suggestedImageQuery ? { suggestedImageQuery: message.suggestedImageQuery } : {}),
     };
     entry.handlers.onResult?.(entry.result);
     return;
@@ -118,6 +119,7 @@ const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
       replyText: entry.result.replyText,
       patch: entry.result.patch,
       modelName: entry.result.modelName,
+      ...(entry.result.suggestedImageQuery ? { suggestedImageQuery: entry.result.suggestedImageQuery } : {}),
     });
     return;
   }

@@ -32,6 +32,14 @@ const cloneScene = (scene?: Partial<MusicVisualScene>): MusicVisualScene => ({
     ...DEFAULT_MUSIC_VISUAL_SCENE.palette,
     ...scene?.palette,
   },
+  ...(scene?.backgroundImage
+    ? {
+        backgroundImage: {
+          ...scene.backgroundImage,
+          ...(scene.backgroundImage.attribution ? { attribution: { ...scene.backgroundImage.attribution } } : {}),
+        },
+      }
+    : {}),
 });
 
 /**
@@ -343,12 +351,15 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
    */
   const stagePendingDirectorPrompt = (payload: PendingDirectorPrompt | null): void => {
     const trimmed = payload?.prompt.trim() ?? '';
-    pendingDirectorPrompt.value = trimmed
-      ? {
-          prompt: trimmed,
-          modelId: payload?.modelId ?? null,
-        }
-      : null;
+    const attachments = payload?.attachments ? [...payload.attachments] : [];
+    pendingDirectorPrompt.value =
+      trimmed || attachments.length > 0
+        ? {
+            prompt: trimmed,
+            modelId: payload?.modelId ?? null,
+            ...(attachments.length > 0 ? { attachments } : {}),
+          }
+        : null;
   };
 
   /**

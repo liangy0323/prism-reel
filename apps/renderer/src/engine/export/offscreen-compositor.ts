@@ -92,7 +92,7 @@ export class OffscreenMusicCompositor {
       throw new Error('GPU YUV420p 离屏合成管线不可用。');
     }
 
-    // 1. 在 GPU 离屏纹理渲染背景（零默认画布拷贝）
+    // 1. 在 GPU 离屏纹理渲染背景（零默认画布拷贝，完整支持内置图片背景纹理与双着色器转场）
     const bgTex = this.bgRenderer.renderFrameToTexture(
       scene,
       timeSec,
@@ -100,7 +100,8 @@ export class OffscreenMusicCompositor {
       dims.width,
       dims.height,
       transition,
-      bgScale
+      bgScale,
+      overlay.backgroundImage ?? null
     );
     if (!bgTex) {
       throw new Error('WebGL2 背景离屏纹理渲染失败。');
@@ -170,7 +171,15 @@ export class OffscreenMusicCompositor {
       this.compositeCanvas.height = dims.height;
     }
 
-    this.bgRenderer.renderFrame(scene, timeSec, audioFrame, dims.width, dims.height, transition, overlay.coverImage);
+    this.bgRenderer.renderFrame(
+      scene,
+      timeSec,
+      audioFrame,
+      dims.width,
+      dims.height,
+      transition,
+      overlay.backgroundImage ?? null
+    );
     this.fgRenderer.renderFrame(
       timeSec,
       audioFrame,

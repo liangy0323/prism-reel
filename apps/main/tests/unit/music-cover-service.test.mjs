@@ -10,7 +10,9 @@ const {
   buildMoodSearchQuery,
   detectImageMime,
   extractEmbeddedCoverFromBuffer,
+  normalizeAllowedCcLicense,
   resolveMusicCover,
+  searchMusicCover,
 } = require('../../dist/core/music-cover-service.js');
 const { parseCoverPlacementAdvice } = require('../../dist/agent/modules/director-prompt.js');
 
@@ -49,10 +51,7 @@ describe('主进程 4 级零 Key 智能封面解析服务（music-cover-service�
   it('能按文件魔数精准识别 JPEG / PNG / WebP 并拦截非位图伪装载荷', () => {
     assert.equal(detectImageMime(SAMPLE_PNG_BYTES), 'image/png');
     assert.equal(detectImageMime(SAMPLE_JPEG_BYTES), 'image/jpeg');
-    assert.equal(
-      detectImageMime(Buffer.from('RIFF\x24\x00\x00\x00WEBPVP8 ', 'latin1')),
-      'image/webp'
-    );
+    assert.equal(detectImageMime(Buffer.from('RIFF\x24\x00\x00\x00WEBPVP8 ', 'latin1')), 'image/webp');
     assert.equal(detectImageMime(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), null);
     assert.equal(detectImageMime(Buffer.from('<html>not image</html>')), null);
   });
@@ -171,5 +170,168 @@ describe('主进程 4 级零 Key 智能封面解析服务（music-cover-service�
     assert.equal(advice.placement.anchor, 'top-left');
     assert.equal(advice.advisor, 'ai-director');
     assert.equal(advice.moodQuery, 'cosmic nebula minimal');
+  });
+
+  it('P2 许可筛选与图源区分：过滤 BY-NC、ND、Fair use 与缺失许可条目，并保留真实图源、作者、许可与原始页面', async () => {
+    assert.equal(normalizeAllowedCcLicense('cc0', '1.0'), 'CC0 1.0');
+    assert.equal(normalizeAllowedCcLicense('Public domain'), 'PDM');
+    assert.equal(normalizeAllowedCcLicense('CC BY-SA 4.0'), 'CC BY-SA 4.0');
+    assert.equal(normalizeAllowedCcLicense('Creative Commons Attribution 4.0 International'), 'CC BY 4.0');
+    assert.equal(normalizeAllowedCcLicense('Creative Commons Attribution-ShareAlike 3.0 Unported'), 'CC BY-SA 3.0');
+    assert.equal(normalizeAllowedCcLicense('by', '4.0'), 'CC BY 4.0');
+    assert.equal(normalizeAllowedCcLicense('by-nc'), null);
+    assert.equal(normalizeAllowedCcLicense('CC BY-NC-SA 4.0'), null);
+    assert.equal(normalizeAllowedCcLicense('by-nd'), null);
+    assert.equal(normalizeAllowedCcLicense('Fair use'), null);
+    assert.equal(normalizeAllowedCcLicense('Reuse by permission only'), null);
+    assert.equal(normalizeAllowedCcLicense('CC BY 4.0 NonCommercial'), null);
+    assert.equal(normalizeAllowedCcLicense('CC0 only with separate permission'), null);
+    assert.equal(normalizeAllowedCcLicense('Public domain status disputed'), null);
+    assert.equal(normalizeAllowedCcLicense('by', 'NC 4.0'), null);
+    assert.equal(normalizeAllowedCcLicense(''), null);
+    assert.equal(normalizeAllowedCcLicense(undefined), null);
+
+    // 模拟 Openverse（含 BY-NC、缺失许可、CC0）与 Wikimedia Commons（含 CC BY-SA 4.0、Fair use、缺失许可）
+    const fakePng = Buffer.concat([SAMPLE_PNG_BYTES, Buffer.alloc(64)]);
+    const mockFetcher = async (url) => {
+      if (url.startsWith('https://api.openverse.org/')) {
+        assert.ok(url.includes('license_type=commercial%2Cmodification'));
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 'ov-nc',
+                title: 'Non-Commercial Night',
+                thumbnail: 'https://img.example.test/ov-nc.png',
+                foreign_landing_url: 'https://openverse.org/image/ov-nc',
+                creator: 'Alice NC',
+                license: 'by-nc',
+                license_version: '4.0',
+                width: 1280,
+                height: 720,
+              },
+              {
+                id: 'ov-nc-long',
+                title: 'NonCommercial Label',
+                thumbnail: 'https://img.example.test/ov-nc-long.png',
+                license: 'CC BY 4.0 NonCommercial',
+                width: 1280,
+                height: 720,
+              },
+              {
+                id: 'ov-missing',
+                title: 'Missing License',
+                thumbnail: 'https://img.example.test/ov-missing.png',
+                creator: 'Unknown',
+                width: 1280,
+                height: 720,
+              },
+              {
+                id: 'ov-cc0',
+                title: 'Neon City Rain',
+                thumbnail: 'https://img.example.test/ov-cc0.png',
+                foreign_landing_url: 'https://openverse.org/image/ov-cc0',
+                creator: 'Bob CC0',
+                license: 'cc0',
+                license_version: '1.0',
+                width: 1600,
+                height: 900,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.startsWith('https://commons.wikimedia.org/')) {
+        return new Response(
+          JSON.stringify({
+            query: {
+              pages: {
+                101: {
+                  pageid: 101,
+                  title: 'File:Chicago Rain Night.jpg',
+                  imageinfo: [
+                    {
+                      thumburl: 'https://img.example.test/wm-bysa.png',
+                      descriptionurl: 'https://commons.wikimedia.org/wiki/File:Chicago_Rain_Night.jpg',
+                      mime: 'image/png',
+                      width: 1920,
+                      height: 1080,
+                      extmetadata: {
+                        Artist: { value: '<a href="#">Daniel Powell</a>' },
+                        LicenseShortName: { value: 'CC BY-SA 4.0' },
+                      },
+                    },
+                  ],
+                },
+                102: {
+                  pageid: 102,
+                  title: 'File:FairUsePoster.png',
+                  imageinfo: [
+                    {
+                      thumburl: 'https://img.example.test/wm-fairuse.png',
+                      mime: 'image/png',
+                      width: 1200,
+                      height: 800,
+                      extmetadata: {
+                        Artist: { value: 'Studio' },
+                        LicenseShortName: { value: 'Fair use' },
+                      },
+                    },
+                  ],
+                },
+                103: {
+                  pageid: 103,
+                  title: 'File:NoLicense.png',
+                  imageinfo: [
+                    {
+                      thumburl: 'https://img.example.test/wm-none.png',
+                      mime: 'image/png',
+                      width: 1200,
+                      height: 800,
+                      extmetadata: { Artist: { value: 'Nobody' } },
+                    },
+                  ],
+                },
+                104: {
+                  pageid: 104,
+                  title: 'File:PermissionOnly.png',
+                  imageinfo: [
+                    {
+                      thumburl: 'https://img.example.test/wm-permission.png',
+                      mime: 'image/png',
+                      width: 1200,
+                      height: 800,
+                      extmetadata: { LicenseShortName: { value: 'Reuse by permission only' } },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(fakePng, { status: 200, headers: { 'Content-Type': 'image/png' } });
+    };
+
+    const result = await searchMusicCover({ query: 'midnight city rain', limit: 4 }, { fetcher: mockFetcher });
+    assert.equal(result.candidates.length, 2);
+
+    const openverseItem = result.candidates.find((c) => c.id === 'openverse-ov-cc0');
+    assert.ok(openverseItem);
+    assert.equal(openverseItem.source, 'openverse');
+    assert.equal(openverseItem.creator, 'Bob CC0');
+    assert.equal(openverseItem.license, 'CC0 1.0');
+    assert.equal(openverseItem.sourcePageUrl, 'https://openverse.org/image/ov-cc0');
+
+    const wikimediaItem = result.candidates.find((c) => c.id === 'wikimedia-101');
+    assert.ok(wikimediaItem);
+    assert.equal(wikimediaItem.source, 'wikimedia');
+    assert.equal(wikimediaItem.creator, 'Daniel Powell');
+    assert.equal(wikimediaItem.license, 'CC BY-SA 4.0');
+    assert.equal(wikimediaItem.sourcePageUrl, 'https://commons.wikimedia.org/wiki/File:Chicago_Rain_Night.jpg');
   });
 });

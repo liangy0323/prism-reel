@@ -299,6 +299,7 @@ export const useStudioAudioImport = (deps: UseStudioAudioImportDeps) => {
     const attachment: ComposerAttachment = {
       id: `studio-audio-${Date.now()}`,
       name: file.name,
+      kind: 'audio',
       size: file.size,
       mimeType: file.type,
       localPath,

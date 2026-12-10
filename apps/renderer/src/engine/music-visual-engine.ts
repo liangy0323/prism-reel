@@ -81,7 +81,7 @@ export class MusicVisualEngine {
       size.bgWidth,
       size.bgHeight,
       transition,
-      overlay.coverImage
+      overlay.backgroundImage ?? null
     );
     const fgRendered = this.fgRenderer.renderFrame(
       timeSec,

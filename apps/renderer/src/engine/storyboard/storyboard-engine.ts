@@ -86,7 +86,8 @@ export const buildRuleBasedStoryboard = (
   baseScene: MusicVisualScene,
   detectedSections: readonly DetectedAudioSection[]
 ): MusicVisualStoryboard => {
-  const baseBuiltin: BuiltinMusicShaderId = baseScene.shaderId === 'custom' ? 'prism-aurora' : baseScene.shaderId;
+  const baseBuiltin: BuiltinMusicShaderId =
+    baseScene.shaderId === 'custom' || baseScene.shaderId === 'image-backdrop' ? 'prism-aurora' : baseScene.shaderId;
   const pickPalette = (shaderId: BuiltinMusicShaderId): Partial<ThemePalette> => {
     const matched = INSPIRATION_PALETTE_MAP.get(shaderId);
     return matched ? { ...matched } : { ...baseScene.palette };

@@ -208,6 +208,31 @@ export interface SelectOption {
 }
 
 /**
+ * 通用创作输入框识别出的附件语义类别
+ */
+export type ComposerAttachmentKind = 'audio' | 'image' | 'video' | 'other';
+
+/**
+ * 通用创作输入框从粘贴文本中探测到的本机图片路径候选
+ */
+export interface DetectedLocalImagePath {
+  /**
+   * 原文本中的完整匹配片段（含首尾引号）
+   */
+  rawMatch: string;
+
+  /**
+   * 去除引号并规整后的磁盘绝对路径
+   */
+  normalizedPath: string;
+
+  /**
+   * 仅展示给用户的纯文件名（不含上级目录）
+   */
+  fileName: string;
+}
+
+/**
  * 通用创作输入框附加的本地文件项
  */
 export interface ComposerAttachment {
@@ -222,7 +247,12 @@ export interface ComposerAttachment {
   name: string;
 
   /**
-   * 文件字节大小
+   * 附件语义分类（音频 / 图片 / 视频 / 其他）
+   */
+  kind: ComposerAttachmentKind;
+
+  /**
+   * 文件字节大小（显式确认的本地路径附件尚未读盘时为 0）
    */
   size: number;
 
@@ -232,14 +262,14 @@ export interface ComposerAttachment {
   mimeType: string;
 
   /**
-   * Electron 桌面端通过 webUtils 解析出的本地磁盘绝对路径（Web 预览态为空）
+   * Electron 桌面端通过 webUtils 解析或用户显式确认的本地磁盘绝对路径（Web 预览态为空）
    */
   localPath: string | null;
 
   /**
-   * 原始浏览器 File 对象，供上层按需解码或预览
+   * 原始浏览器 File 对象；由用户点击「导入这张图」确认的路径附件在读盘前为 null
    */
-  file: File;
+  file: File | null;
 }
 
 /**

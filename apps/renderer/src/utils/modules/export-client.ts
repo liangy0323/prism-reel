@@ -3,6 +3,7 @@ import type { ExportAudioOptions } from '@prism-reel/shared';
 import {
   computeAudioFxDspParameters,
   evaluateStoryboardAtTime,
+  loadImageFromBytes,
   loadImageFromDataUrl,
   OffscreenMusicCompositor,
   renderOfflineMusicAudioWav,
@@ -139,9 +140,33 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
       ? (options.overlay.coverImage ??
         (options.scene.cover.dataUrl ? await loadImageFromDataUrl(options.scene.cover.dataUrl) : null))
       : null;
+
+    let resolvedBackgroundImage =
+      options.scene.shaderId === 'image-backdrop' ? (options.overlay.backgroundImage ?? null) : null;
+    if (
+      options.scene.shaderId === 'image-backdrop' &&
+      !resolvedBackgroundImage &&
+      options.projectId &&
+      options.scene.backgroundImage?.assetId
+    ) {
+      const api = window.electronAPI?.musicVisual;
+      if (api?.readImageAsset) {
+        const binary = await api.readImageAsset({
+          projectId: options.projectId,
+          assetId: options.scene.backgroundImage.assetId,
+        });
+        resolvedBackgroundImage = await loadImageFromBytes(binary.data, binary.mimeType);
+      }
+    }
+
+    if (options.scene.shaderId === 'image-backdrop' && !resolvedBackgroundImage) {
+      throw new Error('未能加载当前场景绑定的背景图片素材，请重新打开项目或重新导入该图片后再导出。');
+    }
+
     return {
       ...options.overlay,
       coverImage: resolvedCoverImage,
+      backgroundImage: resolvedBackgroundImage,
     };
   };
 

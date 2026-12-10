@@ -65,6 +65,7 @@
     <template #director="{ panelClass }">
       <director-panel
         :class="panelClass"
+        :project-id="activeProject.id"
         :current-shader-id="liveScene.shaderId"
         :has-audio-meta="Boolean(activeProject.audio)"
         :audio-title="activeProject.audio ? liveTrackTitle || activeProject.audio.trackTitle : '尚未导入本地音频'"
@@ -72,6 +73,8 @@
         :is-analyzing-audio="isAnalyzingAudio"
         :has-audio-error="Boolean(audioAnalysisError)"
         :messages="directorMessages"
+        :image-suggestions="messageImageSuggestions"
+        :applying-suggestion-id="applyingSuggestionId"
         :active-version-id="activeVersionId"
         :is-generating="isDirectorGenerating"
         :streaming-status="directorStreamingStatus"
@@ -86,6 +89,7 @@
         @select-preset="handleSwitchShaderPreset"
         @request-audio-pick="handleTriggerAudioPick"
         @submit="handleDirectorSubmit"
+        @apply-suggested-image="handleApplySuggestedImage"
         @stop="handleStopDirector"
         @restore-version="handleRestoreVersion"
         @clear-history="handleClearDirectorHistory"
@@ -517,6 +521,8 @@ const {
   directorErrorMessage,
   directorErrorNeedsModelConfig,
   directorMessages,
+  messageImageSuggestions,
+  applyingSuggestionId,
   directorStreamingReasoning,
   directorStreamingStatus,
   directorStreamingText,
@@ -542,6 +548,7 @@ const {
   handleCommitTrim,
   handleCycleStoryboardTransition,
   handleDirectorSubmit,
+  handleApplySuggestedImage,
   handleDisableCover,
   handleDisableStoryboard,
   handleEnableSmartCover,

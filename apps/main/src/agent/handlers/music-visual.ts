@@ -29,6 +29,7 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
     let insideFence = false;
     let announcedSceneJson = false;
     let announcedGlsl = false;
+    let announcedImageSearch = false;
 
     return (chunk: string): void => {
       accumulated += chunk;
@@ -67,6 +68,13 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
           type: 'status',
           requestId,
           message: '正在编写自定义 WebGL2 GLSL 300 es 着色器…',
+        });
+      } else if (!announcedImageSearch && /```image-search/i.test(accumulated)) {
+        announcedImageSearch = true;
+        port.postMessage({
+          type: 'status',
+          requestId,
+          message: '正在整理适合当前曲目的意境配图关键词…',
         });
       } else if (!announcedSceneJson && /```(?:scene-json|json)/i.test(accumulated)) {
         announcedSceneJson = true;
@@ -139,7 +147,13 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
           ...recentHistory,
           {
             role: 'user',
-            content: buildMusicDirectorUserPrompt(message.prompt, message.currentScene, message.audioContext),
+            content: buildMusicDirectorUserPrompt(
+              message.prompt,
+              message.currentScene,
+              message.audioContext,
+              message.projectAssets,
+              message.attachedImageAssetIds
+            ),
           },
         ];
       }
@@ -171,6 +185,7 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
         replyText: parsed.replyText,
         patch: parsed.patch,
         modelName: credentials.name,
+        ...(parsed.suggestedImageQuery ? { suggestedImageQuery: parsed.suggestedImageQuery } : {}),
       });
       port.postMessage({
         type: 'done',

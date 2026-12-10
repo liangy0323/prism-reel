@@ -102,7 +102,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
 
     await commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300, inputs.getBackgroundImageForScene(nextScene)),
     });
   };
 
@@ -134,7 +134,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
 
     await commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300, inputs.getBackgroundImageForScene(nextScene)),
     });
   };
 
@@ -151,7 +151,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
     requestStaticRedraw();
     void commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300, inputs.getBackgroundImageForScene(nextScene)),
     });
   };
 
@@ -172,7 +172,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
     requestStaticRedraw();
     scheduleDebouncedSave({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300, inputs.getBackgroundImageForScene(nextScene)),
     });
   };
 
@@ -355,7 +355,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
     requestStaticRedraw();
     scheduleDebouncedSave({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300, inputs.getBackgroundImageForScene(nextScene)),
     });
   };
 
@@ -373,7 +373,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
     requestStaticRedraw();
     void commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300, inputs.getBackgroundImageForScene(nextScene)),
     });
   };
 

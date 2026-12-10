@@ -1,3 +1,4 @@
+import { DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS } from '@prism-reel/shared';
 import type { MusicVisualScene } from '@prism-reel/shared';
 
 import type {
@@ -10,6 +11,7 @@ import type {
 } from '@/types';
 
 import { hexToRgb01 } from './color';
+import { IMAGE_BACKDROP_FRAGMENT_SHADER } from './image-backdrop-shader';
 import { computeTransitionBlend, isPostFxActive, POST_FX_FRAGMENT_SHADER, resolvePostFxConfig } from './post-fx';
 import { BUILTIN_FRAGMENT_SHADERS, FULLSCREEN_VERTEX_SHADER } from './shaders';
 
@@ -45,6 +47,14 @@ export class WebGLShaderRenderer {
   private targetA: OffscreenRenderTarget | null = null;
   private targetB: OffscreenRenderTarget | null = null;
   private targetOut: OffscreenRenderTarget | null = null;
+  private bgImageTexture: WebGLTexture | null = null;
+  private bgImageSource: TexImageSource | null = null;
+  private bgImageWidth = 0;
+  private bgImageHeight = 0;
+  private fromBgImageTexture: WebGLTexture | null = null;
+  private fromBgImageSource: TexImageSource | null = null;
+  private fromBgImageWidth = 0;
+  private fromBgImageHeight = 0;
   private isDisposed = false;
 
   /**
@@ -164,13 +174,18 @@ export class WebGLShaderRenderer {
       uC1: gl.getUniformLocation(program, 'uC1'),
       uC2: gl.getUniformLocation(program, 'uC2'),
       uCoverTex: gl.getUniformLocation(program, 'uCoverTex'),
+      uBgImageTex: gl.getUniformLocation(program, 'uBgImageTex'),
+      uBgImageSize: gl.getUniformLocation(program, 'uBgImageSize'),
+      uBgImageLayout: gl.getUniformLocation(program, 'uBgImageLayout'),
+      uBgImageMotion: gl.getUniformLocation(program, 'uBgImageMotion'),
+      uBgImageParallax: gl.getUniformLocation(program, 'uBgImageParallax'),
     });
 
     return { ok: true };
   }
 
   /**
-   * 确定性绘制单帧 WebGL2 背景画面（支持 2-Pass FBO 电影后期与双着色器交叉溶解转场）
+   * 确定性绘制单帧 WebGL2 背景画面（支持内置图片背景、2-Pass FBO 电影后期与双着色器交叉溶解转场）
    *
    * @param scene 当前目标场景配置
    * @param timeSec 确定性时间（秒）
@@ -178,6 +193,7 @@ export class WebGLShaderRenderer {
    * @param width 目标像素宽度
    * @param height 目标像素高度
    * @param transition 可选双着色器转场参数
+   * @param backgroundImage 可选已解码的本地背景图片位图源
    */
   public renderFrame(
     scene: MusicVisualScene,
@@ -186,7 +202,7 @@ export class WebGLShaderRenderer {
     width: number,
     height: number,
     transition?: ShaderTransitionSpec | null,
-    _coverImage?: TexImageSource | null
+    backgroundImage?: TexImageSource | null
   ): boolean {
     const gl = this.gl;
     if (!gl || this.isDisposed || width <= 0 || height <= 0) {
@@ -198,7 +214,18 @@ export class WebGLShaderRenderer {
       this.canvas.height = height;
     }
 
-    return this.renderSceneToFramebuffer(gl, null, scene, timeSec, audio, width, height, transition);
+    return this.renderSceneToFramebuffer(
+      gl,
+      null,
+      scene,
+      timeSec,
+      audio,
+      width,
+      height,
+      transition,
+      1,
+      backgroundImage
+    );
   }
 
   /**
@@ -211,7 +238,8 @@ export class WebGLShaderRenderer {
     width: number,
     height: number,
     transition?: ShaderTransitionSpec | null,
-    bgScale = 1
+    bgScale = 1,
+    backgroundImage?: TexImageSource | null
   ): WebGLTexture | null {
     const gl = this.gl;
     if (!gl || this.isDisposed || width <= 0 || height <= 0) {
@@ -227,9 +255,12 @@ export class WebGLShaderRenderer {
       Boolean(transition!.fromScene);
     const needsPostPass = hasTransition || isPostFxActive(postFx);
 
-    // 无后期直通路径时直接以 bgScale 渲染背景纹理（由下游 YUV 着色器双线性放大，前景文字/封面仍保持 100% 原生分辨率）
-    const outW = needsPostPass ? width : Math.max(320, Math.round((width * safeScale) / 2) * 2);
-    const outH = needsPostPass ? height : Math.max(180, Math.round((height * safeScale) / 2) * 2);
+    // 图片背景模式强制保持全分辨率清晰度，避免照片细节因背景降采样变糊。
+    const effectiveScale = scene.shaderId === 'image-backdrop' ? 1 : safeScale;
+
+    // 无后期直通路径时直接以 effectiveScale 渲染背景纹理（前景文字/封面仍保持 100% 原生分辨率）
+    const outW = needsPostPass ? width : Math.max(320, Math.round((width * effectiveScale) / 2) * 2);
+    const outH = needsPostPass ? height : Math.max(180, Math.round((height * effectiveScale) / 2) * 2);
 
     const outTarget = this.ensureRenderTarget(gl, 'out', outW, outH);
     if (!outTarget) {
@@ -245,13 +276,14 @@ export class WebGLShaderRenderer {
       outW,
       outH,
       transition,
-      safeScale
+      effectiveScale,
+      backgroundImage
     );
     return ok ? outTarget.texture : null;
   }
 
   /**
-   * 将当前场景（含可选双着色器转场与 2-Pass 电影后期）绘制到目标帧缓冲（默认画布或离屏纹理 FBO）
+   * 将当前场景（含可选内置图片背景、双着色器转场与 2-Pass 电影后期）绘制到目标帧缓冲（默认画布或离屏纹理 FBO）
    */
   private renderSceneToFramebuffer(
     gl: WebGL2RenderingContext,
@@ -262,9 +294,12 @@ export class WebGLShaderRenderer {
     width: number,
     height: number,
     transition?: ShaderTransitionSpec | null,
-    bgScale = 1
+    bgScale = 1,
+    backgroundImage?: TexImageSource | null
   ): boolean {
-    const compiledTo = this.resolveProgram(scene, 'custom');
+    const targetBgSource = scene.shaderId === 'image-backdrop' ? (backgroundImage ?? null) : null;
+    const targetBgSlot = this.syncBackgroundImageSlot(gl, 'main', targetBgSource);
+    const compiledTo = this.resolveProgram(scene, 'custom', targetBgSlot !== null);
     if (!compiledTo) {
       return false;
     }
@@ -280,11 +315,11 @@ export class WebGLShaderRenderer {
     // 快速直通路径：纯净原画且无转场时跳过中间 FBO，保持最低 GPU 负载
     if (!needsPostPass) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
-      this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, width, height);
+      this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, width, height, targetBgSlot);
       return true;
     }
 
-    const safeScale = Math.min(1, Math.max(0.5, bgScale));
+    const safeScale = scene.shaderId === 'image-backdrop' ? 1 : Math.min(1, Math.max(0.5, bgScale));
     const pass1W = Math.max(320, Math.round((width * safeScale) / 2) * 2);
     const pass1H = Math.max(180, Math.round((height * safeScale) / 2) * 2);
 
@@ -293,7 +328,7 @@ export class WebGLShaderRenderer {
     if (!postProg || !fboA) {
       // 极端驱动不支持 FBO 时安全降级为单 Pass 直出，确保绝不黑屏
       gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
-      this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, width, height);
+      this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, width, height, targetBgSlot);
       return true;
     }
 
@@ -303,16 +338,25 @@ export class WebGLShaderRenderer {
     let activeTexB: WebGLTexture = fboA.texture;
 
     if (hasTransition && transition) {
-      const compiledFrom = this.resolveProgram(transition.fromScene, 'custom-from');
+      const fromBgSource =
+        transition.fromScene.shaderId === 'image-backdrop'
+          ? (transition.fromBackgroundImage ??
+            (transition.fromScene.backgroundImage?.assetId &&
+            transition.fromScene.backgroundImage.assetId === scene.backgroundImage?.assetId
+              ? targetBgSource
+              : null))
+          : null;
+      const fromBgSlot = this.syncBackgroundImageSlot(gl, 'from', fromBgSource);
+      const compiledFrom = this.resolveProgram(transition.fromScene, 'custom-from', fromBgSlot !== null);
       const fboB = compiledFrom ? this.ensureRenderTarget(gl, 'b', pass1W, pass1H) : null;
       if (compiledFrom && fboB) {
         // Pass 1A：将转场前场景渲染至 FBO_A
         gl.bindFramebuffer(gl.FRAMEBUFFER, fboA.framebuffer);
-        this.drawSceneProgram(gl, compiledFrom, transition.fromScene, timeSec, audio, pass1W, pass1H);
+        this.drawSceneProgram(gl, compiledFrom, transition.fromScene, timeSec, audio, pass1W, pass1H, fromBgSlot);
 
         // Pass 1B：将目标场景渲染至 FBO_B
         gl.bindFramebuffer(gl.FRAMEBUFFER, fboB.framebuffer);
-        this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, pass1W, pass1H);
+        this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, pass1W, pass1H, targetBgSlot);
 
         const blend = computeTransitionBlend(transition.progress, transition.style);
         mixWeight = blend.mixWeight;
@@ -321,12 +365,12 @@ export class WebGLShaderRenderer {
         activeTexB = fboB.texture;
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, fboA.framebuffer);
-        this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, pass1W, pass1H);
+        this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, pass1W, pass1H, targetBgSlot);
       }
     } else {
       // 单场景 Pass 1：渲染至离屏 FBO_A
       gl.bindFramebuffer(gl.FRAMEBUFFER, fboA.framebuffer);
-      this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, pass1W, pass1H);
+      this.drawSceneProgram(gl, compiledTo, scene, timeSec, audio, pass1W, pass1H, targetBgSlot);
     }
 
     // Pass 2：绑定目标帧缓冲，统一施加虚拟镜头、8D 视差、强拍色散、HDR 泛光与 35mm 胶片颗粒
@@ -369,8 +413,22 @@ export class WebGLShaderRenderer {
    * @param height 缩略图像素高度
    * @param timeSec 截帧时间点（秒）
    */
-  public captureThumbnail(scene: MusicVisualScene, width = 640, height = 400, timeSec = 7.4): string {
-    const rendered = this.renderFrame(scene, timeSec, DEFAULT_PREVIEW_AUDIO_SAMPLE, width, height);
+  public captureThumbnail(
+    scene: MusicVisualScene,
+    width = 640,
+    height = 400,
+    timeSec = 7.4,
+    backgroundImage?: TexImageSource | null
+  ): string {
+    const rendered = this.renderFrame(
+      scene,
+      timeSec,
+      DEFAULT_PREVIEW_AUDIO_SAMPLE,
+      width,
+      height,
+      null,
+      backgroundImage
+    );
     if (!rendered) {
       return '';
     }
@@ -412,6 +470,22 @@ export class WebGLShaderRenderer {
     this.releaseRenderTarget(gl, this.targetOut);
     this.targetOut = null;
 
+    if (this.bgImageTexture) {
+      gl.deleteTexture(this.bgImageTexture);
+      this.bgImageTexture = null;
+    }
+    this.bgImageSource = null;
+    this.bgImageWidth = 0;
+    this.bgImageHeight = 0;
+
+    if (this.fromBgImageTexture) {
+      gl.deleteTexture(this.fromBgImageTexture);
+      this.fromBgImageTexture = null;
+    }
+    this.fromBgImageSource = null;
+    this.fromBgImageWidth = 0;
+    this.fromBgImageHeight = 0;
+
     if (this.vertexShader) {
       gl.deleteShader(this.vertexShader);
       this.vertexShader = null;
@@ -436,7 +510,8 @@ export class WebGLShaderRenderer {
     timeSec: number,
     audio: ShaderAudioSample,
     width: number,
-    height: number
+    height: number,
+    bgSlot: { texture: WebGLTexture; width: number; height: number } | null
   ): void {
     const c0 = hexToRgb01(scene.palette.bg, [0.03, 0.1, 0.14]);
     const c1 = hexToRgb01(scene.palette.c1, [0.09, 0.34, 0.38]);
@@ -458,7 +533,130 @@ export class WebGLShaderRenderer {
     gl.uniform3fv(compiled.uC0, c0);
     gl.uniform3fv(compiled.uC1, c1);
     gl.uniform3fv(compiled.uC2, c2);
+
+    if (compiled.uBgImageTex && bgSlot) {
+      const bgCfg = scene.backgroundImage;
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, bgSlot.texture);
+      gl.uniform1i(compiled.uBgImageTex, 2);
+      gl.uniform2f(
+        compiled.uBgImageSize,
+        Math.max(1, bgSlot.width || bgCfg?.width || width),
+        Math.max(1, bgSlot.height || bgCfg?.height || height)
+      );
+      gl.uniform4f(
+        compiled.uBgImageLayout,
+        bgCfg?.fitMode === 'contain' ? 1 : 0,
+        bgCfg?.focalX ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.focalX,
+        bgCfg?.focalY ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.focalY,
+        bgCfg?.zoom ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.zoom
+      );
+      gl.uniform4f(
+        compiled.uBgImageMotion,
+        bgCfg?.dim ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.dim,
+        bgCfg?.blur ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.blur,
+        bgCfg?.drift ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.drift,
+        bgCfg?.beatZoom ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.beatZoom
+      );
+      gl.uniform1f(compiled.uBgImageParallax, bgCfg?.panParallax ?? DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.panParallax);
+    }
+
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /**
+   * 解析位图源的真实像素尺寸（兼容 HTMLImageElement / HTMLCanvasElement / ImageBitmap）
+   */
+  private resolveImageSourceSize(source: TexImageSource): { width: number; height: number } {
+    if (typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement) {
+      return { width: source.naturalWidth || source.width, height: source.naturalHeight || source.height };
+    }
+    if ('width' in source && 'height' in source) {
+      const w = Number(source.width);
+      const h = Number(source.height);
+      if (Number.isFinite(w) && Number.isFinite(h)) {
+        return { width: w, height: h };
+      }
+    }
+    return { width: 0, height: 0 };
+  }
+
+  /**
+   * 按位图引用增量上传或释放指定槽位（主场景 / 转场起始场景）的本地图片背景纹理（60fps 播放期间引用未变则零重复上传）
+   */
+  private syncBackgroundImageSlot(
+    gl: WebGL2RenderingContext,
+    slot: 'main' | 'from',
+    source: TexImageSource | null
+  ): { texture: WebGLTexture; width: number; height: number } | null {
+    const isMain = slot === 'main';
+    let texture = isMain ? this.bgImageTexture : this.fromBgImageTexture;
+    const prevSource = isMain ? this.bgImageSource : this.fromBgImageSource;
+    const prevWidth = isMain ? this.bgImageWidth : this.fromBgImageWidth;
+    const prevHeight = isMain ? this.bgImageHeight : this.fromBgImageHeight;
+
+    const saveSlot = (
+      nextTex: WebGLTexture | null,
+      nextSource: TexImageSource | null,
+      nextW: number,
+      nextH: number
+    ): void => {
+      if (isMain) {
+        this.bgImageTexture = nextTex;
+        this.bgImageSource = nextSource;
+        this.bgImageWidth = nextW;
+        this.bgImageHeight = nextH;
+      } else {
+        this.fromBgImageTexture = nextTex;
+        this.fromBgImageSource = nextSource;
+        this.fromBgImageWidth = nextW;
+        this.fromBgImageHeight = nextH;
+      }
+    };
+
+    if (!source) {
+      if (texture) {
+        gl.deleteTexture(texture);
+      }
+      saveSlot(null, null, 0, 0);
+      return null;
+    }
+
+    if (texture && prevSource === source && prevWidth > 0 && prevHeight > 0) {
+      return { texture, width: prevWidth, height: prevHeight };
+    }
+
+    const { width, height } = this.resolveImageSourceSize(source);
+    if (width <= 0 || height <= 0) {
+      return null;
+    }
+
+    if (!texture) {
+      texture = gl.createTexture();
+      if (!texture) {
+        return null;
+      }
+    }
+
+    gl.activeTexture(isMain ? gl.TEXTURE2 : gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } catch {
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      return null;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+
+    saveSlot(texture, source, width, height);
+    return { texture, width, height };
   }
 
   /**
@@ -624,9 +822,20 @@ export class WebGLShaderRenderer {
   }
 
   /**
-   * 解析当前场景所需的已编译程序；自定义 GLSL 异常时回退流体丝绸极光
+   * 解析当前场景所需的已编译程序；图片背景缺纹理或自定义 GLSL 异常时安全回退流体丝绸极光
    */
-  private resolveProgram(scene: MusicVisualScene, customCacheKey: string): CompiledShaderProgram | null {
+  private resolveProgram(
+    scene: MusicVisualScene,
+    customCacheKey: string,
+    hasBgTexture: boolean
+  ): CompiledShaderProgram | null {
+    if (scene.shaderId === 'image-backdrop' && hasBgTexture) {
+      const result = this.compileProgram('image-backdrop', IMAGE_BACKDROP_FRAGMENT_SHADER);
+      if (result.ok) {
+        return this.programCache.get('image-backdrop') ?? null;
+      }
+    }
+
     if (scene.shaderId === 'custom' && scene.customFragmentShader) {
       const result = this.compileProgram(customCacheKey, scene.customFragmentShader);
       if (result.ok) {
@@ -634,7 +843,8 @@ export class WebGLShaderRenderer {
       }
     }
 
-    const builtinKey = scene.shaderId === 'custom' ? 'prism-aurora' : scene.shaderId;
+    const builtinKey =
+      scene.shaderId === 'custom' || scene.shaderId === 'image-backdrop' ? 'prism-aurora' : scene.shaderId;
     const source = BUILTIN_FRAGMENT_SHADERS[builtinKey] ?? BUILTIN_FRAGMENT_SHADERS['prism-aurora'];
     const result = this.compileProgram(builtinKey, source);
     if (!result.ok) {

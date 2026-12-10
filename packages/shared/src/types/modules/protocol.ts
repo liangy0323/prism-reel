@@ -3,6 +3,7 @@ import type {
   DetectedAudioSection,
   MusicCoverPlacementAdvice,
   MusicDirectorScenePatch,
+  MusicProjectImageAssetSummary,
   MusicVisualScene,
   MusicVisualStoryboard,
   StageCompositionMetrics,
@@ -158,6 +159,11 @@ export interface AgentMusicAudioContext {
   bpm: number;
 
   /**
+   * 当前项目是否已真实导入本地音轨（未导入时导演不得虚构 8D 或音轨处理）
+   */
+  hasRealAudio?: boolean;
+
+  /**
    * 是否开启 8D 环绕
    */
   enable8D: boolean;
@@ -217,6 +223,14 @@ export type AgentClientMessage =
        * 当前曲目与声场精简上下文
        */
       audioContext: AgentMusicAudioContext;
+      /**
+       * 当前项目已导入且磁盘可用的本地图片素材清单（供导演按 assetId 绑定或复用）
+       */
+      projectAssets?: MusicProjectImageAssetSummary[];
+      /**
+       * 本轮随用户消息新附加并刚导入完成的图片资产 ID 列表
+       */
+      attachedImageAssetIds?: string[];
     }
   | {
       /**
@@ -333,6 +347,10 @@ export type AgentServerMessage =
        * 解析并校验后的结构化场景补丁；纯问答时可为 null
        */
       patch: MusicDirectorScenePatch | null;
+      /**
+       * 当用户要求帮歌曲搜索配图时，导演提炼的免 Key 意境摄影检索词（独立于场景补丁，不直接建版本卡）
+       */
+      suggestedImageQuery?: string;
       /**
        * 实际执行的模型展示名
        */

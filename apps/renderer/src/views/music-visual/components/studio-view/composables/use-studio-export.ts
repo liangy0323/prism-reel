@@ -95,10 +95,11 @@ export const useStudioExport = (deps: UseStudioExportDeps) => {
     exportProgress.value = null;
 
     const sceneSnapshot = deps.cloneSceneDraft(deps.liveScene.value);
-    const overlaySnapshot = deps.buildForegroundOverlay();
+    const overlaySnapshot = deps.buildForegroundOverlay(sceneSnapshot);
     const seq = ++activeExportSeq;
 
     const handle = runMusicVisualExport({
+      projectId: project.id,
       scene: sceneSnapshot,
       overlay: overlaySnapshot,
       resolution: payload.resolution,

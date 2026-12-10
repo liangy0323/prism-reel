@@ -15,7 +15,7 @@ import type {
 import type { WebAudioMusicPlayer } from '@/engine';
 
 import type { ForegroundOverlayContext } from './rendering';
-import type { LucideIconName } from './ui';
+import type { ComposerAttachment, LucideIconName } from './ui';
 
 /**
  * 项目自动保存状态指示枚举联合
@@ -40,6 +40,11 @@ export interface PendingDirectorPrompt {
    * 起始页选中的模型配置 ID，未指定时由制作页回退至当前默认模型
    */
   modelId: string | null;
+
+  /**
+   * 起始页随提示词一并提交的附件队列（例如图片背景素材，避免在制作页重复选文件）
+   */
+  attachments?: ComposerAttachment[];
 }
 
 /**
@@ -99,7 +104,10 @@ export interface UseStudioAudioImportDeps {
   syncPreviewPosition: (timeSec: number, animated: boolean) => void;
   requestStaticRedraw: () => void;
   cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
-  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  commitProjectPatchNow: (
+    patch: Omit<UpdateMusicProjectInput, 'id'>,
+    expectedProjectId?: string
+  ) => Promise<boolean | void>;
   consumePendingAudioFile: () => File | null;
   invalidatePendingStoryboard: () => void;
   readFileArrayBuffer?: (file: File) => Promise<ArrayBuffer>;
@@ -124,9 +132,9 @@ export interface UseStudioExportDeps {
   clipBounds: ComputedRef<{ durationSec: number; trimStartSec: number; trimEndSec: number }>;
   isPlaying: Ref<boolean>;
   pausePreviewBeforeExport: () => void;
-  buildForegroundOverlay: () => ForegroundOverlayContext;
+  buildForegroundOverlay: (targetScene?: MusicVisualScene) => ForegroundOverlayContext;
   cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene;
-  flushPendingSave: () => Promise<void>;
+  flushPendingSave: () => Promise<boolean | void>;
 }
 
 export interface StarterPromptChip {

@@ -65,17 +65,20 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
   };
 
   /**
-   * 组装当前帧前景渲染上下文（纯普通对象，零响应式代理）
+   * 按指定场景快照（默认当前 `liveScene`）组装帧渲染上下文（纯普通对象，零响应式代理）
    */
-  const buildForegroundOverlay = (): ForegroundOverlayContext => ({
+  const buildForegroundOverlay = (
+    targetScene: MusicVisualScene = inputs.liveScene.value
+  ): ForegroundOverlayContext => ({
     trackTitle:
       inputs.liveTrackTitle.value || inputs.editableTitle.value || inputs.activeProject.value?.name || '未命名音乐视效',
     artist: inputs.liveArtist.value,
-    channelWatermark: inputs.liveScene.value.channelWatermark,
+    channelWatermark: targetScene.channelWatermark,
     enable8D: inputs.liveEnable8D.value,
     audioFxLabel: inputs.activeAudioFxMeta.value.overlayTag,
     lyrics: inputs.liveLyrics.value,
-    coverImage: inputs.liveCover.value.enabled ? inputs.loadedCoverImage : null,
+    coverImage: targetScene.cover?.enabled ? inputs.loadedCoverImage : null,
+    backgroundImage: targetScene.shaderId === 'image-backdrop' ? inputs.getBackgroundImageForScene(targetScene) : null,
   });
 
   /**
@@ -127,6 +130,10 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
       fromScene: activeShaderTransition.fromScene,
       progress,
       style: activeShaderTransition.style,
+      fromBackgroundImage:
+        activeShaderTransition.fromScene.shaderId === 'image-backdrop'
+          ? inputs.getBackgroundImageForScene(activeShaderTransition.fromScene)
+          : null,
     };
   };
 
@@ -142,7 +149,14 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const sbFrame = evaluateStoryboardAtTime(inputs.liveScene.value, timeSec);
     const transition = sbFrame.transition ?? resolveCurrentShaderTransition(performance.now());
-    stageEngine.renderAt(timeSec, audioFrame, sbFrame.activeScene, buildForegroundOverlay(), dpr, transition);
+    stageEngine.renderAt(
+      timeSec,
+      audioFrame,
+      sbFrame.activeScene,
+      buildForegroundOverlay(sbFrame.activeScene),
+      dpr,
+      transition
+    );
     if (!animated) {
       panReadout.value = formatPanIndicator(inputs.liveEnable8D.value, audioFrame.pan);
       inputs.activeStoryboardSectionId.value = sbFrame.activeSection?.id ?? null;
@@ -240,7 +254,14 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
     if (stageEngine) {
       const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
       const transition = sbFrame.transition ?? resolveCurrentShaderTransition(performance.now());
-      stageEngine.renderAt(previewTimeSec, audioFrame, sbFrame.activeScene, buildForegroundOverlay(), dpr, transition);
+      stageEngine.renderAt(
+        previewTimeSec,
+        audioFrame,
+        sbFrame.activeScene,
+        buildForegroundOverlay(sbFrame.activeScene),
+        dpr,
+        transition
+      );
     }
 
     if (timestamp - lastUiSyncTimestamp >= UI_SYNC_INTERVAL_MS) {

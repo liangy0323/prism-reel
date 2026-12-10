@@ -2,6 +2,7 @@ import type {
   AudioTrimRange,
   MusicAudioFxPreset,
   MusicAudioFxPresetMeta,
+  MusicBackgroundImageFitMode,
   MusicCoverAnchor,
   MusicCoverPlacement,
   MusicCoverSource,
@@ -13,6 +14,7 @@ import type {
   MusicSectionKind,
   MusicSectionKindMeta,
   MusicTransitionStyle,
+  MusicVisualBackgroundImage,
   MusicVisualCoverAsset,
   MusicVisualForegroundMode,
   MusicVisualInspiration,
@@ -37,7 +39,51 @@ export const MUSIC_AUDIO_ACCEPT_RULES: readonly string[] = [
 ] as const;
 
 /**
- * 允许写入本地 SQLite 的合法着色器标识清单（含 8 套主力流派着色器、历史兼容着色器与 AI 自定义着色器）
+ * 音乐视效支持的本地位图背景与参考图格式过滤规则（仅接受安全位图格式）
+ */
+export const MUSIC_IMAGE_ACCEPT_RULES: readonly string[] = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+] as const;
+
+/**
+ * 通用创作输入框在音乐视效场景下默认允许的附件格式（音频 + 本地图片）
+ */
+export const MUSIC_COMPOSER_ACCEPT_RULES: readonly string[] = [
+  ...MUSIC_AUDIO_ACCEPT_RULES,
+  ...MUSIC_IMAGE_ACCEPT_RULES,
+] as const;
+
+/**
+ * 允许写入本地 SQLite 的合法图片背景填充模式清单
+ */
+export const MUSIC_BACKGROUND_IMAGE_FIT_MODES: readonly MusicBackgroundImageFitMode[] = ['cover', 'contain'] as const;
+
+/**
+ * 内置图片背景默认构图与动效参数（开启温和压暗与柔和推拉，兼顾原图呈现与白字歌词清晰度）
+ */
+export const DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS: Omit<
+  MusicVisualBackgroundImage,
+  'assetId' | 'fileName' | 'width' | 'height'
+> = {
+  fitMode: 'cover',
+  focalX: 0.5,
+  focalY: 0.5,
+  zoom: 1,
+  dim: 0.24,
+  blur: 0,
+  drift: 0.22,
+  beatZoom: 0.28,
+  panParallax: 0.3,
+};
+
+/**
+ * 允许写入本地 SQLite 的合法着色器标识清单（含 8 套主力流派着色器、历史兼容着色器、内置图片背景与 AI 自定义着色器）
  */
 export const MUSIC_VISUAL_SHADER_IDS: readonly MusicVisualShaderId[] = [
   'prism-aurora',
@@ -53,6 +99,7 @@ export const MUSIC_VISUAL_SHADER_IDS: readonly MusicVisualShaderId[] = [
   'vinyl-orbit',
   'sonic-terrain',
   'spectrum-matrix',
+  'image-backdrop',
   'custom',
 ] as const;
 
@@ -240,6 +287,7 @@ export const MUSIC_COVER_SOURCES: readonly MusicCoverSource[] = [
   'sibling',
   'itunes',
   'openverse',
+  'wikimedia',
   'custom',
   'procedural',
 ] as const;

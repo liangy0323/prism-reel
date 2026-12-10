@@ -28,9 +28,88 @@ const MAX_COVER_BYTES = 8 * 1024 * 1024;
 const MAX_EMBEDDED_COVER_SCAN_BYTES = 8 * 1024 * 1024;
 
 /**
- * 免 Key 公开封面接口（iTunes / Openverse）单次网络请求超时时间（毫秒）
+ * 免 Key 公开封面接口（iTunes / Openverse / Wikimedia Commons）单次网络请求超时时间（毫秒）
  */
-const COVER_FETCH_TIMEOUT_MS = 7_000;
+const COVER_FETCH_TIMEOUT_MS = 9_000;
+
+export type HttpFetcher = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * 优先使用 Electron 主进程 `net.fetch`（原生继承系统代理与系统证书），纯 Node 单测环境平滑回退 `globalThis.fetch`
+ */
+const performHttpFetch: HttpFetcher = async (url, init) => {
+  if (typeof process !== 'undefined' && process.versions?.electron) {
+    try {
+      const electronModule = await import('electron');
+      if (typeof electronModule.net?.fetch === 'function') {
+        return await electronModule.net.fetch(url, init);
+      }
+    } catch {
+      // 非 Electron 主进程环境静默回退标准 fetch。
+    }
+  }
+  return fetch(url, init);
+};
+
+/**
+ * 规范化并筛选允许视频二创与公开发布的开源 CC 许可证（过滤缺失许可、NC 非商业、ND 禁止演绎及未知版权）
+ *
+ * 仅接受明确可改编与分发的公开许可：CC0、PDM（公有领域）、CC BY、CC BY-SA。
+ */
+export const normalizeAllowedCcLicense = (rawLicense?: string, rawVersion?: string): string | null => {
+  if (typeof rawLicense !== 'string') {
+    return null;
+  }
+  const normalized = rawLicense.trim().toLowerCase().replace(/\s+/g, ' ');
+  const match = /^(.+?)(?: (\d+\.\d+)(?: (?:international|unported))?)?$/.exec(normalized);
+  const name = match?.[1];
+  if (!name) {
+    return null;
+  }
+
+  const statedVersion = typeof rawVersion === 'string' ? rawVersion.trim() : '';
+  if (statedVersion && (!/^\d+\.\d+$/.test(statedVersion) || (match[2] && match[2] !== statedVersion))) {
+    return null;
+  }
+  const version = match[2] ?? statedVersion;
+  const suffix = version ? ` ${version}` : '';
+
+  if (/^(?:cc0|cc 0|cc-zero|creative commons zero)$/.test(name)) {
+    return `CC0${suffix}`;
+  }
+
+  if (/^(?:pdm|public domain(?: mark)?)$/.test(name)) {
+    return 'PDM';
+  }
+
+  if (/^(?:(?:cc[ -]?)?by[ -]sa|(?:creative commons )?attribution[ -]sharealike)$/.test(name)) {
+    return `CC BY-SA${suffix}`;
+  }
+
+  if (/^(?:(?:cc[ -]?)?by|(?:creative commons )?attribution)$/.test(name)) {
+    return `CC BY${suffix}`;
+  }
+
+  return null;
+};
+
+/**
+ * 校验外部来源页面 URL（仅接受 http/https）
+ */
+const sanitizeSourcePageUrl = (raw?: string): string | undefined => {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString().slice(0, 512);
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
 
 /**
  * 在线检索请求头（标识开源桌面端身份，遵守 Openverse / iTunes 友好调用礼仪）
@@ -56,7 +135,10 @@ const MOOD_KEYWORD_DICTIONARY: readonly [RegExp, string][] = [
   [/黑胶|咖啡|爵士|慵懒|复古|旧时光|vinyl|lofi|jazz|retro/i, 'vintage vinyl record warm cafe aesthetic'],
   [/雪|冬|冰|极光|寒|snow|winter|aurora/i, 'winter snowfall aurora night sky'],
   [/火焰|燃烧|摇滚|高燃|狂欢|fire|flame|rock|live/i, 'concert stage dramatic spotlight glow'],
-  [/孤独|回忆|思念|梦|梦幻|温柔|治愈|dream|memory|lonely/i, 'dreamy minimalist twilight silhouette'],
+  [
+    /孤独|回忆|思念|梦|梦幻|温柔|治愈|寂寞|失落|等待|爱|恋|心动|想念|dream|memory|lonely|love/i,
+    'dreamy minimalist twilight silhouette',
+  ],
 ];
 
 /**
@@ -83,12 +165,47 @@ interface OpenverseSearchResult {
     title?: string;
     url?: string;
     thumbnail?: string;
+    foreign_landing_url?: string;
     creator?: string;
     license?: string;
+    license_version?: string;
     width?: number;
     height?: number;
   }[];
 }
+
+interface WikimediaCommonsSearchResult {
+  query?: {
+    pages?: Record<
+      string,
+      {
+        pageid?: number;
+        title?: string;
+        imageinfo?: {
+          url?: string;
+          thumburl?: string;
+          descriptionurl?: string;
+          mime?: string;
+          width?: number;
+          height?: number;
+          extmetadata?: {
+            Artist?: { value?: string };
+            LicenseShortName?: { value?: string };
+          };
+        }[];
+      }
+    >;
+  };
+}
+
+/**
+ * 清理 Wikimedia 扩展元数据中的 HTML 标签与冗余空白
+ */
+const stripHtmlMetadata = (raw?: string): string =>
+  (raw ?? '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /**
  * 通过文件魔数严格嗅探位图真实 MIME 类型（仅允许 JPEG / PNG / WebP，拒绝 SVG/HTML 等非位图载荷）
@@ -493,9 +610,23 @@ const tryReadSiblingCover = async (audioPath: string): Promise<MusicCoverCandida
  */
 export const buildMoodSearchQuery = (rawQuery = '', trackTitle = '', artist = ''): string => {
   const cleanedRaw = rawQuery.trim();
-  // 若已包含明确的英文摄影关键词，直接保留并追加极简氛围词以提升画面电影感
-  if (cleanedRaw && /[a-z]{3,}/i.test(cleanedRaw) && !/[\u4e00-\u9fa5]/.test(cleanedRaw)) {
-    return cleanedRaw.slice(0, 80);
+  // 若已包含明确的英文摄影关键词且不含中文或本地路径特征，清洗为纯英文词组后保留
+  if (
+    cleanedRaw &&
+    /[a-z]{3,}/i.test(cleanedRaw) &&
+    !/[\u4e00-\u9fa5]/.test(cleanedRaw) &&
+    !/[\\/:]/.test(cleanedRaw)
+  ) {
+    const safeWords = cleanedRaw
+      .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .filter((word) => word.length >= 2)
+      .slice(0, 8);
+    if (safeWords.length > 0) {
+      return safeWords.join(' ').slice(0, 80);
+    }
   }
 
   const combinedText = [cleanedRaw, trackTitle, artist].filter(Boolean).join(' ');
@@ -513,25 +644,23 @@ export const buildMoodSearchQuery = (rawQuery = '', trackTitle = '', artist = ''
     return `${matchedPhrases.join(' ')} cinematic`;
   }
 
-  const asciiWords = combinedText.match(/[a-z]{3,}/gi)?.slice(0, 4) ?? [];
-  if (asciiWords.length > 0) {
-    return `${asciiWords.join(' ')} moody aesthetic dark`;
-  }
-
   return 'midnight atmospheric abstract light minimal aesthetic';
 };
 
 /**
  * 安全下载远程位图，严格限制体积 <= 8MB 并执行字节魔数校验（绝不信任远程 Content-Type）
  */
-const downloadVerifiedImageAsDataUrl = async (url: string): Promise<string | null> => {
+const downloadVerifiedImageAsDataUrl = async (
+  url: string,
+  fetcher: HttpFetcher = performHttpFetch
+): Promise<string | null> => {
   try {
     const parsedUrl = new URL(url);
     if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
       return null;
     }
 
-    const response = await fetch(parsedUrl.toString(), {
+    const response = await fetcher(parsedUrl.toString(), {
       headers: { 'User-Agent': COVER_FETCH_HEADERS['User-Agent'] },
       signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
     });
@@ -592,7 +721,7 @@ const queryItunesCover = async (
       entity: 'song',
       limit: '6',
     });
-    const response = await fetch(`https://itunes.apple.com/search?${params.toString()}`, {
+    const response = await performHttpFetch(`https://itunes.apple.com/search?${params.toString()}`, {
       headers: COVER_FETCH_HEADERS,
       signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
     });
@@ -678,7 +807,11 @@ const queryItunesCover = async (
 /**
  * 第 3 级：查询免 Key 开源 CC 协议图库 Openverse 获取 4~6 张高契合意境候选图（天然适配 Demo 小样与原创曲）
  */
-const queryOpenverseCovers = async (query: string, limit = 4): Promise<MusicCoverCandidate[]> => {
+const queryOpenverseCovers = async (
+  query: string,
+  limit = 4,
+  fetcher: HttpFetcher = performHttpFetch
+): Promise<MusicCoverCandidate[]> => {
   const safeLimit = Math.min(6, Math.max(1, Math.round(limit)));
   const cleanQuery = query.trim();
   if (!cleanQuery) {
@@ -689,9 +822,10 @@ const queryOpenverseCovers = async (query: string, limit = 4): Promise<MusicCove
     const params = new URLSearchParams({
       q: cleanQuery,
       page_size: String(Math.min(12, safeLimit * 3)),
+      license_type: 'commercial,modification',
       mature: 'false',
     });
-    const response = await fetch(`https://api.openverse.org/v1/images/?${params.toString()}`, {
+    const response = await fetcher(`https://api.openverse.org/v1/images/?${params.toString()}`, {
       headers: COVER_FETCH_HEADERS,
       signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
     });
@@ -702,37 +836,48 @@ const queryOpenverseCovers = async (query: string, limit = 4): Promise<MusicCove
     const payload = (await response.json()) as OpenverseSearchResult;
     const rawItems = Array.isArray(payload.results) ? payload.results : [];
 
-    // 过滤极端细长或无可用缩略图的条目，优先使用 Openverse 轻量缩略图以加速加载与本地落盘
-    const filtered = rawItems.filter((item) => {
-      const targetUrl = item.thumbnail || item.url;
-      if (!targetUrl) {
-        return false;
-      }
-      if (item.width && item.height) {
-        const aspect = item.width / Math.max(1, item.height);
-        if (aspect < 0.45 || aspect > 2.4) {
+    // 严格校验开源许可（仅保留允许二创和公开发布的 CC0/PDM/CC BY/CC BY-SA），同时过滤极端宽高比
+    const filtered = rawItems
+      .map((item) => ({
+        item,
+        normalizedLicense: normalizeAllowedCcLicense(item.license, item.license_version),
+      }))
+      .filter(({ item, normalizedLicense }) => {
+        if (!normalizedLicense) {
           return false;
         }
-      }
-      return true;
-    });
+        const targetUrl = item.thumbnail || item.url;
+        if (!targetUrl) {
+          return false;
+        }
+        if (item.width && item.height) {
+          const aspect = item.width / Math.max(1, item.height);
+          if (aspect < 0.45 || aspect > 2.4) {
+            return false;
+          }
+        }
+        return true;
+      });
 
     const batch = filtered.slice(0, safeLimit + 2);
     const settled = await Promise.allSettled(
-      batch.map(async (item, index): Promise<MusicCoverCandidate | null> => {
+      batch.map(async ({ item, normalizedLicense }, index): Promise<MusicCoverCandidate | null> => {
         const imgUrl = item.thumbnail || item.url || '';
-        const dataUrl = await downloadVerifiedImageAsDataUrl(imgUrl);
-        if (!dataUrl) {
+        const dataUrl = await downloadVerifiedImageAsDataUrl(imgUrl, fetcher);
+        if (!dataUrl || !normalizedLicense) {
           return null;
         }
-        const creator = item.creator?.trim() || 'Openverse Contributor';
-        const license = item.license?.trim().toUpperCase() || 'CC';
+        const creator = item.creator?.trim().slice(0, 60) || 'Openverse Contributor';
+        const sourcePageUrl = sanitizeSourcePageUrl(item.foreign_landing_url || item.url);
         return {
           id: `openverse-${item.id || index}`,
           source: 'openverse',
           dataUrl,
           title: item.title?.trim().slice(0, 40) || `意境候选 ${index + 1}`,
-          attribution: `${creator} (${license}) · Openverse`,
+          creator,
+          license: normalizedLicense,
+          ...(sourcePageUrl ? { sourcePageUrl } : {}),
+          attribution: `${creator} (${normalizedLicense}) · Openverse`,
         };
       })
     );
@@ -750,6 +895,158 @@ const queryOpenverseCovers = async (query: string, limit = 4): Promise<MusicCove
   } catch {
     return [];
   }
+};
+
+/**
+ * 第 3 级冗余源：查询免 Key Wikimedia Commons 开源 CC 摄影图库（如实标注 `source: 'wikimedia'` 并按许可严格筛选）
+ */
+const queryWikimediaCommonsCovers = async (
+  query: string,
+  limit = 4,
+  fetcher: HttpFetcher = performHttpFetch
+): Promise<MusicCoverCandidate[]> => {
+  const safeLimit = Math.min(6, Math.max(1, Math.round(limit)));
+  const cleanQuery = query.trim();
+  if (!cleanQuery) {
+    return [];
+  }
+
+  try {
+    const params = new URLSearchParams({
+      action: 'query',
+      generator: 'search',
+      gsrsearch: `filetype:bitmap ${cleanQuery}`,
+      gsrnamespace: '6',
+      gsrlimit: String(Math.min(10, safeLimit * 2 + 2)),
+      prop: 'imageinfo',
+      iiprop: 'url|size|mime|extmetadata',
+      iiurlwidth: '1280',
+      format: 'json',
+    });
+
+    const response = await fetcher(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
+      headers: COVER_FETCH_HEADERS,
+      signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      return [];
+    }
+
+    const payload = (await response.json()) as WikimediaCommonsSearchResult;
+    const pages = Object.values(payload.query?.pages ?? {});
+    const filtered = pages
+      .map((page) => {
+        const info = page.imageinfo?.[0];
+        const rawLicense = stripHtmlMetadata(info?.extmetadata?.LicenseShortName?.value);
+        return {
+          page,
+          info,
+          normalizedLicense: normalizeAllowedCcLicense(rawLicense),
+        };
+      })
+      .filter(({ info, normalizedLicense }) => {
+        if (!info || !normalizedLicense) {
+          return false;
+        }
+        if (info.mime !== 'image/jpeg' && info.mime !== 'image/png' && info.mime !== 'image/webp') {
+          return false;
+        }
+        const targetUrl = info.thumburl || info.url;
+        if (!targetUrl) {
+          return false;
+        }
+        if (info.width && info.height) {
+          if (info.width < 480 || info.height < 320) {
+            return false;
+          }
+          const aspect = info.width / Math.max(1, info.height);
+          if (aspect < 0.45 || aspect > 2.4) {
+            return false;
+          }
+        }
+        return true;
+      });
+
+    const batch = filtered.slice(0, safeLimit + 2);
+    const settled = await Promise.allSettled(
+      batch.map(async ({ page, info, normalizedLicense }, index): Promise<MusicCoverCandidate | null> => {
+        const imgUrl = info?.thumburl || info?.url || '';
+        if (!imgUrl || !normalizedLicense) {
+          return null;
+        }
+        const dataUrl = await downloadVerifiedImageAsDataUrl(imgUrl, fetcher);
+        if (!dataUrl) {
+          return null;
+        }
+        const rawTitle = (page.title ?? '')
+          .replace(/^File:/i, '')
+          .replace(/\.[^.]+$/, '')
+          .replace(/_/g, ' ')
+          .trim();
+        const creator = stripHtmlMetadata(info?.extmetadata?.Artist?.value).slice(0, 60) || 'Wikimedia Contributor';
+        const sourcePageUrl = sanitizeSourcePageUrl(info?.descriptionurl || info?.url);
+        return {
+          id: `wikimedia-${page.pageid || index}`,
+          source: 'wikimedia',
+          dataUrl,
+          title: rawTitle.slice(0, 40) || `意境候选 ${index + 1}`,
+          creator,
+          license: normalizedLicense,
+          ...(sourcePageUrl ? { sourcePageUrl } : {}),
+          attribution: `${creator} (${normalizedLicense}) · Wikimedia Commons`,
+        };
+      })
+    );
+
+    const candidates: MusicCoverCandidate[] = [];
+    for (const entry of settled) {
+      if (entry.status === 'fulfilled' && entry.value) {
+        candidates.push(entry.value);
+        if (candidates.length >= safeLimit) {
+          break;
+        }
+      }
+    }
+    return candidates;
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * 并行查询免 Key Openverse 与 Wikimedia Commons 开源摄影图库并汇总去重，避免单源 504 导致搜图空手而归
+ */
+const queryFreeCcMoodCovers = async (
+  query: string,
+  limit = 4,
+  fetcher: HttpFetcher = performHttpFetch
+): Promise<MusicCoverCandidate[]> => {
+  const safeLimit = Math.min(6, Math.max(1, Math.round(limit)));
+  const [openverseRes, wikimediaRes] = await Promise.allSettled([
+    queryOpenverseCovers(query, safeLimit, fetcher),
+    queryWikimediaCommonsCovers(query, safeLimit, fetcher),
+  ]);
+
+  const combined: MusicCoverCandidate[] = [];
+  const seenIds = new Set<string>();
+  const lists = [
+    openverseRes.status === 'fulfilled' ? openverseRes.value : [],
+    wikimediaRes.status === 'fulfilled' ? wikimediaRes.value : [],
+  ];
+
+  for (const list of lists) {
+    for (const item of list) {
+      if (seenIds.has(item.id)) {
+        continue;
+      }
+      seenIds.add(item.id);
+      combined.push(item);
+      if (combined.length >= safeLimit) {
+        return combined;
+      }
+    }
+  }
+  return combined;
 };
 
 /**
@@ -813,16 +1110,17 @@ export const resolveMusicCover = async (rawInput: unknown): Promise<ResolvedMusi
     }
   }
 
-  // 第 3 级：Demo 小样 / 非曲库曲目免 Key Openverse CC 意境图搜索
+  // 第 3 级：Demo 小样 / 非曲库曲目免 Key 开源 CC 意境图并行检索（Openverse + Wikimedia Commons）
   if (allowOnline) {
-    const openverseList = await queryOpenverseCovers(searchQuery, 4);
-    if (openverseList.length > 0) {
+    const moodList = await queryFreeCcMoodCovers(searchQuery, 4);
+    if (moodList.length > 0) {
+      const primary = moodList[0]!;
       return {
-        primary: openverseList[0]!,
-        candidates: openverseList,
-        source: 'openverse',
+        primary,
+        candidates: moodList,
+        source: primary.source,
         searchQuery,
-        message: `未命中专辑曲库，已按「${searchQuery}」精选 ${openverseList.length} 张免费 CC 意境封面`,
+        message: `未命中专辑曲库，已按「${searchQuery}」精选 ${moodList.length} 张开源 CC 意境候选图`,
       };
     }
   }
@@ -837,11 +1135,15 @@ export const resolveMusicCover = async (rawInput: unknown): Promise<ResolvedMusi
 };
 
 /**
- * 响应用户手动输入关键词，从免 Key Openverse CC 图库检索 4~6 张意境候选封面
+ * 响应用户手动输入关键词，从免 Key Openverse 与 Wikimedia Commons 开源 CC 图库检索 4~6 张意境候选图
  *
  * @param rawInput 检索关键词、可选歌名与数量上限
+ * @param deps 可选 HTTP 请求注入（供单元测试隔离外部网络并验证许可筛选）
  */
-export const searchMusicCover = async (rawInput: unknown): Promise<ResolvedMusicCoverResult> => {
+export const searchMusicCover = async (
+  rawInput: unknown,
+  deps?: { fetcher?: HttpFetcher }
+): Promise<ResolvedMusicCoverResult> => {
   const input = rawInput && typeof rawInput === 'object' ? (rawInput as Partial<SearchMusicCoverInput>) : {};
   const rawQuery = typeof input.query === 'string' ? input.query.trim() : '';
   const trackTitle = typeof input.trackTitle === 'string' ? input.trackTitle.trim() : '';
@@ -849,15 +1151,16 @@ export const searchMusicCover = async (rawInput: unknown): Promise<ResolvedMusic
   const limit = typeof input.limit === 'number' && Number.isFinite(input.limit) ? input.limit : 4;
 
   const searchQuery = buildMoodSearchQuery(rawQuery, trackTitle, artist);
-  const openverseList = await queryOpenverseCovers(searchQuery, limit);
+  const freeCcList = await queryFreeCcMoodCovers(searchQuery, limit, deps?.fetcher ?? performHttpFetch);
 
-  if (openverseList.length > 0) {
+  if (freeCcList.length > 0) {
+    const primary = freeCcList[0]!;
     return {
-      primary: openverseList[0]!,
-      candidates: openverseList,
-      source: 'openverse',
+      primary,
+      candidates: freeCcList,
+      source: primary.source,
       searchQuery,
-      message: `已按「${searchQuery}」找到 ${openverseList.length} 张免费 CC 意境图`,
+      message: `已按「${searchQuery}」找到 ${freeCcList.length} 张开源 CC 意境候选图`,
     };
   }
 
@@ -866,6 +1169,6 @@ export const searchMusicCover = async (rawInput: unknown): Promise<ResolvedMusic
     candidates: [],
     source: 'none',
     searchQuery,
-    message: `未找到「${rawQuery || searchQuery}」对应的意境图，可换个关键词或直接选本地图片`,
+    message: `未找到「${rawQuery || searchQuery}」对应的开源 CC 意境图，可换个关键词或直接选本地图片`,
   };
 };

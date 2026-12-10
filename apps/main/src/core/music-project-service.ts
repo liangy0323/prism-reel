@@ -4,6 +4,7 @@ import {
   DEFAULT_AUDIO_FX_INTENSITY,
   DEFAULT_AUDIO_TRIM_RANGE,
   DEFAULT_LYRIC_SCALE,
+  DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS,
   DEFAULT_MUSIC_COVER_ASSET,
   DEFAULT_MUSIC_COVER_PLACEMENT,
   DEFAULT_MUSIC_POST_FX,
@@ -12,6 +13,7 @@ import {
   MAX_LYRIC_SCALE,
   MIN_LYRIC_SCALE,
   MUSIC_AUDIO_FX_PRESET_IDS,
+  MUSIC_BACKGROUND_IMAGE_FIT_MODES,
   MUSIC_COVER_ANCHORS,
   MUSIC_COVER_SOURCES,
   MUSIC_COVER_STYLES,
@@ -29,6 +31,7 @@ import type {
   LyricLine,
   LyricWordSpan,
   MusicAudioFxPreset,
+  MusicBackgroundImageFitMode,
   MusicCoverAnchor,
   MusicCoverPlacement,
   MusicCoverPlacementMode,
@@ -43,6 +46,7 @@ import type {
   MusicStoryboardSectionPatch,
   MusicTransitionStyle,
   MusicVisualAudioMeta,
+  MusicVisualBackgroundImage,
   MusicVisualCoverAsset,
   MusicVisualForegroundMode,
   MusicVisualLyricStyle,
@@ -58,6 +62,13 @@ import type {
 import type { MusicDirectorMessageRow, MusicProjectRow, MusicTemplateRow } from '@/types';
 
 import { getDatabase } from './database-service';
+import {
+  buildTemplateAssetOwnerId,
+  cleanupProjectImageAssets,
+  copyProjectImageAsset,
+  readProjectImageAsset,
+} from './music-asset-service';
+import { sanitizeAssetAttribution, stripLocalPathsFromText } from './music-asset-store';
 
 const ASPECT_RATIO_SET = new Set<AspectRatio>(['16:9', '9:16', '1:1']);
 const SHADER_ID_SET = new Set<string>(MUSIC_VISUAL_SHADER_IDS);
@@ -71,10 +82,14 @@ const COVER_STYLE_SET = new Set<string>(MUSIC_COVER_STYLES);
 const COVER_ANCHOR_SET = new Set<string>(MUSIC_COVER_ANCHORS);
 const SECTION_KIND_SET = new Set<string>(MUSIC_SECTION_KINDS);
 const TRANSITION_STYLE_SET = new Set<string>(MUSIC_TRANSITION_STYLES);
-const BUILTIN_SHADER_SET = new Set<string>(MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom'));
+const BACKGROUND_IMAGE_FIT_SET = new Set<string>(MUSIC_BACKGROUND_IMAGE_FIT_MODES);
+const BUILTIN_SHADER_SET = new Set<string>(
+  MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom' && id !== 'image-backdrop')
+);
 const SHADER_STATUS_SET = new Set<MusicDirectorShaderStatus>([
   'none',
   'builtin',
+  'image-backdrop',
   'custom-ok',
   'custom-repaired',
   'custom-fallback',
@@ -245,6 +260,45 @@ const sanitizeCoverAsset = (raw: unknown, basePalette: ThemePalette): MusicVisua
 };
 
 /**
+ * 校验并规整内置参数化本地图片背景配置（仅存受控资产 ID 与构图/律动参数，不存 Base64）
+ */
+const sanitizeBackgroundImage = (raw: unknown): MusicVisualBackgroundImage | undefined => {
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+  const candidate = raw as Record<string, unknown>;
+  const assetId = sanitizeText(candidate.assetId, 120);
+  if (!assetId || !/^[a-zA-Z0-9_-]{4,120}$/.test(assetId)) {
+    return undefined;
+  }
+
+  const fitMode: MusicBackgroundImageFitMode =
+    typeof candidate.fitMode === 'string' && BACKGROUND_IMAGE_FIT_SET.has(candidate.fitMode)
+      ? (candidate.fitMode as MusicBackgroundImageFitMode)
+      : DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.fitMode;
+
+  const round2 = (value: number): number => Math.round(value * 100) / 100;
+  const attribution = sanitizeAssetAttribution(candidate.attribution);
+
+  return {
+    assetId,
+    fileName: sanitizeText(candidate.fileName, 180, 'image.png') || 'image.png',
+    width: Math.round(clampNumber(candidate.width, 1, 16384, 1920)),
+    height: Math.round(clampNumber(candidate.height, 1, 16384, 1080)),
+    fitMode,
+    focalX: round2(clampNumber(candidate.focalX, 0, 1, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.focalX)),
+    focalY: round2(clampNumber(candidate.focalY, 0, 1, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.focalY)),
+    zoom: round2(clampNumber(candidate.zoom, 1, 2.2, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.zoom)),
+    dim: round2(clampNumber(candidate.dim, 0, 0.85, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.dim)),
+    blur: round2(clampNumber(candidate.blur, 0, 1, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.blur)),
+    drift: round2(clampNumber(candidate.drift, 0, 1, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.drift)),
+    beatZoom: round2(clampNumber(candidate.beatZoom, 0, 1, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.beatZoom)),
+    panParallax: round2(clampNumber(candidate.panParallax, 0, 1, DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.panParallax)),
+    ...(attribution ? { attribution } : {}),
+  };
+};
+
+/**
  * 校验并规整整曲情绪分镜剧本配置，确保所有时间边界、着色器 ID 与转场风格安全可控
  */
 const sanitizeStoryboard = (raw: unknown): MusicVisualStoryboard | undefined => {
@@ -368,6 +422,12 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
 
   const sanitizedPalette = sanitizePalette(candidate.palette, base.palette);
   const sanitizedCover = sanitizeCoverAsset(candidate.cover ?? base.cover, sanitizedPalette);
+  const sanitizedBackgroundImage =
+    candidate.backgroundImage === null
+      ? undefined
+      : sanitizeBackgroundImage(
+          candidate.backgroundImage !== undefined ? candidate.backgroundImage : base.backgroundImage
+        );
   const sanitizedStoryboard = sanitizeStoryboard(candidate.storyboard ?? base.storyboard);
 
   return {
@@ -391,6 +451,7 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
     moodPrompt: sanitizeText(candidate.moodPrompt, 1200, base.moodPrompt),
     postFx: sanitizePostFx(candidate.postFx, base.postFx ?? DEFAULT_MUSIC_POST_FX),
     ...(sanitizedCover ? { cover: sanitizedCover } : {}),
+    ...(sanitizedBackgroundImage ? { backgroundImage: sanitizedBackgroundImage } : {}),
     ...(sanitizedStoryboard ? { storyboard: sanitizedStoryboard } : {}),
   };
 };
@@ -591,17 +652,30 @@ const toMusicTemplate = (row: MusicTemplateRow): MusicVisualTemplate => ({
 });
 
 /**
- * 根据显式名称、曲目名或自然语言灵感推导简洁默认项目名
+ * 根据显式名称、曲目名、图片素材名或清洗后的自然语言灵感推导简洁默认项目名
  */
-const deriveProjectName = (name: string, audio: MusicVisualAudioMeta | null, prompt: string): string => {
-  if (name) {
-    return name;
+const deriveProjectName = (
+  name: string,
+  audio: MusicVisualAudioMeta | null,
+  prompt: string,
+  backgroundImage?: MusicVisualBackgroundImage
+): string => {
+  const cleanExplicitName = stripLocalPathsFromText(name).slice(0, 80);
+  if (cleanExplicitName) {
+    return cleanExplicitName;
   }
   if (audio?.trackTitle) {
     return audio.trackTitle.slice(0, 48);
   }
-  if (prompt) {
-    return prompt.replace(/\s+/g, ' ').slice(0, 24);
+  const cleanPrompt = stripLocalPathsFromText(prompt);
+  if (cleanPrompt) {
+    return cleanPrompt.slice(0, 24);
+  }
+  if (backgroundImage?.fileName) {
+    const baseName = backgroundImage.fileName.replace(/\.[^.]+$/, '').trim();
+    if (baseName) {
+      return baseName.slice(0, 48);
+    }
   }
   return '未命名音乐视效';
 };
@@ -649,41 +723,102 @@ export const getMusicProject = (rawId: unknown): MusicVisualProject | null => {
 /**
  * 新建一条音乐视效项目并持久化到本地 SQLite
  *
+ * 若由带本地图片背景的个人模板建项，先将模板专属资产独立复制到新项目目录并重绑 `assetId`；
+ * 素材准备失败时直接中止建项并清理半成品目录，确保新项目与源项目、模板彻底解耦。
+ *
  * @param rawInput 可选初始项目配置载荷
  */
-export const createMusicProject = (rawInput?: unknown): MusicVisualProject => {
+export const createMusicProject = async (rawInput?: unknown): Promise<MusicVisualProject> => {
   const candidate = rawInput && typeof rawInput === 'object' ? (rawInput as Record<string, unknown>) : {};
   const prompt = sanitizeText(candidate.prompt, 1200);
   const baseScene = sanitizeScene(candidate.scene, DEFAULT_MUSIC_VISUAL_SCENE);
-  const scene: MusicVisualScene = prompt && !baseScene.moodPrompt ? { ...baseScene, moodPrompt: prompt } : baseScene;
+  let scene: MusicVisualScene = prompt && !baseScene.moodPrompt ? { ...baseScene, moodPrompt: prompt } : baseScene;
   const audio = sanitizeAudioMeta(candidate.audio);
   const lyrics = sanitizeLyrics(candidate.lyrics);
   const coverDataUrl = sanitizeCoverDataUrl(candidate.coverDataUrl);
   const lastModelId = sanitizeText(candidate.lastModelId, 120);
-  const name = deriveProjectName(sanitizeText(candidate.name, 80), audio, prompt || scene.moodPrompt);
+  const sourceTemplateId = sanitizeText(candidate.sourceTemplateId, 120);
 
   const id = randomUUID();
+  let copiedAssetToProject = false;
+
+  if (scene.shaderId === 'image-backdrop') {
+    if (!scene.backgroundImage?.assetId) {
+      throw new Error('图片背景场景缺少有效的素材引用，无法创建项目。');
+    }
+    if (!sourceTemplateId) {
+      throw new Error('缺少图片背景素材来源归属，无法直接创建依赖外部图片的新项目。');
+    }
+    try {
+      const copied = await copyProjectImageAsset({
+        fromOwnerId: buildTemplateAssetOwnerId(sourceTemplateId),
+        assetId: scene.backgroundImage.assetId,
+        toOwnerId: id,
+      });
+      copiedAssetToProject = true;
+      scene = {
+        ...scene,
+        backgroundImage: {
+          ...scene.backgroundImage,
+          assetId: copied.assetId,
+          fileName: copied.fileName,
+          width: copied.width,
+          height: copied.height,
+          ...(copied.attribution
+            ? { attribution: { ...copied.attribution } }
+            : scene.backgroundImage.attribution
+              ? { attribution: { ...scene.backgroundImage.attribution } }
+              : {}),
+        },
+      };
+    } catch (error) {
+      await cleanupProjectImageAssets(id);
+      throw new Error('该模板引用的背景图片素材已缺失或无法读取，无法从该模板新建项目。', { cause: error });
+    }
+  } else if (scene.backgroundImage) {
+    const restScene = { ...scene };
+    delete restScene.backgroundImage;
+    scene = restScene;
+  }
+
+  const name = deriveProjectName(
+    sanitizeText(candidate.name, 80),
+    audio,
+    prompt || scene.moodPrompt,
+    scene.backgroundImage
+  );
+
   const now = Date.now();
   const db = getDatabase();
 
-  db.prepare(
-    `INSERT INTO music_projects (
-      id, name, scene_json, audio_json, lyrics_json, cover_data_url, last_model_id, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    name,
-    JSON.stringify(scene),
-    audio ? JSON.stringify(audio) : '',
-    JSON.stringify(lyrics),
-    coverDataUrl,
-    lastModelId,
-    now,
-    now
-  );
+  try {
+    db.prepare(
+      `INSERT INTO music_projects (
+        id, name, scene_json, audio_json, lyrics_json, cover_data_url, last_model_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      name,
+      JSON.stringify(scene),
+      audio ? JSON.stringify(audio) : '',
+      JSON.stringify(lyrics),
+      coverDataUrl,
+      lastModelId,
+      now,
+      now
+    );
+  } catch (error) {
+    if (copiedAssetToProject) {
+      await cleanupProjectImageAssets(id);
+    }
+    throw error;
+  }
 
   const saved = findProjectRowById(db, id);
   if (!saved) {
+    if (copiedAssetToProject) {
+      await cleanupProjectImageAssets(id);
+    }
     throw new Error('创建音乐视效项目后未能读取记录。');
   }
   return toMusicProject(saved);
@@ -750,6 +885,7 @@ export const updateMusicProject = (rawInput: unknown): MusicVisualProject => {
 export const deleteMusicProject = (rawId: unknown): void => {
   const id = requireText(rawId, '项目 ID', 120);
   getDatabase().prepare('DELETE FROM music_projects WHERE id = ?').run(id);
+  void cleanupProjectImageAssets(id);
 };
 
 /**
@@ -766,11 +902,11 @@ export const listMusicTemplates = (): MusicVisualTemplate[] => {
 };
 
 /**
- * 新增或更新一条个人专属模板
+ * 新增或更新一条个人专属模板；若模板引用本地图片背景，则将图片独立复制到模板专属资产目录
  *
- * @param rawInput 模板名称、场景参数与默认 8D 配置
+ * @param rawInput 模板名称、场景参数、可选来源项目 ID 与默认 8D 配置
  */
-export const saveMusicTemplate = (rawInput: unknown): MusicVisualTemplate => {
+export const saveMusicTemplate = async (rawInput: unknown): Promise<MusicVisualTemplate> => {
   if (!rawInput || typeof rawInput !== 'object') {
     throw new Error('模板保存参数格式无效。');
   }
@@ -780,8 +916,67 @@ export const saveMusicTemplate = (rawInput: unknown): MusicVisualTemplate => {
   const name = requireText(candidate.name, '模板名称', 60);
   const description = sanitizeText(candidate.description, 200);
   const enable8D = candidate.enable8D === true ? 1 : 0;
+  const sourceProjectId = sanitizeText(candidate.sourceProjectId, 120);
   const db = getDatabase();
   const now = Date.now();
+
+  /**
+   * 为模板准备独立的本地背景图片资产归属，确保删除源项目后模板依然永久可用
+   */
+  const bindTemplateBackgroundAsset = async (
+    targetTemplateId: string,
+    targetScene: MusicVisualScene
+  ): Promise<MusicVisualScene> => {
+    if (targetScene.shaderId !== 'image-backdrop') {
+      if (!targetScene.backgroundImage) {
+        return targetScene;
+      }
+      const restScene = { ...targetScene };
+      delete restScene.backgroundImage;
+      return restScene;
+    }
+
+    const bg = targetScene.backgroundImage;
+    if (!bg?.assetId) {
+      throw new Error('当前图片背景缺少有效的素材引用，无法保存为模板。');
+    }
+
+    const templateOwnerId = buildTemplateAssetOwnerId(targetTemplateId);
+    if (sourceProjectId) {
+      try {
+        const copied = await copyProjectImageAsset({
+          fromOwnerId: sourceProjectId,
+          assetId: bg.assetId,
+          toOwnerId: templateOwnerId,
+        });
+        return {
+          ...targetScene,
+          backgroundImage: {
+            ...bg,
+            assetId: copied.assetId,
+            fileName: copied.fileName,
+            width: copied.width,
+            height: copied.height,
+            ...(copied.attribution
+              ? { attribution: { ...copied.attribution } }
+              : bg.attribution
+                ? { attribution: { ...bg.attribution } }
+                : {}),
+          },
+        };
+      } catch (error) {
+        throw new Error('无法复制当前项目的背景图片素材到模板，模板保存已取消。', { cause: error });
+      }
+    }
+
+    // 未传来源项目时，校验该图片是否已归属于本模板自身目录
+    try {
+      await readProjectImageAsset({ projectId: templateOwnerId, assetId: bg.assetId });
+      return targetScene;
+    } catch (error) {
+      throw new Error('模板引用的背景图片资产不可用，请从包含该图片的项目中重新保存模板。', { cause: error });
+    }
+  };
 
   if (existingId) {
     const existingRow = findTemplateRowById(db, existingId);
@@ -789,7 +984,8 @@ export const saveMusicTemplate = (rawInput: unknown): MusicVisualTemplate => {
       throw new Error('要更新的模板不存在。');
     }
     const existing = toMusicTemplate(existingRow);
-    const nextScene = sanitizeScene(candidate.scene, existing.scene);
+    const sanitizedScene = sanitizeScene(candidate.scene, existing.scene);
+    const nextScene = await bindTemplateBackgroundAsset(existingId, sanitizedScene);
     const nextCover =
       candidate.coverDataUrl !== undefined
         ? sanitizeCoverDataUrl(candidate.coverDataUrl, existing.coverDataUrl)
@@ -809,30 +1005,44 @@ export const saveMusicTemplate = (rawInput: unknown): MusicVisualTemplate => {
   }
 
   const id = randomUUID();
-  const scene = sanitizeScene(candidate.scene, DEFAULT_MUSIC_VISUAL_SCENE);
+  const sanitizedScene = sanitizeScene(candidate.scene, DEFAULT_MUSIC_VISUAL_SCENE);
+  let scene: MusicVisualScene;
+  try {
+    scene = await bindTemplateBackgroundAsset(id, sanitizedScene);
+  } catch (error) {
+    await cleanupProjectImageAssets(buildTemplateAssetOwnerId(id));
+    throw error;
+  }
   const coverDataUrl = sanitizeCoverDataUrl(candidate.coverDataUrl);
 
-  db.prepare(
-    `INSERT INTO music_templates (
-      id, name, description, scene_json, enable_8d, cover_data_url, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, name, description, JSON.stringify(scene), enable8D, coverDataUrl, now, now);
+  try {
+    db.prepare(
+      `INSERT INTO music_templates (
+        id, name, description, scene_json, enable_8d, cover_data_url, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, name, description, JSON.stringify(scene), enable8D, coverDataUrl, now, now);
+  } catch (error) {
+    await cleanupProjectImageAssets(buildTemplateAssetOwnerId(id));
+    throw error;
+  }
 
   const saved = findTemplateRowById(db, id);
   if (!saved) {
+    await cleanupProjectImageAssets(buildTemplateAssetOwnerId(id));
     throw new Error('保存模板后未能读取记录。');
   }
   return toMusicTemplate(saved);
 };
 
 /**
- * 按 ID 删除个人专属模板
+ * 按 ID 删除个人专属模板并清理模板专属图片资产目录
  *
  * @param rawId 待删除的模板 ID
  */
 export const deleteMusicTemplate = (rawId: unknown): void => {
   const id = requireText(rawId, '模板 ID', 120);
   getDatabase().prepare('DELETE FROM music_templates WHERE id = ?').run(id);
+  void cleanupProjectImageAssets(buildTemplateAssetOwnerId(id));
 };
 
 /**

@@ -195,6 +195,21 @@ export const IPC_CHANNELS = {
   MUSIC_COVER_SEARCH: 'music:cover:search',
 
   /**
+   * 校验并将用户选择的本地图片规范化落盘为项目受控资产
+   */
+  MUSIC_ASSET_IMPORT_IMAGE: 'music:asset:import-image',
+
+  /**
+   * 按受控资产标识读取项目本地图片二进制数据
+   */
+  MUSIC_ASSET_READ_IMAGE: 'music:asset:read-image',
+
+  /**
+   * 列出指定项目已导入且磁盘可用的本地图片资产清单
+   */
+  MUSIC_ASSET_LIST_IMAGES: 'music:asset:list-images',
+
+  /**
    * 读取指定音乐视效项目的 AI 导演历史对话与版本记录
    */
   MUSIC_DIRECTOR_LIST_MESSAGES: 'music:director:list-messages',

@@ -16,7 +16,8 @@ import type { AspectRatio, ThemePalette } from './scene';
  * 兼容历史 SQLite 项目的旧版着色器标识：
  * - `ocean-glow` / `rain-glass` / `vinyl-orbit` / `sonic-terrain` / `spectrum-matrix`
  *
- * AI 自定义着色器：
+ * AI 自定义与图片背景着色器：
+ * - `image-backdrop`：内置参数化本地图片背景（支持构图裁切、焦点、压暗、柔焦、呼吸推拉与鼓点推近）
  * - `custom`：由 AI 视觉导演生成的自定义 GLSL 300 es 片段着色器
  */
 export type MusicVisualShaderId =
@@ -33,7 +34,271 @@ export type MusicVisualShaderId =
   | 'vinyl-orbit'
   | 'sonic-terrain'
   | 'spectrum-matrix'
+  | 'image-backdrop'
   | 'custom';
+
+/**
+ * 内置图片背景填充裁切模式
+ *
+ * - `cover`：等比放大铺满整个舞台画幅，围绕焦点自动裁切多余边缘
+ * - `contain`：等比完整展示整张图片，画幅留白处以柔暗底色平滑过渡
+ */
+export type MusicBackgroundImageFitMode = 'cover' | 'contain';
+
+/**
+ * 音乐视效场景引用的本地图片背景参数（场景与版本快照仅存轻量资产 ID，不存 Base64 原图）
+ */
+export interface MusicVisualBackgroundImage {
+  /**
+   * 主进程受控项目资产目录中的唯一图片标识
+   */
+  assetId: string;
+
+  /**
+   * 原始展示文件名（不含磁盘绝对路径）
+   */
+  fileName: string;
+
+  /**
+   * 规范化后图片宽度（像素）
+   */
+  width: number;
+
+  /**
+   * 规范化后图片高度（像素）
+   */
+  height: number;
+
+  /**
+   * 画幅填充裁切模式
+   */
+  fitMode: MusicBackgroundImageFitMode;
+
+  /**
+   * 水平构图焦点（0 = 最左，0.5 = 居中，1 = 最右）
+   */
+  focalX: number;
+
+  /**
+   * 垂直构图焦点（0 = 顶部，0.5 = 居中，1 = 底部）
+   */
+  focalY: number;
+
+  /**
+   * 静态构图缩放倍率（1.0 ~ 2.2）
+   */
+  zoom: number;
+
+  /**
+   * 暗场压暗强度（0 ~ 0.85），保障前景白色主标题与歌词可读性
+   */
+  dim: number;
+
+  /**
+   * 柔和景深虚化强度（0 ~ 1）
+   */
+  blur: number;
+
+  /**
+   * 确定性缓慢呼吸推拉幅度（0 ~ 1）
+   */
+  drift: number;
+
+  /**
+   * 低频强拍推进脉冲强度（0 ~ 1）
+   */
+  beatZoom: number;
+
+  /**
+   * 8D 声场左右微视差偏移强度（0 ~ 1）
+   */
+  panParallax: number;
+
+  /**
+   * 可选来源与许可署名信息（使用开源 CC 意境配图时保留，重开项目依然可查）
+   */
+  attribution?: MusicAssetAttribution;
+}
+
+/**
+ * AI 导演可增量调整的图片背景参数补丁
+ */
+export interface MusicBackgroundImagePatch {
+  /**
+   * 绑定或切换为项目内已导入的受控图片资产 ID
+   */
+  assetId?: string;
+
+  /**
+   * 更新后的画幅填充模式
+   */
+  fitMode?: MusicBackgroundImageFitMode;
+
+  /**
+   * 更新后的水平构图焦点（0~1）
+   */
+  focalX?: number;
+
+  /**
+   * 更新后的垂直构图焦点（0~1）
+   */
+  focalY?: number;
+
+  /**
+   * 更新后的静态缩放倍率（1.0~2.2）
+   */
+  zoom?: number;
+
+  /**
+   * 更新后的暗场压暗强度（0~0.85）
+   */
+  dim?: number;
+
+  /**
+   * 更新后的柔和虚化强度（0~1）
+   */
+  blur?: number;
+
+  /**
+   * 更新后的缓慢呼吸推拉幅度（0~1）
+   */
+  drift?: number;
+
+  /**
+   * 更新后的强拍推进脉冲强度（0~1）
+   */
+  beatZoom?: number;
+
+  /**
+   * 更新后的 8D 声场视差强度（0~1）
+   */
+  panParallax?: number;
+}
+
+/**
+ * 受控背景图片资产的外部来源与开源许可署名元数据（随项目资产清单与场景持久化，重开项目仍可查验）
+ */
+export interface MusicAssetAttribution {
+  /**
+   * 真实素材来源标识
+   */
+  source: 'openverse' | 'wikimedia' | 'itunes' | 'local';
+
+  /**
+   * 作品标题
+   */
+  title?: string;
+
+  /**
+   * 原作者或贡献者名称
+   */
+  creator?: string;
+
+  /**
+   * 实际许可证标识（如 CC0、PDM、CC BY 4.0、CC BY-SA 4.0）
+   */
+  license?: string;
+
+  /**
+   * 原始来源页面 URL（仅接受 http/https）
+   */
+  sourcePageUrl?: string;
+}
+
+/**
+ * 项目内已导入且磁盘可用的图片资产轻量摘要（用于列表、持久化引用与 AI 导演上下文）
+ */
+export interface MusicProjectImageAssetSummary {
+  /**
+   * 项目内受控资产唯一 ID
+   */
+  assetId: string;
+
+  /**
+   * 原始展示文件名
+   */
+  fileName: string;
+
+  /**
+   * 图片实际 MIME 类型
+   */
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+
+  /**
+   * 规范化落盘后的像素宽度
+   */
+  width: number;
+
+  /**
+   * 规范化落盘后的像素高度
+   */
+  height: number;
+
+  /**
+   * 落盘文件字节体积
+   */
+  byteLength: number;
+
+  /**
+   * 可选外部开源图库来源、作者、原始页面与许可证署名元数据
+   */
+  attribution?: MusicAssetAttribution;
+}
+
+/**
+ * 向主进程导入项目本地图片资产的入参（二选一：经用户确认的磁盘路径，或二进制字节流）
+ */
+export interface ImportMusicImageAssetInput {
+  /**
+   * 归属项目 ID
+   */
+  projectId: string;
+
+  /**
+   * 可选由用户点选、拖入或显式确认的本机绝对路径
+   */
+  sourcePath?: string | null;
+
+  /**
+   * 可选文件原始二进制字节（当无本地路径时使用）
+   */
+  bytes?: Uint8Array;
+
+  /**
+   * 展示用原始文件名
+   */
+  fileName?: string;
+
+  /**
+   * 可选来源与许可署名元数据（导入开源 CC 候选图时随图片文件一并持久化）
+   */
+  attribution?: MusicAssetAttribution;
+}
+
+/**
+ * 从主进程读取项目图片资产二进制数据的入参
+ */
+export interface ReadMusicImageAssetInput {
+  /**
+   * 归属项目 ID
+   */
+  projectId: string;
+
+  /**
+   * 受控图片资产 ID
+   */
+  assetId: string;
+}
+
+/**
+ * 主进程返回的项目图片资产二进制载荷（零 Base64 开销）
+ */
+export interface LocalImageBinaryPayload extends MusicProjectImageAssetSummary {
+  /**
+   * 原始图像字节流
+   */
+  data: Uint8Array;
+}
 
 /**
  * 音乐视效前景主体样式
@@ -337,7 +602,7 @@ export interface MusicPostFxPresetMeta {
  * - `custom`：用户手动拖入或选择的本地图片
  * - `procedural`：彻底离线无图时的纯 TS 程序艺术封套兜底
  */
-export type MusicCoverSource = 'embedded' | 'sibling' | 'itunes' | 'openverse' | 'custom' | 'procedural';
+export type MusicCoverSource = 'embedded' | 'sibling' | 'itunes' | 'openverse' | 'wikimedia' | 'custom' | 'procedural';
 
 /**
  * 智能封面在舞台画布上的 3 种电影级前景融合形态（严格保留用户原 WebGL2 背景光影，绝不替换或破坏原背景）
@@ -463,7 +728,7 @@ export interface MusicCoverCandidate {
   id: string;
 
   /**
-   * 候选来源（embedded / sibling / itunes / openverse）
+   * 候选来源（embedded / sibling / itunes / openverse / wikimedia）
    */
   source: Exclude<MusicCoverSource, 'custom' | 'procedural'>;
 
@@ -478,9 +743,24 @@ export interface MusicCoverCandidate {
   title: string;
 
   /**
-   * 可选开源 CC 署名说明
+   * 可选开源 CC 署名摘要文案
    */
   attribution?: string;
+
+  /**
+   * 可选原作者/贡献者名称
+   */
+  creator?: string;
+
+  /**
+   * 可选标准许可证标识（如 CC0、PDM、CC BY 4.0、CC BY-SA 4.0）
+   */
+  license?: string;
+
+  /**
+   * 可选原始来源页面 URL
+   */
+  sourcePageUrl?: string;
 }
 
 /**
@@ -815,6 +1095,11 @@ export interface MusicVisualScene {
   cover?: MusicVisualCoverAsset;
 
   /**
+   * 可选内置参数化本地图片背景配置（当 shaderId === 'image-backdrop' 时驱动舞台背景层）
+   */
+  backgroundImage?: MusicVisualBackgroundImage;
+
+  /**
    * 可选整曲情绪分镜多段剧本（v2.5 增量字段，默认关闭）
    */
   storyboard?: MusicVisualStoryboard;
@@ -988,6 +1273,11 @@ export interface CreateMusicProjectInput {
    * 可选创建时选用的本地模型配置 ID
    */
   lastModelId?: string | null;
+
+  /**
+   * 可选来源个人模板 ID（当模板场景包含本地图片背景时，主进程将模板资产独立复制并重绑至新项目）
+   */
+  sourceTemplateId?: string;
 }
 
 /**
@@ -1063,6 +1353,11 @@ export interface SaveMusicTemplateInput {
    * 可选封面 Data URL
    */
   coverDataUrl?: string;
+
+  /**
+   * 可选来源项目 ID（当模板包含本地图片背景时，主进程将图片独立复制到模板专属资产目录）
+   */
+  sourceProjectId?: string;
 }
 
 /**
@@ -1165,7 +1460,7 @@ export interface MusicDirectorScenePatch {
   summary?: string;
 
   /**
-   * 选用的内置 WebGL2 着色器或 `custom` 自定义着色器
+   * 选用的内置 WebGL2 着色器、内置图片背景（`image-backdrop`）或 `custom` 自定义着色器
    */
   shaderId?: MusicVisualShaderId;
 
@@ -1173,6 +1468,11 @@ export interface MusicDirectorScenePatch {
    * 当 `shaderId === 'custom'` 时生成的完整 GLSL 300 es 片段着色器源码
    */
   customFragmentShader?: string;
+
+  /**
+   * 当使用或调整本地图片背景时的增量参数补丁
+   */
+  backgroundImage?: MusicBackgroundImagePatch;
 
   /**
    * 可选五色色板覆写
@@ -1205,11 +1505,18 @@ export interface MusicDirectorScenePatch {
  *
  * - `none`：纯对话消息（无场景版本变更）
  * - `builtin`：已切换或微调内置 WebGL2 着色器
+ * - `image-backdrop`：已应用或微调本地图片背景
  * - `custom-ok`：AI 自定义 GLSL 首次编译通过
  * - `custom-repaired`：AI 自定义 GLSL 经静默自动修复后编译通过
  * - `custom-fallback`：自定义 GLSL 多次修复失败，已安全保留上一可用画面
  */
-export type MusicDirectorShaderStatus = 'none' | 'builtin' | 'custom-ok' | 'custom-repaired' | 'custom-fallback';
+export type MusicDirectorShaderStatus =
+  | 'none'
+  | 'builtin'
+  | 'image-backdrop'
+  | 'custom-ok'
+  | 'custom-repaired'
+  | 'custom-fallback';
 
 /**
  * 持久化在本地 SQLite 的单条音乐视效 AI 导演对话与场景版本记录

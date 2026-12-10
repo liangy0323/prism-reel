@@ -22,7 +22,12 @@ export interface AgentMusicRequestHandlers {
   /**
    * 解析完成的结构化回复与场景补丁
    */
-  onResult?: (payload: { replyText: string; patch: MusicDirectorScenePatch | null; modelName: string }) => void;
+  onResult?: (payload: {
+    replyText: string;
+    patch: MusicDirectorScenePatch | null;
+    modelName: string;
+    suggestedImageQuery?: string;
+  }) => void;
 }
 
 /**
@@ -48,11 +53,21 @@ export interface AgentMusicRequestOutcome {
    * 实际执行生成的模型展示名
    */
   modelName: string;
+
+  /**
+   * 可选意境配图检索关键词（仅在用户请求搜图推荐时返回）
+   */
+  suggestedImageQuery?: string;
 }
 
 export interface ActiveRequestEntry {
   handlers: AgentMusicRequestHandlers;
-  result: { replyText: string; patch: MusicDirectorScenePatch | null; modelName: string };
+  result: {
+    replyText: string;
+    patch: MusicDirectorScenePatch | null;
+    modelName: string;
+    suggestedImageQuery?: string;
+  };
   resolve: (outcome: AgentMusicRequestOutcome) => void;
   reject: (error: Error) => void;
 }

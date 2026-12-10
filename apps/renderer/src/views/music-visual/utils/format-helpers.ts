@@ -30,6 +30,7 @@ const LEGACY_SHADER_LABELS: readonly [MusicVisualShaderId, string][] = [
 const SHADER_LABEL_MAP = new Map<MusicVisualShaderId, string>([
   ...LEGACY_SHADER_LABELS,
   ...MUSIC_VISUAL_INSPIRATIONS.map((item): [MusicVisualShaderId, string] => [item.scene.shaderId, item.title]),
+  ['image-backdrop', '本地图片背景'],
   ['custom', 'AI 自定义着色器'],
 ]);
 

@@ -16,7 +16,8 @@ import { useMusicVisualStore } from '@/stores';
 export const useStudioTemplate = (
   liveScene: Ref<MusicVisualScene>,
   liveEnable8D: ComputedRef<boolean>,
-  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene
+  cloneSceneDraft: (scene: MusicVisualScene) => MusicVisualScene,
+  getBackgroundImageForScene?: (scene: MusicVisualScene) => HTMLImageElement | null
 ) => {
   const store = useMusicVisualStore();
   const { activeProject } = storeToRefs(store);
@@ -59,17 +60,23 @@ export const useStudioTemplate = (
     isSavingTemplate.value = true;
     templateError.value = '';
     try {
+      const sceneSnapshot = cloneSceneDraft(liveScene.value);
       await saveTemplate({
         name,
         description: templateDescription.value.trim(),
-        scene: cloneSceneDraft(liveScene.value),
+        scene: sceneSnapshot,
         enable8D: liveEnable8D.value,
-        coverDataUrl: renderSceneThumbnail(liveScene.value, 480, 300) || current.coverDataUrl,
+        sourceProjectId: current.id,
+        coverDataUrl:
+          renderSceneThumbnail(sceneSnapshot, 480, 300, getBackgroundImageForScene?.(sceneSnapshot) ?? null) ||
+          current.coverDataUrl,
       });
       toast.success('模板已保存');
       isTemplateDialogOpen.value = false;
-    } catch {
-      templateError.value = '保存模板失败，请重试';
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : '';
+      const cleaned = rawMessage.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '').trim();
+      templateError.value = cleaned || '保存模板失败，请重试';
     } finally {
       isSavingTemplate.value = false;
     }

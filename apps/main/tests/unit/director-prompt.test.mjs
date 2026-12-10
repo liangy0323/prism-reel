@@ -264,4 +264,149 @@ describe('AI 视觉导演提示词与输出解析器（director-prompt）', () =
     assert.ok(hiddenParsed);
     assert.ok(hiddenParsed.sections.every((sec) => sec.scenePatch.lyricStyle === 'hidden'));
   });
+
+  it('仅含 summary 且无实质视觉变更的回复返回 patch=null，避免误建空版本卡', () => {
+    const raw = [
+      '当前项目还没有导入目标图片，请点击左下角「选文件」添加该 PNG。',
+      '```scene-json',
+      '{"summary":"等待导入本地图片"}',
+      '```',
+    ].join('\n');
+
+    const parsed = parseDirectorCompletion(raw);
+    assert.equal(parsed.patch, null);
+    assert.equal(parsed.replyText, '当前项目还没有导入目标图片，请点击左下角「选文件」添加该 PNG。');
+  });
+
+  it('能正确解析 image-backdrop 图片背景补丁并裁剪构图与律动参数区间', () => {
+    const raw = [
+      '已将指定图片设为舞台背景，保持人物居中并强化压暗与鼓点微推近。',
+      '```scene-json',
+      JSON.stringify({
+        summary: '原图背景 · 暗场居中推近',
+        shaderId: 'image-backdrop',
+        backgroundImage: {
+          assetId: 'img-a1b2c3d4',
+          fitMode: 'cover',
+          focalX: 0.5,
+          focalY: 0.35,
+          zoom: 3.5,
+          dim: 0.95,
+          blur: -0.2,
+          drift: 0.3,
+          beatZoom: 0.6,
+          panParallax: 0.4,
+        },
+      }),
+      '```',
+    ].join('\n');
+
+    const parsed = parseDirectorCompletion(raw);
+    assert.ok(parsed.patch);
+    assert.equal(parsed.patch.shaderId, 'image-backdrop');
+    assert.deepEqual(parsed.patch.backgroundImage, {
+      assetId: 'img-a1b2c3d4',
+      fitMode: 'cover',
+      focalX: 0.5,
+      focalY: 0.35,
+      zoom: 2.2,
+      dim: 0.85,
+      blur: 0,
+      drift: 0.3,
+      beatZoom: 0.6,
+      panParallax: 0.4,
+    });
+  });
+
+  it('用户提示词在无音轨时如实标注空音频，并注入已导入图片资产与新附加标记', () => {
+    const userPrompt = buildMusicDirectorUserPrompt(
+      '用这张图做背景',
+      SAMPLE_SCENE,
+      {
+        hasRealAudio: false,
+        trackTitle: '',
+        artist: '',
+        durationSec: 0,
+        bpm: 120,
+        enable8D: false,
+      },
+      [
+        {
+          assetId: 'img-hanfu001',
+          fileName: 'hanfu-bridal-portrait-8k.png',
+          mimeType: 'image/png',
+          width: 2560,
+          height: 1440,
+          byteLength: 1024000,
+        },
+      ],
+      ['img-hanfu001']
+    );
+
+    assert.ok(userPrompt.includes('尚未导入本地音频'));
+    assert.ok(userPrompt.includes('assetId=img-hanfu001（本轮新附加）'));
+    assert.ok(userPrompt.includes('hanfu-bridal-portrait-8k.png'));
+  });
+
+  it('能独立解析 image-search 意境配图推荐词而不触发场景补丁，并清洗回复中的内部提示标签', () => {
+    const raw = [
+      '已结合曲目氛围为你挑选几张免版权摄影配图，当前【项目已导入的图片素材】保持不变，点击下方图片即可设为背景。',
+      '```image-search',
+      '{"query": "romantic misty moonlight portrait soft light"}',
+      '```',
+    ].join('\n');
+
+    const parsed = parseDirectorCompletion(raw);
+    assert.equal(parsed.patch, null);
+    assert.equal(parsed.suggestedImageQuery, 'romantic misty moonlight portrait soft light');
+    assert.ok(!parsed.replyText.includes('【项目已导入的图片素材】'));
+    assert.ok(parsed.replyText.includes('当前项目已导入的图片素材'));
+
+    // 兼容模型把 searchImageQuery 误放进 scene-json 且无视觉改动的情况，绝不误判为场景补丁
+    const rawCompat = [
+      '给你找了一组暮色电影感配图。',
+      '```scene-json',
+      '{"searchImageQuery": "golden hour ocean sunset cinema"}',
+      '```',
+    ].join('\n');
+    const parsedCompat = parseDirectorCompletion(rawCompat);
+    assert.equal(parsedCompat.patch, null);
+    assert.equal(parsedCompat.suggestedImageQuery, 'golden hour ocean sunset cinema');
+  });
+
+  it('系统提示词包含图片背景人像避让指引与意境搜图规范，且非法 assetId 不会被静默吞掉', () => {
+    const systemPrompt = buildMusicDirectorSystemPrompt();
+    assert.ok(systemPrompt.includes('minimal-cinema'));
+    assert.ok(systemPrompt.includes('image-search'));
+
+    const badAssetRaw = [
+      '已切换图片背景。',
+      '```scene-json',
+      '{"shaderId":"image-backdrop","backgroundImage":{"assetId":"../bad/escape"}}',
+      '```',
+    ].join('\n');
+    const parsed = parseDirectorCompletion(badAssetRaw);
+    assert.equal(parsed.patch?.backgroundImage?.assetId, '../bad/escape');
+
+    const searchPrompt = buildMusicDirectorUserPrompt('你能搜索一个合适的图片配我选择的歌嘛', SAMPLE_SCENE, {
+      hasRealAudio: true,
+      trackTitle: '到时说爱我',
+      artist: '茜拉',
+      durationSec: 201,
+      bpm: 129,
+      enable8D: true,
+    });
+    assert.ok(searchPrompt.includes('宿主内置搜图工具已就绪'));
+
+    // P1 拒绝联网或仅用本地素材时，绝不能注入联网搜图引导
+    const rejectedPrompt = buildMusicDirectorUserPrompt('不要联网找图片，先保留当前画面', SAMPLE_SCENE, {
+      hasRealAudio: true,
+      trackTitle: '测试曲目',
+      artist: '测试歌手',
+      durationSec: 120,
+      bpm: 120,
+      enable8D: false,
+    });
+    assert.ok(!rejectedPrompt.includes('宿主内置搜图工具已就绪'));
+  });
 });

@@ -333,6 +333,11 @@ export interface RunMusicVisualExportOptions {
   scene: MusicVisualScene;
 
   /**
+   * 可选项目 ID（当场景引用受控背景图片资产且尚未预解码时按需经主进程 IPC 读取）
+   */
+  projectId?: string;
+
+  /**
    * 前景文案、频道印记、8D 开关与单语歌词快照
    */
   overlay: ForegroundOverlayContext;

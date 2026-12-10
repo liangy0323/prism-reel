@@ -2,11 +2,14 @@ import { describe, expect, it } from '@rstest/core';
 
 import {
   APP_DARK_BG,
+  DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS,
   DEFAULT_SCENE_SPEC,
   DEFAULT_THEME_MODE,
   IPC_CHANNELS,
   MODEL_PROVIDER_PRESETS,
+  MUSIC_COMPOSER_ACCEPT_RULES,
   MUSIC_VISUAL_INSPIRATIONS,
+  MUSIC_VISUAL_SHADER_IDS,
   THEME_BACKGROUND_COLORS,
   UPDATE_DEFAULT_PREFERENCES,
   UPDATE_GITHUB_LATEST_MANIFEST_URL,
@@ -37,6 +40,13 @@ describe('@prism-reel/shared barrel exports', () => {
     expect(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES).toBe('music:director:list-messages');
     expect(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE).toBe('music:director:append-message');
     expect(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES).toBe('music:director:clear-messages');
+    expect(IPC_CHANNELS.MUSIC_ASSET_IMPORT_IMAGE).toBe('music:asset:import-image');
+    expect(IPC_CHANNELS.MUSIC_ASSET_READ_IMAGE).toBe('music:asset:read-image');
+    expect(IPC_CHANNELS.MUSIC_ASSET_LIST_IMAGES).toBe('music:asset:list-images');
+    expect(MUSIC_VISUAL_SHADER_IDS).toContain('image-backdrop');
+    expect(MUSIC_COMPOSER_ACCEPT_RULES).toContain('.png');
+    expect(MUSIC_COMPOSER_ACCEPT_RULES).toContain('.mp3');
+    expect(DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS.fitMode).toBe('cover');
     expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'deepseek')).toBe(true);
     expect(MODEL_PROVIDER_PRESETS.some((preset) => preset.id === 'qwen')).toBe(true);
     expect(MUSIC_VISUAL_INSPIRATIONS.length).toBe(8);

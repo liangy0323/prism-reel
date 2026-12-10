@@ -6,9 +6,9 @@ import type { MusicTransitionStyle, MusicVisualScene, MusicVisualShaderId, Theme
 export type RgbTuple = [number, number, number];
 
 /**
- * 内置着色器键名联合类型（排除自定义 AI GLSL 模式）
+ * 内置程序化着色器键名联合类型（排除自定义 AI GLSL 与本地图片背景模式）
  */
-export type BuiltinMusicShaderId = Exclude<MusicVisualShaderId, 'custom'>;
+export type BuiltinMusicShaderId = Exclude<MusicVisualShaderId, 'custom' | 'image-backdrop'>;
 
 /**
  * 单帧音频能量与声场特征，供确定性 renderAt(t) 与离屏封面截帧共用
@@ -58,6 +58,11 @@ export interface ShaderTransitionSpec {
    * 转场动效风格
    */
   style: MusicTransitionStyle;
+
+  /**
+   * 转场起始场景对应的本地背景图片位图（用于双图交叉溶解或图片↔着色器转场，避免串用目标图纹理）
+   */
+  fromBackgroundImage?: TexImageSource | null;
 }
 
 /**
@@ -78,6 +83,11 @@ export interface CompiledShaderProgram {
   uC1: WebGLUniformLocation | null;
   uC2: WebGLUniformLocation | null;
   uCoverTex: WebGLUniformLocation | null;
+  uBgImageTex: WebGLUniformLocation | null;
+  uBgImageSize: WebGLUniformLocation | null;
+  uBgImageLayout: WebGLUniformLocation | null;
+  uBgImageMotion: WebGLUniformLocation | null;
+  uBgImageParallax: WebGLUniformLocation | null;
 }
 
 /**

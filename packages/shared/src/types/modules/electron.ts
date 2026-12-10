@@ -2,11 +2,15 @@ import type { ModelProfile, SaveModelProfileInput } from './model';
 import type {
   AppendMusicDirectorMessageInput,
   CreateMusicProjectInput,
+  ImportMusicImageAssetInput,
   LocalAudioBinaryPayload,
+  LocalImageBinaryPayload,
   MusicAudioFxPreset,
   MusicDirectorMessage,
+  MusicProjectImageAssetSummary,
   MusicVisualProject,
   MusicVisualTemplate,
+  ReadMusicImageAssetInput,
   ResolvedMusicCoverResult,
   ResolvedMusicLyricsResult,
   ResolveMusicCoverInput,
@@ -81,6 +85,9 @@ export type MusicVisualChannel =
   | 'music:lyrics:resolve'
   | 'music:cover:resolve'
   | 'music:cover:search'
+  | 'music:asset:import-image'
+  | 'music:asset:read-image'
+  | 'music:asset:list-images'
   | 'music:director:list-messages'
   | 'music:director:append-message'
   | 'music:director:clear-messages';
@@ -652,6 +659,21 @@ export interface MusicVisualAPI {
    * 按中/英文意境关键词在 Openverse 免 Key CC 图库检索候选意境图
    */
   searchCover: (input: SearchMusicCoverInput) => Promise<ResolvedMusicCoverResult>;
+
+  /**
+   * 校验并将用户点选、拖入或显式确认的本地图片落盘为项目受控资产
+   */
+  importImageAsset: (input: ImportMusicImageAssetInput) => Promise<MusicProjectImageAssetSummary>;
+
+  /**
+   * 按受控资产标识读取项目本地图片二进制数据（零 Base64 开销）
+   */
+  readImageAsset: (input: ReadMusicImageAssetInput) => Promise<LocalImageBinaryPayload>;
+
+  /**
+   * 读取指定项目已导入且磁盘可用的图片资产摘要列表
+   */
+  listImageAssets: (projectId: string) => Promise<MusicProjectImageAssetSummary[]>;
 
   /**
    * 读取指定项目的 AI 导演历史对话与场景版本快照

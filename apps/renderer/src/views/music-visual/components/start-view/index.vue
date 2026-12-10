@@ -12,39 +12,17 @@
             ref="composerRef"
             v-model="draftPrompt"
             class="music-start__composer"
+            resume-scope-key="start-view"
             :min-rows="4"
-            :accept="audioAcceptRules"
-            :max-files="1"
-            placeholder="描述你想要的画面氛围与光影，或直接拖入一首 MP3 / WAV…（Enter 开始创作）"
-            drop-hint-text="松开鼠标，立即附加这首音频开始创作"
+            :accept="composerAcceptRules"
+            :max-files="4"
+            placeholder="描述你想要的画面氛围，或选文件 / 拖入本地图片与音频…（Enter 开始创作）"
+            drop-hint-text="松开鼠标，立即添加到创作素材"
             submit-label="开始创作"
             clear-on-submit
             @submit="handleComposerSubmit"
             @files-change="handleFilesChange"
-          >
-            <template #toolbar-left>
-              <button type="button" class="music-start__chip" @click="handleTriggerAudioPick">
-                <base-icon icon="Music" :size="13" aria-hidden="true" />
-                <span>导入音频</span>
-              </button>
-
-              <button
-                type="button"
-                class="music-start__chip"
-                :title="draftAspectRatio === '16:9' ? '切换为 9:16 竖屏' : '切换为 16:9 横屏'"
-                @click="handleToggleAspectRatio"
-              >
-                <base-icon
-                  :icon="draftAspectRatio === '16:9' ? 'Monitor' : 'Smartphone'"
-                  :size="13"
-                  aria-hidden="true"
-                />
-                <span>{{ draftAspectRatio }}</span>
-              </button>
-            </template>
-          </prompt-composer>
-
-          <input ref="audioInputRef" type="file" :accept="audioInputAccept" hidden @change="handleAudioFileChange" />
+          />
 
           <div v-if="errorMessage" class="music-start__error" role="status">
             <base-icon icon="CircleAlert" :size="15" aria-hidden="true" />
@@ -258,7 +236,7 @@
       v-model="isPreviewDialogOpen"
       v-model:active-index="previewInspirationIndex"
       :inspirations="inspirations"
-      :initial-aspect-ratio="draftAspectRatio"
+      initial-aspect-ratio="16:9"
       @create="handleCreateFromPreview"
     />
   </div>
@@ -266,7 +244,7 @@
 
 <script setup lang="ts">
 import type { CSSProperties } from 'vue';
-import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
+import { DEFAULT_MUSIC_VISUAL_SCENE, MUSIC_COMPOSER_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
   AspectRatio,
   MusicVisualInspiration,
@@ -276,7 +254,9 @@ import type {
 } from '@prism-reel/shared';
 
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
+import { stripLocalImagePathsFromPrompt } from '@/components/business/prompt-composer/utils/local-path-detector';
 import { confirmDialog } from '@/composables/use-confirm';
+import { toast } from '@/composables/use-toast';
 import { renderSceneThumbnail } from '@/engine';
 import { useModelStore, useMusicVisualStore } from '@/stores';
 
@@ -305,7 +285,6 @@ const modelStore = useModelStore();
 const { activeModel } = storeToRefs(modelStore);
 
 const composerRef = useTemplateRef<InstanceType<typeof PromptComposer>>('composerRef');
-const audioInputRef = useTemplateRef<HTMLInputElement>('audioInputRef');
 
 const inspirations = MUSIC_VISUAL_INSPIRATIONS;
 const scrollViewStyle: CSSProperties = {
@@ -313,11 +292,9 @@ const scrollViewStyle: CSSProperties = {
   flexDirection: 'column',
   minHeight: '100%',
 };
-const audioAcceptRules = [...MUSIC_AUDIO_ACCEPT_RULES];
-const audioInputAccept = MUSIC_AUDIO_ACCEPT_RULES.join(',');
+const composerAcceptRules = [...MUSIC_COMPOSER_ACCEPT_RULES];
 
 const draftPrompt = ref('');
-const draftAspectRatio = ref<AspectRatio>('16:9');
 const draftAttachments = ref<ComposerAttachment[]>([]);
 const activeTab = ref<LibraryTabId>('inspirations');
 const isPreviewDialogOpen = ref(false);
@@ -452,63 +429,53 @@ const matchInspirationByPrompt = (prompt: string): MusicVisualInspiration => {
 };
 
 /**
- * 触发隐藏音频文件选择器
- */
-const handleTriggerAudioPick = (): void => {
-  audioInputRef.value?.click();
-};
-
-/**
- * 将本地选择的文件转交给通用输入框的附件队列统一校验与展示
- */
-const handleAudioFileChange = (event: Event): void => {
-  const input = event.target as HTMLInputElement | null;
-  if (!input?.files || input.files.length === 0) {
-    return;
-  }
-  const added = composerRef.value?.addFiles(input.files) ?? [];
-  if (added.length > 0) {
-    draftAttachments.value = [...draftAttachments.value, ...added].slice(0, 1);
-  }
-  input.value = '';
-};
-
-/**
- * 同步通用输入框内的拖拽附件列表快照
+ * 同步通用输入框内的附件列表快照
  */
 const handleFilesChange = (attachments: ComposerAttachment[]): void => {
   draftAttachments.value = attachments;
 };
 
 /**
- * 在横屏 16:9 与竖屏 9:16 之间快速切换初始画幅
- */
-const handleToggleAspectRatio = (): void => {
-  draftAspectRatio.value = draftAspectRatio.value === '16:9' ? '9:16' : '16:9';
-};
-
-/**
- * 提交创作指令与可选音频附件，立即在 SQLite 创建项目并带着真实 WebGL2 封面进入制作页
+ * 提交创作指令与可选图片/音频附件，立即在 SQLite 创建项目并带着附件与首条指令进入制作页
  */
 const handleComposerSubmit = async (payload: ComposerSubmitPayload): Promise<void> => {
   const trimmedPrompt = payload.prompt.trim();
-  const matched = matchInspirationByPrompt(trimmedPrompt);
+  const cleanPrompt = stripLocalImagePathsFromPrompt(trimmedPrompt);
+  const firstAudio = payload.attachments.find((item) => item.kind === 'audio');
+  const imageAttachments = payload.attachments.filter((item) => item.kind === 'image');
+  const firstImage = imageAttachments[0];
+
+  // 携带图片附件时保持中性默认底景，避免文件名词汇被误判为水墨/霓虹等程序化灵感。
+  const matched = imageAttachments.length > 0 ? inspirations[0]! : matchInspirationByPrompt(cleanPrompt);
   const baseScene: MusicVisualScene = {
     ...DEFAULT_MUSIC_VISUAL_SCENE,
     ...matched.scene,
     palette: { ...matched.scene.palette },
-    aspectRatio: draftAspectRatio.value,
-    moodPrompt: trimmedPrompt || matched.scene.moodPrompt,
+    moodPrompt: cleanPrompt || matched.scene.moodPrompt,
   };
-  const firstAudio = payload.attachments[0];
+
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
   const preferredModelId = payload.modelId ?? activeModel.value?.id ?? null;
+  const imageBaseName = firstImage ? firstImage.name.replace(/\.[^.]+$/, '').trim() : '';
+  const initialName = audioMeta?.trackTitle || cleanPrompt.slice(0, 24) || imageBaseName.slice(0, 48) || undefined;
+
   stagePendingAudioFile(firstAudio?.file ?? null);
-  stagePendingDirectorPrompt(trimmedPrompt ? { prompt: trimmedPrompt, modelId: preferredModelId } : null);
+  const handoffAttachments = payload.attachments.filter((item) => item !== firstAudio);
+  const shouldTriggerDirector = Boolean(trimmedPrompt) || handoffAttachments.length > 0;
+  stagePendingDirectorPrompt(
+    shouldTriggerDirector
+      ? {
+          prompt: trimmedPrompt,
+          modelId: preferredModelId,
+          attachments: handoffAttachments,
+        }
+      : null
+  );
 
   try {
     await createAndOpenProject({
-      prompt: trimmedPrompt,
+      name: initialName,
+      prompt: cleanPrompt,
       scene: baseScene,
       audio: audioMeta,
       coverDataUrl: getStaticInspirationThumb(baseScene.shaderId) ? '' : renderSceneThumbnail(baseScene, 480, 270),
@@ -538,7 +505,6 @@ const handleCreateFromPreview = async (payload: {
   inspiration: MusicVisualInspiration;
   aspectRatio: AspectRatio;
 }): Promise<void> => {
-  draftAspectRatio.value = payload.aspectRatio;
   await handleStartFromInspiration(payload.inspiration, payload.aspectRatio);
 };
 
@@ -547,9 +513,9 @@ const handleCreateFromPreview = async (payload: {
  */
 const handleStartFromInspiration = async (
   inspiration: MusicVisualInspiration,
-  aspectRatio: AspectRatio = draftAspectRatio.value
+  aspectRatio: AspectRatio = '16:9'
 ): Promise<void> => {
-  const firstAudio = draftAttachments.value[0];
+  const firstAudio = draftAttachments.value.find((item) => item.kind === 'audio');
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, false) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
   stagePendingDirectorPrompt(null);
@@ -573,24 +539,32 @@ const handleStartFromInspiration = async (
  * 从个人保存的专属模板新建并进入制作页
  */
 const handleStartFromTemplate = async (template: MusicVisualTemplate): Promise<void> => {
-  const firstAudio = draftAttachments.value[0];
+  const firstAudio = draftAttachments.value.find((item) => item.kind === 'audio');
   const audioMeta = firstAudio ? buildAudioMetaFromAttachment(firstAudio, template.enable8D) : null;
   stagePendingAudioFile(firstAudio?.file ?? null);
   stagePendingDirectorPrompt(null);
   const scene: MusicVisualScene = {
     ...template.scene,
     palette: { ...template.scene.palette },
+    ...(template.scene.backgroundImage ? { backgroundImage: { ...template.scene.backgroundImage } } : {}),
   };
 
-  await createAndOpenProject({
-    name: audioMeta?.trackTitle || `${template.name} · 新作品`,
-    prompt: template.scene.moodPrompt,
-    scene,
-    audio: audioMeta,
-    coverDataUrl:
-      template.coverDataUrl || (getStaticInspirationThumb(scene.shaderId) ? '' : renderSceneThumbnail(scene, 480, 270)),
-    lastModelId: activeModel.value?.id ?? null,
-  });
+  try {
+    await createAndOpenProject({
+      name: audioMeta?.trackTitle || `${template.name} · 新作品`,
+      prompt: template.scene.moodPrompt,
+      scene,
+      audio: audioMeta,
+      coverDataUrl:
+        template.coverDataUrl ||
+        (getStaticInspirationThumb(scene.shaderId) ? '' : renderSceneThumbnail(scene, 480, 270)),
+      lastModelId: activeModel.value?.id ?? null,
+      sourceTemplateId: template.id,
+    });
+  } catch {
+    stagePendingAudioFile(null);
+    toast.error(errorMessage.value || '从模板新建项目失败，请重试');
+  }
 };
 
 /**

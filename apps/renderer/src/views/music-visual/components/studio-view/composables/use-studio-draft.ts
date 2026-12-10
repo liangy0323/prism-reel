@@ -80,6 +80,14 @@ export const useStudioDraft = () => {
           },
         }
       : {}),
+    ...(scene.backgroundImage
+      ? {
+          backgroundImage: {
+            ...scene.backgroundImage,
+            ...(scene.backgroundImage.attribution ? { attribution: { ...scene.backgroundImage.attribution } } : {}),
+          },
+        }
+      : {}),
     ...(scene.storyboard
       ? {
           storyboard: {

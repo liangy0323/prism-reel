@@ -157,12 +157,66 @@
             <p class="director-panel__ai-text">{{ msg.content }}</p>
 
             <div
+              v-if="imageSuggestions?.[msg.id]?.length"
+              class="director-panel__suggestions"
+              aria-label="开源 CC 意境配图推荐"
+            >
+              <div class="director-panel__suggestions-head">
+                <base-icon icon="Image" :size="13" aria-hidden="true" />
+                <span>开源 CC 意境配图（按许可署名 · 点击设为背景）</span>
+              </div>
+              <div class="director-panel__suggestions-grid">
+                <button
+                  v-for="candidate in imageSuggestions[msg.id]"
+                  :key="candidate.id"
+                  type="button"
+                  class="director-panel__suggestion-card"
+                  :disabled="isGenerating || applyingSuggestionId !== null"
+                  :title="formatCandidateTooltip(candidate)"
+                  @click="emits('applySuggestedImage', candidate)"
+                >
+                  <div class="director-panel__suggestion-media">
+                    <img
+                      :src="candidate.dataUrl"
+                      :alt="candidate.title"
+                      class="director-panel__suggestion-img"
+                      loading="lazy"
+                    />
+                    <span class="director-panel__suggestion-badge">
+                      {{ formatCandidateSourceLabel(candidate.source) }}
+                      <template v-if="candidate.license"> · {{ candidate.license }}</template>
+                    </span>
+                  </div>
+                  <span class="director-panel__suggestion-bar">
+                    <span class="director-panel__suggestion-title">{{ candidate.title }}</span>
+                    <span class="director-panel__suggestion-cta">
+                      {{ applyingSuggestionId === candidate.id ? '应用中…' : '设为背景' }}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div
               v-if="msg.sceneSnapshot"
               class="director-panel__version-card"
               :class="{ 'director-panel__version-card--active': activeVersionId === msg.id }"
             >
               <div class="director-panel__version-info">
-                <span class="director-panel__swatch" :style="buildSwatchStyle(msg.sceneSnapshot)" />
+                <span
+                  class="director-panel__swatch"
+                  :class="{ 'director-panel__swatch--image': msg.sceneSnapshot.shaderId === 'image-backdrop' }"
+                  :style="buildSwatchStyle(msg.sceneSnapshot)"
+                  :title="msg.sceneSnapshot.shaderId === 'image-backdrop' ? '本地图片背景版本' : undefined"
+                >
+                  <base-icon
+                    v-if="msg.sceneSnapshot.shaderId === 'image-backdrop'"
+                    icon="Image"
+                    :size="14"
+                    class="director-panel__swatch-icon"
+                    aria-hidden="true"
+                  />
+                </span>
                 <div class="director-panel__version-meta">
                   <span class="director-panel__version-name">
                     {{ msg.versionLabel ? `${msg.versionLabel} · ` : '' }}{{ msg.versionTitle || '视觉场景版本' }}
@@ -170,6 +224,13 @@
                   <span class="director-panel__version-sub">
                     {{ formatShaderStatusLabel(msg.shaderStatus) }} · 律动 {{ msg.sceneSnapshot.intensity.toFixed(1) }}x
                     <template v-if="msg.modelName"> · {{ msg.modelName }}</template>
+                  </span>
+                  <span
+                    v-if="msg.sceneSnapshot.backgroundImage?.attribution"
+                    class="director-panel__version-credit"
+                    :title="formatAssetAttributionTooltip(msg.sceneSnapshot.backgroundImage.attribution)"
+                  >
+                    {{ formatAssetAttributionLabel(msg.sceneSnapshot.backgroundImage.attribution) }}
                   </span>
                 </div>
               </div>
@@ -235,11 +296,13 @@
       <prompt-composer
         ref="composerRef"
         v-model="promptDraft"
-        :accept="audioAcceptRules"
-        :max-files="1"
+        :accept="composerAcceptRules"
+        :max-files="4"
         :min-rows="2"
         :is-generating="isGenerating"
-        placeholder="描述你想调整的光影、色板，或要求生成全新 WebGL2 特效…"
+        :resume-scope-key="props.projectId || 'studio'"
+        placeholder="描述你想调整的画面、构图与律动，或选文件 / 拖入本地图片与音频…"
+        drop-hint-text="松开鼠标，立即添加到导演指令"
         submit-label="发送导演"
         clear-on-submit
         @submit="handleSubmit"
@@ -251,8 +314,11 @@
 
 <script setup lang="ts">
 import type { CSSProperties } from 'vue';
-import { MUSIC_AUDIO_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
+import { MUSIC_COMPOSER_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
+  MusicAssetAttribution,
+  MusicCoverCandidate,
+  MusicCoverSource,
   MusicDirectorMessage,
   MusicDirectorShaderStatus,
   MusicVisualInspiration,
@@ -268,6 +334,11 @@ import type { ComposerSubmitPayload, StarterPromptChip } from '@/types';
  * AI 视觉导演面板组件输入参数
  */
 interface Props {
+  /**
+   * 当前打开的项目 ID（用于未配置模型自动续发时的跨项目作用域隔离）
+   */
+  projectId?: string;
+
   /**
    * 当前激活的背景着色器标识
    */
@@ -302,6 +373,16 @@ interface Props {
    * 持久化历史对话与版本记录
    */
   messages: readonly MusicDirectorMessage[];
+
+  /**
+   * 关联到指定助手消息 ID 的免版权意境配图候选列表
+   */
+  imageSuggestions?: Record<string, MusicCoverCandidate[]>;
+
+  /**
+   * 正在导入并应用为舞台背景的推荐配图候选 ID
+   */
+  applyingSuggestionId?: string | null;
 
   /**
    * 当前画布对应的激活版本消息 ID
@@ -366,6 +447,7 @@ interface Emits {
   selectPreset: [inspiration: MusicVisualInspiration];
   requestAudioPick: [];
   submit: [payload: ComposerSubmitPayload];
+  applySuggestedImage: [candidate: MusicCoverCandidate];
   stop: [];
   restoreVersion: [message: MusicDirectorMessage];
   clearHistory: [];
@@ -381,7 +463,7 @@ const streamScrollRef = useTemplateRef<InstanceType<typeof BaseScrollbar>>('stre
 const composerRef = useTemplateRef<InstanceType<typeof PromptComposer>>('composerRef');
 
 const inspirations = MUSIC_VISUAL_INSPIRATIONS;
-const audioAcceptRules = [...MUSIC_AUDIO_ACCEPT_RULES];
+const composerAcceptRules = [...MUSIC_COMPOSER_ACCEPT_RULES];
 
 const promptDraft = ref('');
 const isQuickPresetsOpen = ref(true);
@@ -410,9 +492,70 @@ const buildSwatchStyle = (scene: MusicVisualScene): CSSProperties => ({
 });
 
 /**
+ * 格式化开源候选图真实图源展示名
+ */
+const formatCandidateSourceLabel = (source: MusicCoverSource): string => {
+  if (source === 'wikimedia') {
+    return 'Wikimedia';
+  }
+  if (source === 'openverse') {
+    return 'Openverse';
+  }
+  if (source === 'itunes') {
+    return 'iTunes';
+  }
+  return '开源图库';
+};
+
+/**
+ * 组装开源候选图完整悬停署名信息
+ */
+const formatCandidateTooltip = (candidate: MusicCoverCandidate): string => {
+  const parts = [
+    candidate.title,
+    candidate.creator ? `作者：${candidate.creator}` : '',
+    candidate.license ? `许可：${candidate.license}` : '',
+    `图源：${formatCandidateSourceLabel(candidate.source)}`,
+    candidate.sourcePageUrl ? `来源页：${candidate.sourcePageUrl}` : '',
+  ].filter(Boolean);
+  return parts.join(' | ');
+};
+
+/**
+ * 格式化版本卡上持久化的背景图来源与许可摘要
+ */
+const formatAssetAttributionLabel = (attribution: MusicAssetAttribution): string => {
+  const sourceName =
+    attribution.source === 'wikimedia'
+      ? 'Wikimedia'
+      : attribution.source === 'openverse'
+        ? 'Openverse'
+        : attribution.source === 'itunes'
+          ? 'iTunes'
+          : '本地素材';
+  return [sourceName, attribution.license, attribution.creator].filter(Boolean).join(' · ');
+};
+
+/**
+ * 格式化版本卡署名悬停提示（含原始页面地址）
+ */
+const formatAssetAttributionTooltip = (attribution: MusicAssetAttribution): string => {
+  const parts = [
+    attribution.title ? `作品：${attribution.title}` : '',
+    attribution.creator ? `作者：${attribution.creator}` : '',
+    attribution.license ? `许可：${attribution.license}` : '',
+    attribution.sourcePageUrl ? `来源页：${attribution.sourcePageUrl}` : '',
+  ].filter(Boolean);
+  return parts.join(' | ');
+};
+
+/**
  * 映射着色器状态标记为简短中文描述
  */
 const formatShaderStatusLabel = (status: MusicDirectorShaderStatus): string => {
+  if (status === 'image-backdrop') {
+    return '本地图片背景 · 实时渲染';
+  }
   if (status === 'custom-ok') {
     return 'AI 自定义 GLSL · 编译通过';
   }
@@ -456,7 +599,13 @@ const handleSubmit = (payload: ComposerSubmitPayload): void => {
 };
 
 watch(
-  () => [props.messages.length, props.streamingText.length, props.streamingStatus, props.isGenerating],
+  () => [
+    props.messages.length,
+    Object.keys(props.imageSuggestions ?? {}).length,
+    props.streamingText.length,
+    props.streamingStatus,
+    props.isGenerating,
+  ],
   () => {
     scrollStreamToBottom();
   }

@@ -1,5 +1,7 @@
 import type { MusicVisualScene } from '@prism-reel/shared';
 
+import type { CoverImageSource } from '@/types';
+
 import { WebGLShaderRenderer } from './shader-renderer';
 
 /**
@@ -57,14 +59,18 @@ const hashShaderSource = (source: string): string => {
 /**
  * 构造场景缩略图缓存键，色板或着色器变更后自动失效重绘
  */
-const buildCacheKey = (scene: MusicVisualScene, width: number, height: number): string => {
+const buildCacheKey = (scene: MusicVisualScene, width: number, height: number, hasBgImage: boolean): string => {
   const { palette } = scene;
   const customSig =
     scene.shaderId === 'custom' && scene.customFragmentShader ? hashShaderSource(scene.customFragmentShader) : '0';
+  const bgSig =
+    scene.shaderId === 'image-backdrop' && scene.backgroundImage && hasBgImage
+      ? `${scene.backgroundImage.assetId}:${scene.backgroundImage.fitMode}:${scene.backgroundImage.focalX.toFixed(2)}:${scene.backgroundImage.focalY.toFixed(2)}:${scene.backgroundImage.zoom.toFixed(2)}:${scene.backgroundImage.dim.toFixed(2)}:${scene.backgroundImage.blur.toFixed(2)}`
+      : '0';
   const postFxSig = scene.postFx
     ? `${scene.postFx.preset}:${scene.postFx.bloom.toFixed(1)}:${scene.postFx.grain.toFixed(1)}`
     : 'cinema';
-  return `${scene.shaderId}:${customSig}:${postFxSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
+  return `${scene.shaderId}:${customSig}:${bgSig}:${postFxSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
 };
 
 /**
@@ -73,9 +79,16 @@ const buildCacheKey = (scene: MusicVisualScene, width: number, height: number): 
  * @param scene 音乐视效场景配置
  * @param width 截帧像素宽度，默认 640px 保证高清屏锐利清晰
  * @param height 截帧像素高度，默认 360px（16:9 电影画廊比例）
+ * @param backgroundImage 可选已解码的本地背景图片位图源（图片背景场景截帧时传入）
  */
-export const renderSceneThumbnail = (scene: MusicVisualScene, width = 640, height = 360): string => {
-  const key = buildCacheKey(scene, width, height);
+export const renderSceneThumbnail = (
+  scene: MusicVisualScene,
+  width = 640,
+  height = 360,
+  backgroundImage?: CoverImageSource | null
+): string => {
+  const hasBgImage = Boolean(backgroundImage);
+  const key = buildCacheKey(scene, width, height, hasBgImage);
   const cached = thumbnailCache.get(key);
   if (cached) {
     return cached;
@@ -87,7 +100,7 @@ export const renderSceneThumbnail = (scene: MusicVisualScene, width = 640, heigh
   }
 
   const timeSec = DEFAULT_SCENE_CAPTURE_TIME[scene.shaderId] ?? 7.4;
-  const dataUrl = renderer.captureThumbnail(scene, width, height, timeSec);
+  const dataUrl = renderer.captureThumbnail(scene, width, height, timeSec, backgroundImage ?? null);
   if (!dataUrl) {
     return '';
   }

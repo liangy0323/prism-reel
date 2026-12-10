@@ -44,6 +44,7 @@ export {
   computeSmartCoverPlacement,
   extractCoverPaletteFromImage,
   generateProceduralCoverDataUrl,
+  loadImageFromBytes,
   loadImageFromDataUrl,
   resolveAnchorCoordinates,
   resolveCoverAsset,
@@ -69,6 +70,7 @@ export {
 export { resolveExportDimensions, resolveStageResolution } from './render-dimensions';
 export { hexToRgb01 } from './webgl/color';
 export { COVER_LIQUID_FRAGMENT_SHADER } from './webgl/cover-liquid-shader';
+export { IMAGE_BACKDROP_FRAGMENT_SHADER } from './webgl/image-backdrop-shader';
 export {
   computeCameraTransform,
   computeTransitionBlend,

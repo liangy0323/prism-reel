@@ -1,5 +1,6 @@
 import { IPC_CHANNELS } from '@prism-reel/shared';
 
+import { importProjectImageAsset, listProjectImageAssets, readProjectImageAsset } from '@/core/music-asset-service';
 import { readLocalAudioFile, resolveMusicLyrics } from '@/core/music-audio-service';
 import { resolveMusicCover, searchMusicCover } from '@/core/music-cover-service';
 import {
@@ -34,6 +35,13 @@ export const registerMusicVisualHandlers = (): void => {
   handleRendererRequest(IPC_CHANNELS.MUSIC_LYRICS_RESOLVE, (_win, input: unknown) => resolveMusicLyrics(input));
   handleRendererRequest(IPC_CHANNELS.MUSIC_COVER_RESOLVE, (_win, input: unknown) => resolveMusicCover(input));
   handleRendererRequest(IPC_CHANNELS.MUSIC_COVER_SEARCH, (_win, input: unknown) => searchMusicCover(input));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_ASSET_IMPORT_IMAGE, (_win, input: unknown) =>
+    importProjectImageAsset(input)
+  );
+  handleRendererRequest(IPC_CHANNELS.MUSIC_ASSET_READ_IMAGE, (_win, input: unknown) => readProjectImageAsset(input));
+  handleRendererRequest(IPC_CHANNELS.MUSIC_ASSET_LIST_IMAGES, (_win, projectId: unknown) =>
+    listProjectImageAssets(projectId)
+  );
   handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES, (_win, projectId: unknown) =>
     listMusicDirectorMessages(projectId)
   );

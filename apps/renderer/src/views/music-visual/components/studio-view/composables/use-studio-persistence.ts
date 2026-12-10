@@ -36,25 +36,28 @@ export const useStudioPersistence = () => {
   };
 
   /**
-   * 将指定项目的补丁交给 Store。保存错误由 Store 写入顶栏反馈。
+   * 将指定项目的补丁交给 Store。保存错误由 Store 写入顶栏反馈，并返回本次写入是否成功落盘。
    *
    * @param projectId 补丁产生时打开的项目编号。
    * @param patch 要保存的项目字段。
    */
-  const savePatch = async (projectId: string, patch: StudioProjectPatch): Promise<void> => {
+  const savePatch = async (projectId: string, patch: StudioProjectPatch): Promise<boolean> => {
     try {
-      await updateActiveProject(patch, projectId);
+      const saved = await updateActiveProject(patch, projectId);
+      return saved !== null;
     } catch {
       // 保存失败已由 Store 同步至顶栏。
+      return false;
     }
   };
 
   /**
    * 提交仍属于当前项目的防抖草稿，用于定时落盘或返回项目列表前的同步。
    */
-  const flushPendingSave = async (): Promise<void> => {
+  const flushPendingSave = async (): Promise<boolean> => {
     const save = takePendingSave();
-    if (save) await savePatch(save.projectId, save.patch);
+    if (!save) return true;
+    return savePatch(save.projectId, save.patch);
   };
 
   /**
@@ -72,17 +75,17 @@ export const useStudioPersistence = () => {
   };
 
   /**
-   * 合并同一项目的防抖草稿后立即保存。过期的异步调用不影响当前草稿。
+   * 合并同一项目的防抖草稿后立即保存。过期的异步调用不影响当前草稿，并返回是否成功持久化。
    *
    * @param patch 优先写入的最新字段。
    * @param expectedProjectId 异步操作开始时的项目编号。
    */
-  const commitProjectPatchNow = async (patch: StudioProjectPatch, expectedProjectId?: string): Promise<void> => {
+  const commitProjectPatchNow = async (patch: StudioProjectPatch, expectedProjectId?: string): Promise<boolean> => {
     const projectId = activeProject.value?.id;
-    if (!projectId || (expectedProjectId && expectedProjectId !== projectId)) return;
+    if (!projectId || (expectedProjectId && expectedProjectId !== projectId)) return false;
 
     const pending = takePendingSave();
-    await savePatch(projectId, { ...(pending?.projectId === projectId ? pending.patch : {}), ...patch });
+    return savePatch(projectId, { ...(pending?.projectId === projectId ? pending.patch : {}), ...patch });
   };
 
   onScopeDispose(takePendingSave);

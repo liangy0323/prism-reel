@@ -861,8 +861,16 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
   composerSubmitBtn.click();
 
   await waitUntil(
+    () =>
+      Boolean(document.querySelector('.prompt-composer__model-guard')) &&
+      Boolean(document.querySelector('.prompt-composer__model-guard-confirm')),
+    '未配置模型时发送导演指令未弹出未配置模型提示框。'
+  );
+  document.querySelector('.prompt-composer__model-guard-confirm')?.click();
+
+  await waitUntil(
     () => document.querySelector('.settings-dialog') && document.querySelector('.models-panel'),
-    '未配置模型时发送导演指令未触发 BYOK 零打扰拦截并直达设置页模型面板。'
+    '点击「立即去配置」后未打开设置页模型面板。'
   );
 
   const mockDirectorModel = await api.models.save({

@@ -67,9 +67,14 @@ export interface ForegroundOverlayContext {
   lyrics: readonly LyricLine[];
 
   /**
-   * 可选已解码的智能封面位图源（仅在用户开启智能封面融合后传入，供前景卡片与液态封面背景共用）
+   * 可选已解码的智能封面位图源（仅在用户开启智能封面融合后传入，供前景卡片绘制）
    */
   coverImage?: CoverImageSource | null;
+
+  /**
+   * 可选已解码的本地图片背景位图源（当场景启用 `image-backdrop` 时传给 WebGL2 背景层）
+   */
+  backgroundImage?: CoverImageSource | null;
 }
 
 /**

@@ -620,3 +620,36 @@ export const generateProceduralCoverDataUrl = (trackTitle: string, artist: strin
 
   return canvas.toDataURL('image/jpeg', 0.88);
 };
+
+/**
+ * 将本地位图二进制字节流解码为可用于 Canvas 2D 与 WebGL2 纹理上传的 HTMLImageElement
+ *
+ * 解码结束（成功或失败）后立即释放临时 Object URL，避免内存泄漏。
+ *
+ * @param bytes 图片原始二进制字节
+ * @param mimeType 图片 MIME 类型（如 `image/png`、`image/jpeg`、`image/webp`）
+ */
+export const loadImageFromBytes = (bytes: Uint8Array, mimeType: string): Promise<HTMLImageElement | null> => {
+  if (typeof Image === 'undefined' || typeof URL === 'undefined' || bytes.byteLength === 0) {
+    return Promise.resolve(null);
+  }
+
+  const normalizedBytes = new Uint8Array(bytes.byteLength);
+  normalizedBytes.set(bytes);
+  const blob = new Blob([normalizedBytes], { type: mimeType || 'image/png' });
+  const objectUrl = URL.createObjectURL(blob);
+
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+    img.src = objectUrl;
+  });
+};

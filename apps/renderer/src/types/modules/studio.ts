@@ -1,11 +1,14 @@
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import type {
+  AgentClientMessage,
   AgentMusicAudioContext,
   AudioTrimRange,
   LyricLine,
   ModelProfile,
+  MusicAssetAttribution,
   MusicAudioFxPreset,
   MusicAudioFxPresetMeta,
+  MusicProjectImageAssetSummary,
   MusicStoryboardSection,
   MusicTransitionStyle,
   MusicVisualCoverAsset,
@@ -14,9 +17,10 @@ import type {
   UpdateMusicProjectInput,
 } from '@prism-reel/shared';
 import type { MusicVisualEngine, WebAudioMusicPlayer } from '@/engine';
+import type { AgentMusicRequestHandlers, AgentMusicRequestOutcome } from './agent';
 import type { ActiveDockPopover } from './music-visual';
 import type { EngineAudioFrame, ForegroundOverlayContext } from './rendering';
-import type { SettingsSectionId } from './ui';
+import type { ComposerAttachment, SettingsSectionId } from './ui';
 
 /**
  * 制作页局部编辑产生的持久化补丁，由保存流程附加所属项目编号。
@@ -63,6 +67,11 @@ export type StudioSceneEditingInputs = Pick<
      * 当前预览应用的导演版本编号，手动更换着色器时清空。
      */
     activeVersionId: Ref<string | null>;
+
+    /**
+     * 按目标场景快照精确查询已解码的本地背景图片位图（供切画幅/调后期刷新封面缩略图时透传）
+     */
+    getBackgroundImageForScene: (scene: MusicVisualScene) => HTMLImageElement | null;
   };
 
 /**
@@ -109,6 +118,11 @@ export interface StudioPlaybackInputs {
    * 解码后的封面图像，避免逐帧重新解码。
    */
   loadedCoverImage: HTMLImageElement | null;
+
+  /**
+   * 按目标场景快照精确读取已解码的本地背景图片（非响应式，避免附件预解码污染当前舞台与导出）
+   */
+  getBackgroundImageForScene: (scene: MusicVisualScene) => HTMLImageElement | null;
   /**
    * 当前有效裁剪与淡入淡出配置。
    */
@@ -167,9 +181,9 @@ export interface StudioPlaybackInputs {
    */
   isAudioMuted: Ref<boolean>;
   /**
-   * 提交项目补丁。可指定预期项目，避免写入已切换的项目。
+   * 提交项目补丁。可指定预期项目，避免写入已切换的项目；返回是否成功落盘。
    */
-  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<boolean>;
   /**
    * 已分析的本地音频时长。
    */
@@ -225,9 +239,9 @@ export interface StudioCoverStoryboardInputs {
    */
   resolveAudioFrameAt: (timeSec: number, animated: boolean) => EngineAudioFrame;
   /**
-   * 从当前项目状态生成舞台前景的绘制参数。
+   * 从指定或当前场景状态生成舞台前景与背景位图绘制参数。
    */
-  buildForegroundOverlay: () => ForegroundOverlayContext;
+  buildForegroundOverlay: (targetScene?: MusicVisualScene) => ForegroundOverlayContext;
   /**
    * 是否需要在画布上为歌词保留区域。
    */
@@ -269,9 +283,9 @@ export interface StudioCoverStoryboardInputs {
    */
   analyzedDurationSec: Ref<number>;
   /**
-   * 提交项目补丁。可指定预期项目，避免写入已切换的项目。
+   * 提交项目补丁。可指定预期项目，避免写入已切换的项目；返回是否成功落盘。
    */
-  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<boolean>;
   /**
    * 合并短时间内的设置改动后写入项目。
    */
@@ -391,9 +405,9 @@ export interface StudioDirectorInputs {
    */
   startShaderTransition: (fromScene: MusicVisualScene, style?: MusicTransitionStyle) => void;
   /**
-   * 提交项目补丁。可指定预期项目，避免写入已切换的项目。
+   * 提交项目补丁。可指定预期项目，避免写入已切换的项目；返回是否成功落盘。
    */
-  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<void>;
+  commitProjectPatchNow: (patch: Omit<UpdateMusicProjectInput, 'id'>, expectedProjectId?: string) => Promise<boolean>;
   /**
    * 打开应用设置指定分区，供缺少模型时引导配置。
    */
@@ -410,6 +424,43 @@ export interface StudioDirectorInputs {
    * 同步封面解码缓存，防止回退场景时复用旧图片。
    */
   syncCoverImageCache: (dataUrl: string) => Promise<HTMLImageElement | null>;
+
+  /**
+   * 当前项目是否已真实导入本地音轨（用于告知 AI 导演真实音频状态，防止无音轨虚构 8D）
+   */
+  hasRealAudioTrack: Ref<boolean>;
+
+  /**
+   * 当前项目已导入且磁盘可用的本地图片资产清单
+   */
+  projectImageAssets: ShallowRef<MusicProjectImageAssetSummary[]>;
+
+  /**
+   * 按目标场景快照精确查询已解码的本地背景图片位图（非响应式，供缩略图截帧使用）
+   */
+  getBackgroundImageForScene: (scene: MusicVisualScene) => HTMLImageElement | null;
+
+  /**
+   * 将通用输入框传来的图片附件校验落盘并真解码验证
+   */
+  importImageAttachmentToProject: (
+    projectId: string,
+    attachment: ComposerAttachment,
+    attribution?: MusicAssetAttribution
+  ) => Promise<{ asset: MusicProjectImageAssetSummary; image: HTMLImageElement }>;
+
+  /**
+   * 按项目 ID 与受控资产 ID 读取并解码背景图片到缓存
+   */
+  syncBackgroundImageCache: (projectId: string, assetId: string) => Promise<HTMLImageElement | null>;
+
+  /**
+   * 可选导演请求执行器注入（默认走 UtilityProcess MessagePort，供单元测试拦截模拟模型输出）
+   */
+  runAgentRequest?: (
+    payload: Extract<AgentClientMessage, { type: 'music-direct' | 'music-repair' }>,
+    handlers?: AgentMusicRequestHandlers
+  ) => Promise<AgentMusicRequestOutcome>;
 }
 
 /**
@@ -428,4 +479,14 @@ export interface PendingStudioDirectorPrompt {
    * 用户偏好的模型编号，未选择时为空。
    */
   modelId: string | null;
+
+  /**
+   * 暂缓请求附带的图片/音频附件快照，续发时一并恢复。
+   */
+  attachments?: ComposerAttachment[];
+
+  /**
+   * 已完成导入并验证的图片资产编号，续发时直接携带给导演。
+   */
+  attachedImageAssetIds?: string[];
 }
