@@ -1,6 +1,6 @@
 {
   "name": "@prism-reel/preload",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "Electron Preload IPC & MessagePort Bridge for PrismReel",
   "main": "./dist/index.js",
