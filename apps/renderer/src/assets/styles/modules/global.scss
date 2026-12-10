@@ -4,12 +4,37 @@
   height: 100%;
 }
 
+/*
+ * 通用毛玻璃卡片：半透明底色叠加左上角柔光，边缘按「顶部主光、左侧次光、底部厚度」分层，
+ * 外投影把卡片从窗口底色上托起，::after 铺一层灰阶噪点消除大面积渐变色带。
+ * 使用方若设置 overflow: hidden，内阴影和噪点都在内边距盒内，不会被裁切。
+ */
 .glass-card {
+  position: relative;
+  isolation: isolate;
   border: 1px solid var(--glass-card-border);
   border-radius: var(--radius-md);
-  background: var(--glass-card-bg) padding-box;
-  box-shadow: inset 0 1px 0 var(--glass-card-rim);
-  backdrop-filter: var(--glass-card-backdrop, blur(14px) saturate(110%));
+  background:
+    var(--glass-card-sheen) padding-box,
+    var(--glass-card-bg) padding-box;
+  box-shadow:
+    inset 0 1px 0 var(--glass-card-rim),
+    inset 1px 0 0 var(--glass-card-rim-side),
+    inset 0 -1px 0 var(--glass-card-depth),
+    var(--glass-card-shadow);
+  backdrop-filter: var(--glass-card-backdrop, var(--glass-card-filter));
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-image: var(--glass-noise);
+    opacity: var(--glass-card-noise-opacity);
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
 }
 
 /*

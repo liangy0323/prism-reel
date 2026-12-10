@@ -36,9 +36,9 @@ Electron 原生窗口底色取自共享常量 `THEME_BACKGROUND_COLORS`，深色
 
 ## 工作区与 Dashboard 卡片
 
-- `.workspace-page` 提供相对定位和 `100%` 宽高。`.glass-card` 提供随主题变化的半透明底色、`1px` 边框、顶部光边和 `8px` 圆角。侧栏使用 `.glass-card`，音乐视效页同时使用两个类。[全局样式](../apps/renderer/src/assets/styles/modules/global.scss)
+- `.workspace-page` 提供相对定位和 `100%` 宽高。`.glass-card` 提供随主题变化的半透明底色、左上角柔光、分层边缘光（顶部主光、左侧次光、底部厚度）、外投影、灰阶噪点和 `8px` 圆角。侧栏使用 `.glass-card`，音乐视效页同时使用两个类。[全局样式](../apps/renderer/src/assets/styles/modules/global.scss)
 - Dashboard 的 5 张独立卡片统一使用 `.glass-card`。顶层是通栏 WebGL 极光 Banner，中层是三列创作工坊卡片，底层是四列「本机工作站」设备横条。窄容器下切换为单列或两列。[Dashboard 样式](../apps/renderer/src/views/dashboard/index.scss)
-- `--workspace-ambient-bg` 为侧栏和工作区提供共同的背景光。`.glass-card` 使用 `blur(14px) saturate(110%)` 处理背后的光影。音乐视效主容器通过 `--glass-card-backdrop: none` 关闭滤镜，进入沉浸编辑时移除工作区背景光。
+- 工作区不再铺环境光，窗口底色保持纯净。`.glass-card` 默认使用 `--glass-card-filter`（深色 `blur(24px) saturate(160%)`，浅色 `blur(24px) saturate(180%)`），可点击卡片悬停时切换到 `--glass-card-rim-hover` 与 `--glass-card-shadow-hover`。音乐视效主容器通过 `--glass-card-backdrop: none` 关闭滤镜并隐藏噪点层，避免影响 60fps 舞台。
 
 ## 验收
 

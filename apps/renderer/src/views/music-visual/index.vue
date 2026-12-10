@@ -31,5 +31,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+
+  /*
+   * 制作页内含 60fps WebGL 舞台，去掉噪点混合层，避免整个卡片每帧重新合成。
+   */
+  &::after {
+    display: none;
+  }
 }
 </style>
