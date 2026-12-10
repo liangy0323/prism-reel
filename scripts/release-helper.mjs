@@ -97,12 +97,7 @@ function verifyReleaseMetadata() {
 
   const outputPath = process.env.GITHUB_OUTPUT;
   if (outputPath) {
-    const lines = [
-      `tag=${rawTag}`,
-      `version=${pkgVersion}`,
-      `prerelease=${prerelease}`,
-      `draft=${draft}`,
-    ].join('\n');
+    const lines = [`tag=${rawTag}`, `version=${pkgVersion}`, `prerelease=${prerelease}`, `draft=${draft}`].join('\n');
     appendFileSync(outputPath, `${lines}\n`, 'utf8');
   }
 
@@ -207,6 +202,8 @@ function prepareReleaseNotes() {
     `| **Windows** | x64 | \`PrismReel-${version}-win-x64-setup.exe\`（安装版） / \`PrismReel-${version}-win-x64.zip\`（免安装便携版） |`,
     `| **macOS** | Apple Silicon (M1–M4) | \`PrismReel-${version}-mac-arm64.dmg\` / \`.zip\` |`,
     `| **macOS** | Intel (x64) | \`PrismReel-${version}-mac-x64.dmg\` / \`.zip\` |`,
+    '',
+    `FFmpeg 许可证与源码 / License and source: [分发说明 / Distribution notes](https://github.com/liangy0323/prism-reel/blob/${tag}/docs/ffmpeg.md)。本次构建的版本、许可证和源码入口见各平台 \`FFmpeg-*.md\` 发行附件。`,
     '',
     '> **开源未签名客户端首次运行提示**',
     '> - **Windows**：若弹出 SmartScreen 提示，点击「更多信息」→「仍要运行」即可。',

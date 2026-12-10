@@ -265,10 +265,17 @@ function createTestWavBuffer(durationSec = 18, sampleRate = 22_050) {
 /**
  * 在打包后的工作台里操作真实控件，验证 Vue 路由、Preload、主进程与 UtilityProcess AI 导演完整链路。
  */
-async function inspectWorkspace(testAudioPath, mockBaseUrl) {
+async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
+  /**
+   * 等待界面或 IPC 观测结果，避免将尚未完成的异步检查当成通过。
+   *
+   * @param {() => unknown | Promise<unknown>} check 返回真值时表示可继续。
+   * @param {string} description 超时时的错误说明。
+   * @param {number} timeoutMs 允许等待的毫秒数。
+   */
   const waitUntil = async (check, description, timeoutMs = 5_000) => {
     const deadline = Date.now() + timeoutMs;
-    while (!check()) {
+    while (!(await check())) {
       if (Date.now() >= deadline) throw new Error(description);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -366,6 +373,50 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     '切回默认翡翠绿强调色失败。'
   );
 
+  if (studioTheme === 'dark') {
+    const darkThemeBtn = [...document.querySelectorAll('.appearance-panel__modes [role="radio"]')].find(
+      (el) => el.textContent?.trim() === '深色'
+    );
+    if (!darkThemeBtn) throw new Error('主题设置缺少深色模式。');
+    darkThemeBtn.click();
+    await waitUntil(
+      () => root.dataset.theme === 'dark' && darkThemeBtn.getAttribute('aria-checked') === 'true',
+      '通过设置切换深色主题失败。'
+    );
+  }
+
+  const aboutNavBtn = [...document.querySelectorAll('.settings-dialog__nav-item')].find((el) =>
+    el.textContent?.includes('关于与更新')
+  );
+  if (!aboutNavBtn) throw new Error('设置弹窗缺少「关于与更新」导航项。');
+  aboutNavBtn.click();
+  const updateSwitches = [
+    ['启动时自动检查更新', 'autoCheck'],
+    ['接收预发布测试版', 'includePrerelease'],
+  ];
+  for (const [label, field] of updateSwitches) {
+    const selector = `.about-panel input.base-switch[role="switch"][aria-label="${label}"]`;
+    await waitUntil(() => document.querySelector(selector), `关于与更新缺少「${label}」开关。`);
+    const toggle = document.querySelector(selector);
+    const original = (await api.update.getPreferences()).preferences[field];
+    toggle.click();
+    await waitUntil(
+      async () =>
+        !toggle.disabled &&
+        toggle.checked === !original &&
+        (await api.update.getPreferences()).preferences[field] === !original,
+      `切换「${label}」后界面与已保存状态不一致。`
+    );
+    toggle.click();
+    await waitUntil(
+      async () =>
+        !toggle.disabled &&
+        toggle.checked === original &&
+        (await api.update.getPreferences()).preferences[field] === original,
+      `恢复「${label}」失败。`
+    );
+  }
+
   const modelsNavBtn = [...document.querySelectorAll('.settings-dialog__nav-item')].find((el) =>
     el.textContent?.includes('模型')
   );
@@ -418,7 +469,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error(`默认导出目录初始化异常：${JSON.stringify(exportDirInfo)}`);
   }
 
-  document.querySelector('.base-dialog__close')?.click();
+  document.querySelector('.settings-dialog')?.closest('.base-dialog')?.querySelector('.base-dialog__close')?.click();
   await waitUntil(() => !document.querySelector('.settings-dialog'), '关闭设置弹窗失败。');
 
   // 切换到「音乐视效」页面，验证零阻塞秒开 4×2 预烘焙画廊、SQLite 项目创建、沉浸态侧栏收起与返回大厅恢复。
@@ -448,7 +499,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     throw new Error('仅预览场景灵感不应直接创建本地项目。');
   }
 
-  document.querySelector('.inspiration-preview__nav-btn--next')?.click();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', cancelable: true }));
   await waitUntil(
     () => document.querySelector('.inspiration-preview__counter')?.textContent?.trim().startsWith('2 /'),
     '场景灵感预览弹框切换下一套灵感失败。'
@@ -473,6 +524,42 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   }
   if (!fgCanvas || fgCanvas.width <= 0 || fgCanvas.height <= 0) {
     throw new Error('音乐视效制作页 HiDPI Canvas 2D 前景画布未完成初始化渲染。');
+  }
+
+  // 把真实顶栏触发器移到裁切容器的视口边缘，验证键盘提示可以翻转并关闭。
+  const backButton = document.querySelector('.music-studio__back-btn');
+  const tooltipTrigger = backButton?.closest('.base-tooltip');
+  const tooltip = document.getElementById(backButton?.getAttribute('aria-describedby') ?? '');
+  if (!backButton || !tooltipTrigger || !tooltip || tooltip.parentElement !== document.body) {
+    throw new Error('顶栏返回提示缺少无障碍关联或未挂载到 body。');
+  }
+  const originalParent = tooltipTrigger.parentNode;
+  const originalSibling = tooltipTrigger.nextSibling;
+  const clippingContainer = document.createElement('div');
+  Object.assign(clippingContainer.style, { position: 'fixed', right: '0', bottom: '0', overflow: 'hidden' });
+  document.body.append(clippingContainer);
+  try {
+    clippingContainer.append(tooltipTrigger);
+    backButton.focus({ preventScroll: true });
+    await waitUntil(() => {
+      const bounds = tooltip.getBoundingClientRect();
+      const anchor = tooltipTrigger.getBoundingClientRect();
+      return (
+        bounds.width > 0 &&
+        getComputedStyle(tooltip).visibility === 'visible' &&
+        bounds.left >= 0 &&
+        bounds.right <= root.clientWidth + 1 &&
+        bounds.top >= 0 &&
+        bounds.bottom < anchor.top
+      );
+    }, '顶栏提示在视口右下角未翻转或仍被裁切。');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await waitUntil(() => getComputedStyle(tooltip).display === 'none', '按 Escape 后顶栏提示未关闭。');
+  } finally {
+    backButton.blur();
+    originalParent.insertBefore(tooltipTrigger, originalSibling);
+    clippingContainer.remove();
   }
 
   // 实测界面内切换画幅、切换着色器、开启安全区、切换前景主体与载入示例歌词，确保全部无 DataCloneError 且落盘。
@@ -551,13 +638,30 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
   );
   if (!saveTplBtn) throw new Error('制作页缺少存为模板按钮。');
   saveTplBtn.click();
-  await waitUntil(() => document.querySelector('#music-tpl-name'), '点击存为模板未打开保存弹窗。');
-  const confirmTplBtn = [...document.querySelectorAll('.base-dialog__footer button')].find((el) =>
+  const templateDialog = () =>
+    [...document.querySelectorAll('.base-dialog')].find(
+      (dialog) => dialog.querySelector('.base-dialog__title')?.textContent?.trim() === '存为个人模板'
+    );
+  await waitUntil(() => templateDialog()?.querySelector('#music-tpl-name'), '点击存为模板未打开保存弹窗。');
+  const templateInput = templateDialog().querySelector('#music-tpl-name');
+  if (!templateInput.matches('input.base-input__native') || !templateInput.value.trim()) {
+    throw new Error('模板名称基础输入框未接收预填项目名称。');
+  }
+  const confirmTplBtn = [...templateDialog().querySelectorAll('.base-dialog__footer button')].find((el) =>
     el.textContent?.includes('保存模板')
   );
   if (!confirmTplBtn) throw new Error('存为模板弹窗缺少确认按钮。');
   confirmTplBtn.click();
-  await waitUntil(() => !document.querySelector('#music-tpl-name'), '保存个人模板失败或弹窗未关闭。');
+  // 软件渲染首次读取模板封面时可能需要编译着色器，给真实 SQLite 写入和弹窗退出留出时间。
+  await waitUntil(
+    () => {
+      const templateError = templateDialog()?.querySelector('.music-studio__tpl-error')?.textContent;
+      if (templateError) throw new Error(`保存个人模板失败：${templateError}`);
+      return !templateDialog();
+    },
+    '保存个人模板后弹窗未关闭。',
+    15_000
+  );
 
   // 校验界面内微调、歌词与安全区均已通过防抖/立即写入落盘至本地 SQLite。
   let createdProjects = [];
@@ -609,21 +713,29 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     el.textContent?.includes('最近项目')
   );
   projectsTabBtn?.click();
-  await waitUntil(() => document.querySelector('.music-start__grid--projects .music-start__icon-btn'), '最近项目列表未展示。');
+  await waitUntil(
+    () => document.querySelector('.music-start__grid--projects .music-start__icon-btn'),
+    '最近项目列表未展示。'
+  );
   document.querySelector('.music-start__grid--projects .music-start__icon-btn')?.click();
   await waitUntil(() => document.querySelector('.base-confirm__confirm-btn'), '点击删除项目未弹出统一确认弹框。');
   document.querySelector('.base-confirm__confirm-btn')?.click();
   await waitUntil(async () => (await api.musicVisual.listProjects()).length === 0, '确认弹框删除本地项目未生效。');
+  await waitUntil(() => !document.querySelector('.base-dialog[aria-label="删除本地项目"]'), '删除项目确认弹框未退出。');
 
   const templatesTabBtn = [...document.querySelectorAll('.music-start__tab')].find((el) =>
     el.textContent?.includes('我的模板')
   );
   templatesTabBtn?.click();
-  await waitUntil(() => document.querySelector('.music-start__grid--projects .music-start__icon-btn'), '个人模板列表未展示。');
+  await waitUntil(
+    () => document.querySelector('.music-start__grid--projects .music-start__icon-btn'),
+    '个人模板列表未展示。'
+  );
   document.querySelector('.music-start__grid--projects .music-start__icon-btn')?.click();
   await waitUntil(() => document.querySelector('.base-confirm__confirm-btn'), '点击删除模板未弹出统一确认弹框。');
   document.querySelector('.base-confirm__confirm-btn')?.click();
   await waitUntil(async () => (await api.musicVisual.listTemplates()).length === 0, '确认弹框删除个人模板未生效。');
+  await waitUntil(() => !document.querySelector('.base-dialog[aria-label="删除个人模板"]'), '删除模板确认弹框未退出。');
 
   // T3 实机验证：本地音频白名单读取、同名 .lrc 单语去重解析、Web Worker PCM 分析与波形裁剪弹层持久化。
   const audioPayload = await api.musicVisual.readAudioFile(testAudioPath);
@@ -762,7 +874,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
     isDefault: true,
   });
 
-  document.querySelector('.base-dialog__close')?.click();
+  document.querySelector('.settings-dialog')?.closest('.base-dialog')?.querySelector('.base-dialog__close')?.click();
   await waitUntil(() => !document.querySelector('.settings-dialog'), '关闭模型设置弹窗失败。');
 
   // 关闭设置弹窗后应自动续发刚才指令，经 UtilityProcess 流式生成 + 编译报错自愈，产出 V1 版本卡。
@@ -1163,6 +1275,13 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl) {
 
   exportTopBtn.click();
   await waitUntil(() => document.querySelector('.export-dialog'), '点击导出 MP4 未打开导出弹窗。');
+  const outputPath = document.querySelector('#export-output-path');
+  if (
+    !outputPath?.matches('input.base-input__native[readonly]') ||
+    !outputPath.placeholder.includes('prism-reel-download')
+  ) {
+    throw new Error('导出弹窗缺少只读基础输入框或默认保存路径。');
+  }
   const exportSegBtns = [...document.querySelectorAll('.export-dialog [role="radio"]')];
   if (
     !exportSegBtns.some((el) => el.textContent?.includes('30 fps')) ||
@@ -1277,7 +1396,7 @@ async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
         id: 1,
         method: 'Runtime.evaluate',
         params: {
-          expression: `(${inspectWorkspace})(${JSON.stringify(testAudioPath)}, ${JSON.stringify(mockBaseUrl)})`,
+          expression: `(${inspectWorkspace})(${JSON.stringify(testAudioPath)}, ${JSON.stringify(mockBaseUrl)}, ${JSON.stringify(process.env.PRISM_REEL_SMOKE_STUDIO_THEME ?? 'light')})`,
           awaitPromise: true,
           returnByValue: true,
         },
@@ -1295,7 +1414,9 @@ async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
   }
 }
 
-const executable = fileURLToPath(new URL('../../../../release/win-unpacked/PrismReel.exe', import.meta.url));
+const executable =
+  process.env.PRISM_REEL_SMOKE_APP ??
+  fileURLToPath(new URL('../../../../release/win-unpacked/PrismReel.exe', import.meta.url));
 await access(executable);
 const brandPngPath = join(dirname(executable), 'resources', 'prism-reel.png');
 await access(brandPngPath);

@@ -15,9 +15,14 @@ on:
         required: false
         default: false
         type: boolean
+      verify_only:
+        description: '仅打包和校验发行产物，将结果保留为 Actions 构建工件'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -91,6 +96,9 @@ jobs:
       - name: Stage release artifacts
         run: node scripts/release-helper.mjs stage
 
+      - name: Verify bundled FFmpeg
+        run: node scripts/verify-packaged-ffmpeg.mjs
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
@@ -101,6 +109,9 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [verify, build]
+    if: ${{ github.event_name == 'push' || inputs.verify_only == false }}
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -136,5 +147,6 @@ jobs:
             release-assets/*.exe
             release-assets/*.dmg
             release-assets/*.zip
+            release-assets/FFmpeg-*.md
             release-assets/SHA256SUMS.txt
             release-assets/latest.json

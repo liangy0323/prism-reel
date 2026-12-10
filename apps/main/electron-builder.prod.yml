@@ -2,6 +2,7 @@ extends: electron-builder.base.yml
 
 appId: com.prismreel.app
 productName: PrismReel
+afterPack: ./scripts/after-pack.mjs
 
 directories:
   output: ../../release
