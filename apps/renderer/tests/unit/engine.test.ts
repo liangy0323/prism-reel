@@ -626,3 +626,90 @@ describe('音乐视效纯 TS 渲染内核确定性契约', () => {
     expect(resolveLyricScale(2.8)).toBe(1.6);
   });
 });
+
+describe('原生整曲分镜时间轴', () => {
+  const parts = [
+    { id: 'intro', kind: 'intro' as const, label: '前奏', startSec: 0, endSec: 4, avgEnergy: 0.3, peakBass: 0.4 },
+    { id: 'chorus', kind: 'chorus' as const, label: '副歌', startSec: 4, endSec: 8, avgEnergy: 0.8, peakBass: 0.9 },
+  ];
+  const makeImage = (assetId: string, fileName: string) => ({
+    assetId,
+    fileName,
+    width: 1920,
+    height: 1080,
+    fitMode: 'cover' as const,
+    zoom: 1,
+    focalX: 0.5,
+    focalY: 0.5,
+    dim: 0.2,
+    blur: 0,
+    drift: 0.1,
+    beatZoom: 0.1,
+    panParallax: 0.1,
+    attribution: { source: 'local' as const, title: fileName },
+  });
+
+  it('离线原图仅调整镜头，多图转场使用两份元数据并保留署名', () => {
+    const imageA = makeImage('image-first', 'first.png');
+    const imageB = makeImage('image-second', 'second.png');
+    const base = { ...DEFAULT_MUSIC_VISUAL_SCENE, shaderId: 'image-backdrop' as const, backgroundImage: imageA };
+    const plan = buildRuleBasedStoryboard(base, parts);
+    const offline = { ...base, storyboard: plan };
+    expect(plan.mode).toBe('image-cinema');
+    expect(evaluateStoryboardAtTime(offline, 1).activeScene.backgroundImage).toMatchObject({
+      assetId: imageA.assetId,
+      fitMode: 'contain',
+    });
+    expect(evaluateStoryboardAtTime(offline, 6).activeScene.backgroundImage).toMatchObject({
+      assetId: imageA.assetId,
+      zoom: 1.25,
+    });
+    const edited = {
+      ...base,
+      storyboard: {
+        ...plan,
+        imageAssets: [imageA, imageB],
+        sections: plan.sections.map((section) =>
+          section.kind === 'chorus'
+            ? {
+                ...section,
+                scenePatch: { ...section.scenePatch, backgroundImagePatch: { assetId: imageB.assetId, focalX: 0.8 } },
+              }
+            : section
+        ),
+      },
+    };
+    const frame = evaluateStoryboardAtTime(edited, 4.2);
+    expect(frame.activeScene.backgroundImage).toMatchObject({
+      assetId: imageB.assetId,
+      focalX: 0.8,
+      attribution: imageB.attribution,
+    });
+    expect(frame.transition?.fromScene.backgroundImage?.assetId).toBe(imageA.assetId);
+    expect(evaluateStoryboardAtTime(edited, 4.2)).toEqual(frame);
+  });
+
+  it('自定义分镜切换两套源码，同时保留离线自定义基准和缺失键回退', () => {
+    const base = { ...DEFAULT_MUSIC_VISUAL_SCENE, shaderId: 'custom' as const, customFragmentShader: '基准源码' };
+    const baseline = buildRuleBasedStoryboard(base, parts);
+    expect(evaluateStoryboardAtTime({ ...base, storyboard: baseline }, 5).activeScene.customFragmentShader).toBe(
+      '基准源码'
+    );
+    const scene = {
+      ...base,
+      storyboard: {
+        ...baseline,
+        customShaders: { main: '主歌源码', chorus: '高潮源码' },
+        sections: baseline.sections.map((section, index) => ({
+          ...section,
+          scenePatch: { ...section.scenePatch, customShaderKey: index ? 'chorus' : 'main' },
+        })),
+      },
+    };
+    const frame = evaluateStoryboardAtTime(scene, 4.15);
+    expect(frame.activeScene.customFragmentShader).toBe('高潮源码');
+    expect(frame.transition?.fromScene.customFragmentShader).toBe('主歌源码');
+    const fallback = { ...scene, storyboard: { ...scene.storyboard, customShaders: { main: '主歌源码' } } };
+    expect(evaluateStoryboardAtTime(fallback, 5).activeScene.customFragmentShader).toBe('基准源码');
+  });
+});

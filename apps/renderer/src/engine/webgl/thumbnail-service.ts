@@ -1,7 +1,9 @@
-import type { MusicVisualScene } from '@prism-reel/shared';
+import type { Custom3DSceneSpec, MusicVisualScene } from '@prism-reel/shared';
 
 import type { CoverImageSource } from '@/types';
 
+import { evaluateStoryboardAtTime } from '../storyboard/storyboard-engine';
+import { getLoadedThreeModule } from '../three/three-loader';
 import { WebGLShaderRenderer } from './shader-renderer';
 
 /**
@@ -9,6 +11,7 @@ import { WebGLShaderRenderer } from './shader-renderer';
  */
 const DEFAULT_SCENE_CAPTURE_TIME: Record<string, number> = {
   'prism-aurora': 7.4,
+  'custom-3d': 1.2,
   'neon-stage': 7.4,
   'velvet-bokeh': 7.4,
   'molten-obsidian': 7.4,
@@ -27,6 +30,7 @@ const MAX_THUMBNAIL_CACHE_ENTRIES = 48;
 
 let offscreenRenderer: WebGLShaderRenderer | null = null;
 const thumbnailCache = new Map<string, string>();
+const threeSignature = new WeakMap<Custom3DSceneSpec, string>();
 
 /**
  * 获取或懒创建单例离屏 WebGL2 缩略图渲染器，避免每张卡片独立占用 WebGL 上下文
@@ -45,7 +49,7 @@ const getOffscreenRenderer = (): WebGLShaderRenderer | null => {
 };
 
 /**
- * 计算自定义着色器源码的轻量级 32 位哈希，避免相同长度的不同 GLSL 命中旧缩略图缓存
+ * 为自定义源码和场景数据生成轻量哈希，避免不同模型命中同一缩略图。
  */
 const hashShaderSource = (source: string): string => {
   let hash = 2166136261;
@@ -63,6 +67,13 @@ const buildCacheKey = (scene: MusicVisualScene, width: number, height: number, h
   const { palette } = scene;
   const customSig =
     scene.shaderId === 'custom' && scene.customFragmentShader ? hashShaderSource(scene.customFragmentShader) : '0';
+  const spec = scene.shaderId === 'custom-3d' ? scene.custom3dScene : undefined;
+  let threeKey = spec ? threeSignature.get(spec) : undefined;
+  if (spec && !threeKey) {
+    threeKey = hashShaderSource(JSON.stringify(spec));
+    threeSignature.set(spec, threeKey);
+  }
+  const cameraKey = scene.camera3dPatch ? hashShaderSource(JSON.stringify(scene.camera3dPatch)) : '0';
   const bgSig =
     scene.shaderId === 'image-backdrop' && scene.backgroundImage && hasBgImage
       ? `${scene.backgroundImage.assetId}:${scene.backgroundImage.fitMode}:${scene.backgroundImage.focalX.toFixed(2)}:${scene.backgroundImage.focalY.toFixed(2)}:${scene.backgroundImage.zoom.toFixed(2)}:${scene.backgroundImage.dim.toFixed(2)}:${scene.backgroundImage.blur.toFixed(2)}`
@@ -70,7 +81,7 @@ const buildCacheKey = (scene: MusicVisualScene, width: number, height: number, h
   const postFxSig = scene.postFx
     ? `${scene.postFx.preset}:${scene.postFx.bloom.toFixed(1)}:${scene.postFx.grain.toFixed(1)}`
     : 'cinema';
-  return `${scene.shaderId}:${customSig}:${bgSig}:${postFxSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
+  return `${scene.shaderId}:${customSig}:${threeKey ?? '0'}:${cameraKey}:${bgSig}:${postFxSig}:${palette.bg}:${palette.c1}:${palette.c2}:${scene.intensity.toFixed(2)}:${width}x${height}`;
 };
 
 /**
@@ -87,8 +98,13 @@ export const renderSceneThumbnail = (
   height = 360,
   backgroundImage?: CoverImageSource | null
 ): string => {
+  const frameScene =
+    scene.storyboard?.enabled && scene.storyboard.mode === 'song-custom-3d'
+      ? evaluateStoryboardAtTime(scene, scene.storyboard.sections[0]?.startSec ?? 0).activeScene
+      : scene;
+  if (frameScene.shaderId === 'custom-3d' && !getLoadedThreeModule()) return '';
   const hasBgImage = Boolean(backgroundImage);
-  const key = buildCacheKey(scene, width, height, hasBgImage);
+  const key = buildCacheKey(frameScene, width, height, hasBgImage);
   const cached = thumbnailCache.get(key);
   if (cached) {
     return cached;
@@ -99,8 +115,8 @@ export const renderSceneThumbnail = (
     return '';
   }
 
-  const timeSec = DEFAULT_SCENE_CAPTURE_TIME[scene.shaderId] ?? 7.4;
-  const dataUrl = renderer.captureThumbnail(scene, width, height, timeSec, backgroundImage ?? null);
+  const timeSec = DEFAULT_SCENE_CAPTURE_TIME[frameScene.shaderId] ?? 7.4;
+  const dataUrl = renderer.captureThumbnail(frameScene, width, height, timeSec, backgroundImage ?? null);
   if (!dataUrl) {
     return '';
   }

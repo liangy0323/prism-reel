@@ -1,3 +1,4 @@
+import { DEFAULT_AUDIO_FX_INTENSITY, DEFAULT_SLOWED_PLAYBACK_RATE } from '@prism-reel/shared';
 import type {
   AudioTrimRange,
   MusicAudioFxPreset,
@@ -15,6 +16,8 @@ import {
 import type { ActiveShaderTransition, EngineAudioFrame, ForegroundOverlayContext, ShaderTransitionSpec } from '@/types';
 import { getAudioFxPresetMeta } from '../../../utils/format-helpers';
 import type { StudioPlaybackInputs } from '@/types';
+
+import { applyStudioAudioFx } from './studio-media-tools';
 
 /**
  * 持有舞台渲染器、音频播放器和逐帧时钟。仅在设定间隔将播放快照同步到界面。
@@ -148,7 +151,12 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
     const audioFrame = resolveAudioFrameAt(timeSec, animated);
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const sbFrame = evaluateStoryboardAtTime(inputs.liveScene.value, timeSec);
-    const transition = sbFrame.transition ?? resolveCurrentShaderTransition(performance.now());
+    const transition = sbFrame.transition
+      ? {
+          ...sbFrame.transition,
+          fromBackgroundImage: inputs.getBackgroundImageForScene(sbFrame.transition.fromScene),
+        }
+      : resolveCurrentShaderTransition(performance.now());
     stageEngine.renderAt(
       timeSec,
       audioFrame,
@@ -253,7 +261,12 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
     const sbFrame = evaluateStoryboardAtTime(inputs.liveScene.value, previewTimeSec);
     if (stageEngine) {
       const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      const transition = sbFrame.transition ?? resolveCurrentShaderTransition(performance.now());
+      const transition = sbFrame.transition
+        ? {
+            ...sbFrame.transition,
+            fromBackgroundImage: inputs.getBackgroundImageForScene(sbFrame.transition.fromScene),
+          }
+        : resolveCurrentShaderTransition(performance.now());
       stageEngine.renderAt(
         previewTimeSec,
         audioFrame,
@@ -419,10 +432,60 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
   };
 
   /**
+   * 返回真实播放器对应的实时音轨草稿，包括尚在防抖队列中的编辑。
+   */
+  const readAudioDraft = (): MusicVisualAudioMeta | null => {
+    const audio = inputs.activeProject.value?.audio;
+    if (!audio || !audioPlayer.hasLoadedTrack) return null;
+    return {
+      ...audio,
+      durationSec: inputs.analyzedDurationSec.value || audio.durationSec,
+      trim: { ...inputs.liveTrim.value },
+      enable8D: inputs.liveEnable8D.value,
+      fxPreset: inputs.liveAudioFxPreset.value,
+      fxIntensity: inputs.liveAudioFxIntensity.value,
+      playbackRate: inputs.liveEffectivePlaybackRate.value,
+    };
+  };
+
+  /**
+   * 将已确认的音轨参数应用到播放控制与舞台预览。
+   */
+  const applyAudioDraft = (audio: MusicVisualAudioMeta): void => {
+    const preset = audio.fxPreset ?? (audio.enable8D ? '8d-orbit' : 'off');
+    inputs.liveAudioFxPreset.value = preset;
+    inputs.liveAudioFxIntensity.value = audio.fxIntensity ?? DEFAULT_AUDIO_FX_INTENSITY;
+    inputs.livePlaybackRate.value =
+      preset === 'slowed-reverb'
+        ? resolveEffectivePlaybackRate(preset, audio.playbackRate)
+        : DEFAULT_SLOWED_PLAYBACK_RATE;
+    inputs.liveTrim.value = { ...audio.trim };
+    audioPlayer.setTrimRange(audio.trim);
+    audioPlayer.setAudioFx({
+      preset,
+      intensity: inputs.liveAudioFxIntensity.value,
+      playbackRate: inputs.livePlaybackRate.value,
+      panSpeedHz: audio.panSpeedHz,
+      reverbMix: audio.reverbMix,
+    });
+    requestStaticRedraw();
+  };
+
+  /**
    * 在「AI 增强」控制面板切换空间/氛围声场预设
    */
   const handleSelectAudioFxPreset = (preset: MusicAudioFxPreset): void => {
     if (inputs.liveAudioFxPreset.value === preset) {
+      return;
+    }
+    const current = readAudioDraft();
+    if (current) {
+      const next = applyStudioAudioFx(current, {
+        preset,
+        ...(preset === 'slowed-reverb' ? { playbackRate: inputs.livePlaybackRate.value } : {}),
+      });
+      applyAudioDraft(next);
+      void inputs.commitProjectPatchNow({ audio: next });
       return;
     }
     const meta = getAudioFxPresetMeta(preset);
@@ -505,6 +568,8 @@ export const useStudioPlayback = (inputs: StudioPlaybackInputs) => {
     handleTogglePlayback,
     handleToggleMute,
     handleSeekTo,
+    readAudioDraft,
+    applyAudioDraft,
     handleLiveTrimChange,
     handleCommitTrim,
     handleSelectAudioFxPreset,

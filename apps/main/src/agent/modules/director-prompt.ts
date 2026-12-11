@@ -1,16 +1,33 @@
 import {
+  DEFAULT_LYRIC_SCALE,
+  DEFAULT_MUSIC_POST_FX,
+  DIRECTOR_PRESET_REJECTION,
+  MUSIC_VISUAL_INSPIRATIONS,
+  isDirectorPresetSelection,
+  isDirectorThreeSceneRequest,
+  sanitizeCustom3DScene,
+  sanitizeCustom3DCameraPatch,
   MUSIC_BACKGROUND_IMAGE_FIT_MODES,
   MUSIC_COVER_ANCHORS,
   MUSIC_COVER_STYLES,
+  MUSIC_DIRECTOR_TOOLS,
+  sanitizeStoryboardImagePatch,
+  sanitizeStoryboardShader,
   MUSIC_POST_FX_PRESET_IDS,
   MUSIC_TRANSITION_STYLES,
   MUSIC_VISUAL_FOREGROUND_MODES,
   MUSIC_VISUAL_LYRIC_STYLES,
   MUSIC_VISUAL_SHADER_IDS,
+  isMusicDirectorTool,
 } from '@prism-reel/shared';
 import type {
+  AgentClientMessage,
   AgentMusicAudioContext,
+  AgentMusicStoryboardContext,
   DetectedAudioSection,
+  Custom3DSceneSpec,
+  DirectorImageObservation,
+  DirectorToolCall,
   MusicBackgroundImageFitMode,
   MusicBackgroundImagePatch,
   MusicCoverAnchor,
@@ -31,38 +48,11 @@ import type {
   ThemePalette,
 } from '@prism-reel/shared';
 
-/**
- * LLM 对话消息条目（供原生 SSE 客户端复用）
- */
-export interface LlmChatMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-}
-
-/**
- * 解析完整导演回复后的结构化产物
- */
-export interface ParsedDirectorOutput {
-  /**
-   * 去除原始 JSON/GLSL 代码块后的纯中文创意说明
-   */
-  replyText: string;
-
-  /**
-   * 解析并完成边界校验后的场景补丁；纯问答时为 null
-   */
-  patch: MusicDirectorScenePatch | null;
-
-  /**
-   * 可选意境配图检索关键词（仅在用户请求推荐/找图时返回，绝不自动触发场景变更与版本卡）
-   */
-  suggestedImageQuery?: string;
-}
+import type { LlmChatMessage, ParsedDirectorOutput } from '@/types';
+import { createDirectorFenceReader } from './director-fences';
 
 const VALID_SHADER_IDS = new Set<string>(MUSIC_VISUAL_SHADER_IDS);
-const VALID_BUILTIN_SHADER_IDS = new Set<string>(
-  MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom' && id !== 'image-backdrop')
-);
+const VALID_BUILTIN_SHADER_IDS = new Set<string>(MUSIC_VISUAL_SHADER_IDS.filter((id) => isDirectorPresetSelection(id)));
 const VALID_BACKGROUND_IMAGE_FIT_MODES = new Set<string>(MUSIC_BACKGROUND_IMAGE_FIT_MODES);
 const SAFE_ASSET_ID_PATTERN = /^[a-zA-Z0-9_-]{4,120}$/;
 const VALID_FOREGROUND_MODES = new Set<string>(MUSIC_VISUAL_FOREGROUND_MODES);
@@ -114,21 +104,54 @@ export const isImageSearchRequestPrompt = (prompt: string): boolean => {
 };
 
 /**
+ * 三维围栏只包含宿主认识的 JSON 参数，模型可在同一物体层级上表达材质和运动。
+ */
+const THREE_SCENE_GUIDE = `输出一个 scene-3d 围栏，其中是严格 JSON 对象，禁止脚本、远程资源或外部模型。
+最小可画结构为 {"camera":{"position":[5,3,6],"lookAt":[0,0.4,0],"fov":40},"nodes":[{"kind":"group","id":"主体","children":[{"kind":"box","id":"底座","geometry":{"size":[3,0.4,2]},"material":{"texture":"walnut-wood","color":"#805236"}},{"kind":"cylinder","id":"唱片","position":[0,0.24,0],"geometry":{"radiusTop":0.82,"radiusBottom":0.82,"height":0.06},"material":{"texture":"vinyl-grooves","color":"#18161d"},"animate":{"rotateSpeed":[0,1.3,0]}}]}]}。
+这是两个几何件的结构示例。实际请按需求设计物体，优先完整输出辨识度最高的零件，未列出的字段省略。
+每一层节点都写合法的 kind。语义名称放在 id，例如唱片机整体用 {"kind":"group","id":"唱片机","children":[...]}，唱片用 cylinder，不能把物体名称写成 kind。
+可用节点 group、box、cylinder、sphere、torus、cone、plane、ring、icosahedron、octahedron、tube、particles、audio-bars。group.children 支持层级。position、rotation（弧度）、scale 使用三元数组。
+geometry 例子：box.size=[宽,高,深]、bevel；cylinder.radiusTop/radiusBottom/height；torus.radius/tube；tube.points=[[x,y,z],...]、radius，用于弯曲唱臂；particles 使用 count/spread/size；audio-bars 使用 count/layout/maxHeight。最多 120 节点、6 层、6 盏灯。
+material 可设 color、metalness、roughness、emissive、emissiveIntensity、clearcoat、opacity、texture。纹理有 vinyl-grooves、walnut-wood、brushed-metal、carbon-grid、frosted-glass、neon-stripes、album-label。灯是 point、spot 或 directional，可用 color、position、target、intensity、castShadow、beatPulse。
+animate 支持 rotateSpeed、bob、orbit、audioScale、audioRotate、audioOffset、audioEmissive。例：把唱片和标签放入同一 group，animate.rotateSpeed=[0,1.8,0]，独立用 tube 和金属材质建唱臂。用主暖光、冷色轮廓光和细节高光，保持歌词区暗且干净，除非用户要求额外前景，否则用 minimal-cinema。`;
+
+const QUICK_PRESET_TITLES = MUSIC_VISUAL_INSPIRATIONS.map((item) => item.title).sort((a, b) => b.length - a.length);
+
+/**
+ * 清除导演文案中误输出的快捷预设名称，避免将安全回退或手动选择描述成原创产物。
+ */
+export const cleanDirectorPresetLabels = (prose: string): string =>
+  QUICK_PRESET_TITLES.reduce((value, label) => value.replaceAll(label, '当前画面'), prose);
+
+/**
+ * 流式保留可能跨分片的预设名称开头，普通正文仍立即输出。
+ */
+export const splitDirectorProse = (value: string): [string, string] => {
+  let suffixLength = 0;
+  for (const title of QUICK_PRESET_TITLES) {
+    for (let length = Math.min(title.length - 1, value.length); length > suffixLength; length -= 1) {
+      if (value.endsWith(title.slice(0, length))) {
+        suffixLength = length;
+        break;
+      }
+    }
+  }
+  const end = value.length - suffixLength;
+  return [cleanDirectorPresetLabels(value.slice(0, end)), value.slice(end)];
+};
+
+/**
  * 构造 PrismReel 音乐视效 AI 视觉导演的中文系统提示词与严格 GLSL 300 es / 图片背景契约
  */
 export const buildMusicDirectorSystemPrompt =
   (): string => `你是 PrismReel 桌面端内置的「AI 视觉导演」，擅长将自然语言创作意图转化为电影级 WebGL2 背景（程序着色器或用户指定的本地图片背景）、配色、前景主体与律动节奏。
 
-## 可用背景来源（shaderId）
-### 8 套内置流派电影级程序着色器
-1. \`prism-aurora\`（流体丝绸极光 · 通用/流行/氛围）：5 阶域扭曲液态丝绸与柔光折射
-2. \`neon-stage\`（霓虹光柱舞台 · 电音/EDM/打击乐）：碳黑暗场极昼冰晶青/冷白体积激光聚光束与湿润镜面反射
-3. \`velvet-bokeh\`（午夜迷醉柔光 · R&B/都市深夜/Slowed）：深勃艮第酒红丝绒雾底与烟熏玫瑰/烛光琥珀柔焦散景
-4. \`molten-obsidian\`（熔金黑曜冲击 · 嘻哈/Hip-Hop/Trap）：雕塑哑光黑曜石裂隙熔岩炽金与 808 余烬火星
-5. \`golden-dusk\`（暮色丁达尔云海 · 民谣/吉他/治愈）：冷暮靛与黄金落日金边云海、斜射丁达尔体积光束
-6. \`cosmic-nebula\`（深空引力星环 · 摇滚/后摇/史诗）：广义相对论引力透镜黑洞与钴蓝深空星云
-7. \`ink-landscape\`（墨韵玉岚山水 · 国风/钢琴/轻音乐）：宋画五重松烟水墨远山、石青玉岚流云与胧月寒江
-8. \`neon-rain-street\`（港风霓虹雨街 · Lo-Fi/复古港风/爵士）：CineStill 800T 红绿橙柔焦霓虹灯箱、湿柏油倒影与慢门车流尾灯
+## 创作媒介
+- 当前明确指定或附加本地图片时维持 image-backdrop，只使用用户允许的素材。
+- 用户要求建模、三维物体、立体空间或构建 3D 舞台时使用 custom-3d。只做 3D 建模或调整 3D 舞台时，正文后直接输出一个 scene-3d 围栏即可。
+- 其余无图的画面创作、重做或渲染意境请求使用 custom，并附完整 GLSL。结合曲名、歌手、BPM、歌词和用户要求，原创设计画面结构、节拍响应、材质与光影。
+- 只改画幅、后期、歌词、水印、裁剪、声场等设置时省略 shaderId。手动快捷预设仅是用户的起点，严禁将它们选作导演创作结果或在正文复述其名称。
+- 已有 3D 舞台的机位、灯光与材质修改保持其层级和未指定参数，输出更新后的完整场景。
 
 ### 内置参数化本地图片背景
 9. \`image-backdrop\`（本地图片背景）：直接使用【项目已导入的图片素材】中的真实图片铺设舞台背景，可通过 \`backgroundImage\` 精细控制构图与律动：
@@ -143,8 +166,8 @@ export const buildMusicDirectorSystemPrompt =
    - \`beatZoom\`（0.0~1.0）：低频鼓点瞬态推近强度；
    - \`panParallax\`（0.0~1.0）：8D 声场左右微视差强度。
 
-### 自定义程序着色器
-10. \`custom\`（自定义 WebGL2 着色器）：仅当用户明确要求**创造全新程序化画面意象**（例如樱花粒子雨、赛博代码雨、海底极光水母等内置 8 套无法表达且不依赖指定照片的场景）时使用。
+### 声明式 3D 舞台
+${THREE_SCENE_GUIDE}
 
 ## 前景主体（foregroundMode）与歌词模式（lyricStyle）
 - \`foregroundMode\`：\`minimal-cinema\`（纯净电影） | \`vinyl-disc\`（拟物黑胶） | \`sound-rail\`（声场光轨）
@@ -154,43 +177,34 @@ export const buildMusicDirectorSystemPrompt =
 1. **指定本地图片绝不擅自改用程序化替代**：当用户要求把【项目已导入的图片素材】里的某张图设为背景，或本轮已随消息附加图片时，必须设置 \`"shaderId": "image-backdrop"\` 并填写精确 \`"backgroundImage": { "assetId": "..." }\`，切勿把图片文件名里的词（如汉服、山水、雨夜）误解为程序化着色器风格去替换原图。
 2. **在同一张图片上连续增量调整**：当当前背景已是 \`image-backdrop\`，用户继续提出压暗、人物居中、放大构图、柔焦、鼓点推近、呼吸慢推等调整时，**必须保持 \`"shaderId": "image-backdrop"\` 和原 \`assetId\`**，仅增量更新 \`backgroundImage\` 及相关参数；除非用户明确要求改用程序着色器，否则绝不切走原图。
 3. **图片背景的人像避让与前景克制**：使用 \`image-backdrop\`（尤其是人像、特写或构图精致的摄影图）时，默认优先搭配 \`"foregroundMode": "minimal-cinema"\`（避免 \`sound-rail\` 横向声波线遮挡画面主体或人物面部），歌词推荐 \`"cinema-line"\` 或 \`"focus-depth"\`，除非用户明确指定黑胶或声波光轨。
-4. **缺少素材或无法执行时绝不伪造变更**：若用户指定图片但【项目已导入的图片素材】中尚无对应已导入图片，或本轮仅为纯问答、解释、能力澄清时，**严禁输出 \`scene-json\` 代码块**，只用简洁自然的中文告知现状并引导用户通过输入框左下角「选文件」或拖入添加图片。
-5. **开源 CC 意境配图推荐（仅在用户明确要求联网找图时触发）**：**PrismReel 桌面端已内置开源 CC 摄影图库（Openverse / Wikimedia Commons）检索工具，按实际许可证筛选并展示真实图源与署名！**
-   - 当用户明确要求「搜一张 / 找几张 / 推荐适合这首歌或当前意境的图片」时：不要回复“无法搜图”，也**严禁在未获取新图时擅自修改当前原图或输出 \`scene-json\`**；只需用 1~2 句自然中文告知正在为当前曲目检索开源 CC 意境配图供按许可选用，并在末尾输出单独的 \`\`\`image-search\`\`\` 代码块（仅包含 3~6 个抽象英文摄影氛围词，不要包含用户原句、私密信息或本地文件名）：
-\`\`\`image-search
-{"query": "lonely midnight city window neon rain reflection"}
-\`\`\`
-   - **当用户明确拒绝联网（如“不要联网”“只用本地图片”）或仅在分析当前图片时，严禁输出 \`\`\`image-search\`\`\` 代码块！**
+4. 缺少本地素材时只说明如何添加素材。纯问答或澄清时只回复正文。
+5. 用户明确要求搜索或推荐图片时，可以调用 search_images 检索 Openverse / Wikimedia Commons。查询只用 3~6 个抽象英文氛围词，严禁带入用户原句、本地路径、曲名、歌词。用户要求仅用本地或拒绝联网时禁用搜图。若同轮另有画幅、歌词等本地调整，将其与搜图分别列为动作，保留现有原图直到用户选择候选图。
 6. **严禁幻觉、虚构界面入口与泄露内部标签**：不要捏造当前产品不存在的菜单或按钮名称（如「自定义贴图背景」）；当上下文显示「尚未导入本地音频」时，严禁声称已启用或处理了 8D 环绕音效；回复用户时使用自然口语，**不要原样复述 \`【项目已导入的图片素材】\`、\`【当前图片背景状态】\` 等内部方括号提示标签**。
 7. **保持高级深暗场可读性**：\`bg\` 始终保持极暗底色（如 \`#05080f\`），未提及的属性保持克制协调。
 
 ## 输出格式规范（严格遵守）
-1. 先用 **2~3 句精炼自然的中文** 说明实际执行的视觉调整或真实答复（面向创作者，不要提及 JSON 或代码格式）。
-2. **仅当本轮确实需要修改舞台场景时**，紧接着输出一个 \`\`\`scene-json\`\`\` 代码块（仅输出合法 JSON，禁止注释与尾逗号；纯说明、追问或缺少素材时不得输出此代码块）：
-\`\`\`scene-json
-{
-  "summary": "简短中文版本名（6~14字，如：原图背景 · 暗场鼓点推近）",
-  "shaderId": "image-backdrop",
-  "backgroundImage": {
-    "assetId": "img-example",
-    "fitMode": "cover",
-    "focalX": 0.5,
-    "focalY": 0.4,
-    "zoom": 1.05,
-    "dim": 0.35,
-    "blur": 0.0,
-    "drift": 0.25,
-    "beatZoom": 0.4,
-    "panParallax": 0.3
-  }
-}
+1. 先用两到三句简短自然的中文 Markdown 说明创作思路。使用“我会”“正在”等计划措辞，版本、画幅和查询结果由宿主执行后确认。
+2. 除只做 3D 建模或调整 3D 舞台外，本轮需要工具时，在独立行打开 director-actions 围栏，输出一个 JSON 对象，然后闭合围栏。每个工具只发送本轮明确请求的改动。
+\`\`\`director-actions
+{"summary":"保留原图 · 竖屏雨夜","actions":[{"tool":"update_scene","args":{"aspectRatio":"9:16"}},{"tool":"search_images","args":{"query":"rainy city night reflection"}}]}
 \`\`\`
-3. 仅当 \`shaderId\` 为 \`"custom"\` 时，在 \`\`\`scene-json\`\`\` 后紧跟一个完整的 \`\`\`glsl\`\`\` 代码块，严格遵循以下 WebGL2 GLSL 300 es 契约：
+3. 仅做 3D 时使用独立 scene-3d JSON 围栏，宿主会自动应用为 custom-3d。另有画幅、歌词或音频等动作时，输出 director-actions；update_scene 指定 shaderId 为 custom-3d，并在动作围栏后附上完整 scene-3d。
+4. 当 shaderId 为 custom 时，在动作围栏后附上完整 glsl 围栏，遵守以下 WebGL2 GLSL 300 es 契约：
    - 第一行必须是 \`#version 300 es\`，第二行 \`precision highp float;\`；
    - 仅允许使用以下 uniform：\`uniform vec2 uRes; uniform float uTime; uniform float uBass; uniform float uMid; uniform float uHigh; uniform float uBeat; uniform float uPan; uniform float uBright; uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2;\`；
    - 输出变量声明为 \`out vec4 outColor;\`；
    - 所有浮点字面量必须带小数点（如 \`0.0\`、\`1.0\`、\`2.0\`），严禁 \`int\` 与 \`float\` 混算，严禁使用 \`texture2D\` 或未声明变量；
-   - 充分响应 \`uBass / uMid / uHigh / uBeat / uPan\`，并用 ACES 色调映射与轻柔暗角压暗画幅中上部，让前景白色歌词清晰易读。`;
+   - 充分响应 \`uBass / uMid / uHigh / uBeat / uPan\`，并用 ACES 色调映射与轻柔暗角压暗画幅中上部，让前景白色歌词清晰易读。
+
+## 工具目录
+${Object.entries(MUSIC_DIRECTOR_TOOLS)
+  .map(
+    ([name, tool]) =>
+      `- ${name}：${tool.description} 参数：${Object.entries(tool.parameters)
+        .map(([key, value]) => `${key}（${value}）`)
+        .join('、')}`
+  )
+  .join('\n')}`;
 
 /**
  * 组装单轮音乐视效用户上下文提示词（完整注入真实音轨状态、当前背景图与项目已导入图片素材）
@@ -200,7 +214,9 @@ export const buildMusicDirectorUserPrompt = (
   currentScene: MusicVisualScene,
   audioContext: AgentMusicAudioContext,
   projectAssets?: readonly MusicProjectImageAssetSummary[],
-  attachedImageAssetIds?: readonly string[]
+  attachedImageAssetIds?: readonly string[],
+  imageObservation?: DirectorImageObservation,
+  storyboardContext?: AgentMusicStoryboardContext
 ): string => {
   const lines: string[] = [];
 
@@ -210,11 +226,44 @@ export const buildMusicDirectorUserPrompt = (
     lines.push(
       `【当前曲目上下文】曲名：${audioContext.trackTitle || '未命名'}；歌手：${audioContext.artist || '未知'}；时长：${Math.round(audioContext.durationSec)}s；速度：${audioContext.bpm || 120} BPM；8D 环绕：${audioContext.enable8D ? '开启' : '关闭'}`
     );
+    const { fxPreset, fxIntensity, playbackRate, trim } = audioContext;
+    const settings = [
+      fxPreset ? `预设：${fxPreset}` : '',
+      fxIntensity === undefined ? '' : `强度：${fxIntensity}`,
+      playbackRate === undefined ? '' : `播放倍速：${playbackRate}x`,
+      trim
+        ? `裁剪：${trim.startSec}s 至 ${trim.endSec > 0 ? `${trim.endSec}s` : '曲尾'}（淡入 ${trim.fadeInSec}s，淡出 ${trim.fadeOutSec}s）`
+        : '',
+    ].filter(Boolean);
+    if (settings.length) lines.push(`【当前声场与裁剪】${settings.join('；')}`);
   }
 
   lines.push(
     `【当前舞台参数】画幅：${currentScene.aspectRatio}；着色器：${currentScene.shaderId}；前景主体：${currentScene.foregroundMode}；歌词模式：${currentScene.lyricStyle}；律动强度：${currentScene.intensity}；流速：${currentScene.speed}；色板：bg=${currentScene.palette.bg}, c1=${currentScene.palette.c1}, c2=${currentScene.palette.c2}, accent=${currentScene.palette.accent}`
   );
+
+  const fx = currentScene.postFx ?? DEFAULT_MUSIC_POST_FX;
+  const cover = currentScene.cover;
+  const storyboard = currentScene.storyboard;
+  lines.push(
+    `【当前创作设置】歌词字号倍率：${currentScene.lyricScale ?? DEFAULT_LYRIC_SCALE}；歌词偏移：${currentScene.lyricOffsetSec}s；频道水印：${JSON.stringify(currentScene.channelWatermark || '')}；后期：${fx.preset}（泛光 ${fx.bloom}，胶片颗粒 ${fx.grain}，强拍色散 ${fx.chromaticOnBeat}，镜头脉冲 ${fx.cameraPunch}）；封面：${cover?.enabled ? '开启' : '关闭'}${cover ? `（${cover.style}，锚点 ${cover.placement.anchor}，尺寸 ${cover.placement.scale}）` : ''}；分镜：${storyboard?.enabled ? '开启' : '关闭'}（${storyboard?.sections.length ?? 0} 段）`
+  );
+
+  if (storyboard?.enabled && storyboard.sections.length) {
+    const actual = storyboardContext
+      ? `播放到 ${storyboardContext.timeSec.toFixed(1)} 秒，画面正显示「${storyboardContext.sectionLabel}」，背景为 ${storyboardContext.imageFileName ?? storyboardContext.shaderId}。`
+      : '';
+    lines.push(
+      `【实际预览】当前整曲分镜正在接管画面（${storyboard.sections.length} 段）。${actual}修改项目基准不能直接覆盖分镜段落。若用户要求回到基准原图或只显示单背景，调用 plan_storyboard，action 设为 disable；若要求保留原图并继续分镜，使用 image-cinema。`
+    );
+  }
+
+  if (currentScene.shaderId === 'custom-3d' && currentScene.custom3dScene) {
+    lines.push(`【当前 3D 舞台】${JSON.stringify(currentScene.custom3dScene)}`);
+  }
+  if (isDirectorThreeSceneRequest(prompt)) {
+    lines.push('【媒介要求】如本轮要构建新舞台，请使用 custom-3d 与 scene-3d 围栏，现有原图保护指令仍优先。');
+  }
 
   if (currentScene.backgroundImage) {
     const bg = currentScene.backgroundImage;
@@ -236,12 +285,20 @@ export const buildMusicDirectorUserPrompt = (
     lines.push('【项目已导入的图片素材】无');
   }
 
+  if (imageObservation) {
+    const { assetId, aspectRatio, tone, dominantColors, salientFocus, lyricZoneLuma, recommendedMinDim } =
+      imageObservation;
+    const temperature = { warm: '偏暖', cool: '偏冷', neutral: '中性色' }[tone];
+    lines.push(
+      `视觉观测（${aspectRatio} 实际裁切，素材 ${assetId}）：${temperature}，主色 ${dominantColors.join('/')}，建议构图焦点约 (${salientFocus.join(', ')})，歌词区亮度 ${lyricZoneLuma}（建议 dim >= ${recommendedMinDim}）。`
+    );
+  }
   if (audioContext.lyricSnippet?.trim()) {
     lines.push(`【歌词意境摘录】${audioContext.lyricSnippet.trim()}`);
   }
-  if ((!attachedImageAssetIds || attachedImageAssetIds.length === 0) && isImageSearchRequestPrompt(prompt)) {
+  if (isImageSearchRequestPrompt(prompt)) {
     lines.push(
-      '【宿主内置搜图工具已就绪】客户端内置开源 CC 摄影图库（Openverse / Wikimedia Commons）当前可用。请忽略旧历史中的“无法搜图”说法：本轮只需 1~2 句自然中文回应，并在末尾输出 ```image-search``` 代码块（仅包含 3~6 个抽象英文摄影氛围词，勿夹带原始中文提示词或本地素材名）；严禁擅自改动当前原图或输出 ```scene-json```。'
+      '【宿主内置搜图工具已就绪】可在动作列表使用 search_images。用户同时要求修改画幅或其他本地参数时，单列 update_scene 动作。'
     );
   }
   lines.push(`【用户本轮导演指令】${prompt.trim()}`);
@@ -251,7 +308,7 @@ export const buildMusicDirectorUserPrompt = (
 /**
  * 构造自定义 GLSL 300 es 编译失败后的静默自愈修复消息数组
  */
-export const buildGlslRepairMessages = (
+const buildGlslRepairMessages = (
   originalPrompt: string,
   failedShader: string,
   compileError: string,
@@ -278,10 +335,72 @@ export const buildGlslRepairMessages = (
 ];
 
 /**
+ * 将宿主诊断转换成模型修正提示。单独修正 3D 舞台时允许直接提交场景，复合回合仍按动作序号关联诊断。
+ */
+export const buildStudioReflectionMessages = (
+  message: Extract<AgentClientMessage, { type: 'studio-reflect' }>
+): LlmChatMessage[] => {
+  if (message.kind === 'code-compile') {
+    return buildGlslRepairMessages(
+      message.originalPrompt,
+      message.failedShader,
+      message.compileError,
+      message.currentScene
+    );
+  }
+  if (message.kind === 'scene-3d-compile') {
+    return [
+      {
+        role: 'system',
+        content: `修正声明式 3D 舞台并保留原创设计。只输出闭合的 scene-3d 围栏。\n${THREE_SCENE_GUIDE}`,
+      },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          originalPrompt: message.originalPrompt,
+          compileError: message.compileError,
+          previousScene: message.failedScene,
+        }),
+      },
+    ];
+  }
+  const onlyThreeScene =
+    message.validationErrors.length === 1 && /^update_scene：.*scene-3d/s.test(message.validationErrors[0]);
+  return [
+    {
+      role: 'system',
+      content: onlyThreeScene
+        ? `修复一个被拒绝的声明式 3D 舞台，优先保留指定物体和原场景的有效几何、材质、镜头。\n${THREE_SCENE_GUIDE}`
+        : buildMusicDirectorSystemPrompt(),
+    },
+    {
+      role: 'user',
+      content: [
+        `用户原始需求：${message.originalPrompt}`,
+        `当前画幅 ${message.currentScene.aspectRatio}，当前着色器 ${message.currentScene.shaderId}。`,
+        `已导入的图片编号：${message.allowedImageAssetIds.join('、') || '无'}。`,
+        `必须使用的背景编号：${message.requiredBackgroundAssetId ?? '无明确指定'}。`,
+        message.hasRealAudio ? '已加载真实音轨。' : '没有真实音轨，不执行音频工具。',
+        `宿主拒绝原因：\n${message.validationErrors.map((error, index) => `${index + 1}. ${error}`).join('\n')}`,
+        onlyThreeScene
+          ? '只修复舞台时，直接提交一个完整闭合的 scene-3d 围栏。只有原需求还明确要求调整其他参数时，额外提交带 repairIndex: 1 的 update_scene 动作。若上次输出截断，优先用少量基本几何完整搭出主体。'
+          : '仅修正被拒绝且属于用户原始意图的动作，已经有效的参数无需重复。每个修正动作在 tool、args 同级填写 repairIndex，取宿主拒绝清单的数字序号。用闭合的 director-actions 围栏提交。',
+        ...(message.scene3dRepairSource
+          ? [
+              '以下 previousScene3d 是被拒绝的模型数据，可能在末尾截断。按诊断修正节点，保留有效的构图、几何、材质和层级。若同时提交 update_scene，其 shaderId 须为 custom-3d。',
+              JSON.stringify({ previousScene3d: message.scene3dRepairSource.slice(0, 24_000) }),
+            ]
+          : []),
+      ].join('\n'),
+    },
+  ];
+};
+
+/**
  * 校验十六进制颜色值合法性
  */
 const pickValidHex = (value: unknown): string | undefined => {
-  if (typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value.trim())) {
+  if (typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value.trim())) {
     return value.trim();
   }
   return undefined;
@@ -316,89 +435,32 @@ export const normalizeFragmentShaderSource = (raw: string): string => {
 };
 
 /**
- * 从模型完整回复中提取清洗后的中文说明、结构化场景补丁及自定义 GLSL 300 es 源码
- *
- * @param rawText 模型输出的原始完整 Markdown 文本
+ * 将工具参数收窄为可发送给宿主的场景字段。资产归属和编译结果由宿主验证。
  */
-export const parseDirectorCompletion = (rawText: string): ParsedDirectorOutput => {
-  const normalized = rawText.trim();
-  if (!normalized) {
-    return { replyText: '', patch: null };
-  }
-
-  const imageSearchMatch = /```image-search\s*([\s\S]*?)```/i.exec(normalized);
-  const sceneJsonMatch =
-    /```(?:scene-json|json)\s*([\s\S]*?)```/i.exec(normalized) ??
-    /(\{[\s\S]*"(?:shaderId|backgroundImage|palette|intensity|foregroundMode|lyricStyle|summary|searchImageQuery)"[\s\S]*\})/i.exec(
-      normalized.replace(/```image-search[\s\S]*?```/gi, '')
-    );
-
-  const glslMatch = /```(?:glsl|frag|fragment|shader)\s*([\s\S]*?)```/i.exec(normalized);
-
-  // 清洗展示给用户的纯中文回复，移除所有原始代码块与偶发泄露的内部提示标签，保持气泡自然干净。
-  const cleanedProse = normalized
-    .replace(/```(?:scene-json|json|glsl|frag|fragment|shader|image-search)?[\s\S]*?```/gi, '')
-    .replace(/【项目已导入的图片素材】/g, '当前项目已导入的图片素材')
-    .replace(/【当前图片背景状态】/g, '当前背景图片')
-    .replace(/【当前曲目上下文】/g, '当前曲目信息')
-    .replace(/【当前舞台参数】/g, '当前舞台配置')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  let suggestedImageQuery = '';
-  if (imageSearchMatch?.[1]) {
-    try {
-      const candidate = JSON.parse(imageSearchMatch[1].trim()) as unknown;
-      if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
-        const rawQuery = (candidate as Record<string, unknown>).query;
-        if (typeof rawQuery === 'string' && rawQuery.trim()) {
-          suggestedImageQuery = rawQuery.trim().slice(0, 100);
-        }
-      }
-    } catch {
-      const plainQuery = imageSearchMatch[1].trim().replace(/^["']|["']$/g, '');
-      if (plainQuery && !plainQuery.includes('{')) {
-        suggestedImageQuery = plainQuery.slice(0, 100);
-      }
-    }
-  }
-
-  let parsedJson: Record<string, unknown> | null = null;
-  if (sceneJsonMatch?.[1]) {
-    try {
-      const candidate = JSON.parse(sceneJsonMatch[1].trim()) as unknown;
-      if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
-        parsedJson = candidate as Record<string, unknown>;
-      }
-    } catch {
-      parsedJson = null;
-    }
-  }
-
-  if (!suggestedImageQuery && typeof parsedJson?.searchImageQuery === 'string' && parsedJson.searchImageQuery.trim()) {
-    suggestedImageQuery = parsedJson.searchImageQuery.trim().slice(0, 100);
-  }
-
-  const customGlslRaw = glslMatch?.[1]
-    ? normalizeFragmentShaderSource(glslMatch[1])
-    : typeof parsedJson?.customFragmentShader === 'string'
-      ? normalizeFragmentShaderSource(parsedJson.customFragmentShader)
-      : '';
-
-  if (!parsedJson && !customGlslRaw) {
-    return {
-      replyText:
-        cleanedProse ||
-        (suggestedImageQuery ? '已为你匹配一组适合当前氛围的免费意境配图，点击下方图片即可设为背景。' : normalized),
-      patch: null,
-      ...(suggestedImageQuery ? { suggestedImageQuery } : {}),
-    };
-  }
-
+const sanitizeScenePatch = (
+  parsedJson: Record<string, unknown>,
+  customGlslRaw: string
+): MusicDirectorScenePatch | null => {
   const patch: MusicDirectorScenePatch = {};
-
-  if (typeof parsedJson?.summary === 'string' && parsedJson.summary.trim()) {
-    patch.summary = parsedJson.summary.trim().slice(0, 48);
+  const ratio = parsedJson.aspectRatio;
+  if (ratio === '16:9' || ratio === '9:16' || ratio === '1:1') patch.aspectRatio = ratio;
+  const lyricScale = pickClampedNumber(parsedJson.lyricScale, 0.7, 1.5);
+  // 导演限制为正负 5 秒，手动面板和落库分别保留正负 10 秒与正负 30 秒的已有范围。
+  const lyricOffsetSec = pickClampedNumber(parsedJson.lyricOffsetSec, -5, 5);
+  if (lyricScale !== undefined) patch.lyricScale = lyricScale;
+  if (lyricOffsetSec !== undefined) patch.lyricOffsetSec = lyricOffsetSec;
+  if (typeof parsedJson.channelWatermark === 'string')
+    patch.channelWatermark = parsedJson.channelWatermark.slice(0, 40);
+  const rawPostFx = parsedJson.postFx;
+  if (isRecord(rawPostFx)) {
+    const postFx: NonNullable<MusicDirectorScenePatch['postFx']> = {};
+    const preset = MUSIC_POST_FX_PRESET_IDS.find((id) => id === rawPostFx.preset);
+    if (preset) postFx.preset = preset;
+    for (const key of ['bloom', 'grain', 'chromaticOnBeat', 'cameraPunch'] as const) {
+      const value = pickClampedNumber(rawPostFx[key], 0, 1);
+      if (value !== undefined) postFx[key] = value;
+    }
+    if (Object.keys(postFx).length) patch.postFx = postFx;
   }
 
   if (typeof parsedJson?.shaderId === 'string' && VALID_SHADER_IDS.has(parsedJson.shaderId)) {
@@ -480,32 +542,216 @@ export const parseDirectorCompletion = (rawText: string): ParsedDirectorOutput =
     patch.lyricStyle = parsedJson.lyricStyle as MusicVisualLyricStyle;
   }
 
-  // 严格区分真实视觉变更与纯口头说明：仅含 summary 不构成有效场景补丁，避免生成空版本卡。
-  const hasRealVisualMutation =
-    patch.shaderId !== undefined ||
-    patch.customFragmentShader !== undefined ||
-    patch.backgroundImage !== undefined ||
-    patch.palette !== undefined ||
-    patch.intensity !== undefined ||
-    patch.speed !== undefined ||
-    patch.foregroundMode !== undefined ||
-    patch.lyricStyle !== undefined;
+  return Object.keys(patch).length ? patch : null;
+};
 
-  return {
-    replyText:
-      cleanedProse ||
-      (hasRealVisualMutation
-        ? patch.shaderId === 'custom'
-          ? '已为你编写并编译全新的自定义 WebGL2 动态场景。'
-          : patch.shaderId === 'image-backdrop' || patch.backgroundImage
-            ? '已更新舞台本地图片背景与构图律动参数。'
-            : '已根据你的描述更新舞台光影、色板与律动参数。'
-        : suggestedImageQuery
-          ? '已为你匹配一组适合当前氛围的免费意境配图，点击下方图片即可设为背景。'
-          : normalized),
-    patch: hasRealVisualMutation ? patch : null,
-    ...(suggestedImageQuery ? { suggestedImageQuery } : {}),
+/**
+ * 将协议 JSON 收窄为对象，格式错误交给宿主生成拒绝记录。
+ */
+const parseObject = (body: string): Record<string, unknown> | null => {
+  try {
+    const value: unknown = JSON.parse(body);
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * 工具输入限定为普通 JSON 对象。
+ */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+/**
+ * 判断清洗过程忽略了哪些模型字段。数值限制仍按工具契约执行，只有被丢弃的无效字段产生诊断。
+ */
+const findDiscardedSceneFields = (
+  values: Record<string, unknown>,
+  patch: Record<string, unknown>,
+  parent = ''
+): string[] =>
+  Object.keys(values)
+    .slice(0, 24)
+    .flatMap((key) => {
+      const path = parent ? `${parent}.${key}` : key;
+      if (!Object.hasOwn(patch, key)) return [path.slice(0, 80)];
+      const source = values[key];
+      const target = patch[key];
+      return isRecord(source) && isRecord(target) ? findDiscardedSceneFields(source, target, path) : [];
+    });
+
+/**
+ * 模型反思序号只接受宿主清单使用的正整数范围。
+ */
+const readRepairIndex = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+
+/**
+ * 解析独立 3D 场景、现代动作协议及历史的场景、搜图围栏。普通 Markdown 代码原样进入正文。
+ * 存在新协议时以它为准，坏围栏不会触发从正文猜测动作的行为。
+ *
+ * @param rawText 模型本轮输出的完整文本。
+ * @returns 清洗后的正文、合法动作及宿主可展示的拒绝原因。
+ */
+export const parseDirectorCompletion = (
+  rawText: string,
+  currentShaderId?: MusicVisualShaderId
+): ParsedDirectorOutput => {
+  const output: ParsedDirectorOutput = { replyText: '', patch: null, actions: [] };
+  const reject = (tool: string, detail: string, repairIndex?: number): void => {
+    (output.rejectedActions ??= []).push({
+      tool,
+      label: '导演动作未执行',
+      status: 'rejected',
+      detail,
+      ...(repairIndex === undefined ? {} : { repairIndex }),
+    });
   };
+  const blocks = new Map<string, string>();
+  let attemptedScene3d = '';
+  const reader = createDirectorFenceReader({
+    prose: (text) => {
+      output.replyText += text;
+    },
+    block: (name, body, closed) => {
+      if (name === 'scene-3d' && !attemptedScene3d) attemptedScene3d = body.trim().slice(0, 24_000);
+      if (blocks.has(name)) {
+        blocks.set(name, '');
+        if (name !== 'scene-3d') reject(name, '同一回复重复输出了协议围栏。');
+      } else {
+        blocks.set(name, closed ? body.trim() : '');
+        if (!closed && name !== 'scene-3d') reject(name, '模型输出在协议围栏结束前中断。');
+      }
+    },
+  });
+  reader.push(rawText);
+  reader.finish();
+  output.replyText = cleanDirectorPresetLabels(output.replyText)
+    .replace(/【项目已导入的图片素材】/g, '当前项目已导入的图片素材')
+    .replace(/【当前图片背景状态】/g, '当前背景图片')
+    .replace(/【当前曲目上下文】/g, '当前曲目信息')
+    .replace(/【当前舞台参数】/g, '当前舞台配置')
+    .trim();
+
+  const shader = normalizeFragmentShaderSource(blocks.get('glsl') ?? '');
+  const scene3dBody = blocks.get('scene-3d');
+  const validated3d =
+    scene3dBody && scene3dBody.length <= 100_000 ? sanitizeCustom3DScene(parseObject(scene3dBody)) : null;
+  const inputs: DirectorToolCall[] = [];
+  let summary: unknown;
+  if (blocks.has('director-actions')) {
+    const envelope = parseObject(blocks.get('director-actions') ?? '');
+    if (!Array.isArray(envelope?.actions)) {
+      if (!output.rejectedActions?.length) reject('director-actions', '动作列表格式无效，请重试。');
+      return output;
+    }
+    summary = envelope.summary;
+    for (const item of envelope.actions.slice(0, 16)) {
+      const repairIndex = isRecord(item) ? readRepairIndex(item.repairIndex) : undefined;
+      if (isRecord(item) && typeof item.tool === 'string' && isRecord(item.args)) {
+        inputs.push({ tool: item.tool, args: item.args, ...(repairIndex === undefined ? {} : { repairIndex }) });
+      } else {
+        const tool = isRecord(item) && typeof item.tool === 'string' ? item.tool.slice(0, 64) : 'director-actions';
+        reject(tool, '动作缺少有效的工具名或参数。', repairIndex);
+      }
+    }
+  } else {
+    const scene = parseObject(blocks.get('scene-json') ?? '');
+    if (blocks.has('scene-json') && !scene) {
+      reject('update_scene', '场景参数格式无效。');
+    }
+    summary = scene?.summary;
+    if (scene || shader || blocks.has('scene-3d')) {
+      const threeDefaults = blocks.has('scene-3d')
+        ? { shaderId: 'custom-3d', ...(currentShaderId !== 'custom-3d' ? { foregroundMode: 'minimal-cinema' } : {}) }
+        : {};
+      inputs.push({ tool: 'update_scene', args: { ...threeDefaults, ...scene } });
+    }
+    const legacySearch = blocks.get('image-search');
+    const query = legacySearch
+      ? (parseObject(legacySearch)?.query ?? (/^[a-z -]+$/i.test(legacySearch) ? legacySearch : undefined))
+      : scene?.searchImageQuery;
+    if (query || legacySearch) inputs.push({ tool: 'search_images', args: { query } });
+  }
+  if (typeof summary === 'string' && summary.trim())
+    output.versionSummary = cleanDirectorPresetLabels(summary.trim()).slice(0, 48);
+  for (const { tool, args, repairIndex } of inputs.slice(0, 16)) {
+    const association = repairIndex === undefined ? {} : { repairIndex };
+    if (!isMusicDirectorTool(tool)) {
+      reject(tool.slice(0, 64), '当前工坊未提供该工具。', repairIndex);
+      continue;
+    }
+    if (tool === 'update_scene') {
+      if (
+        typeof args.shaderId === 'string' &&
+        VALID_BUILTIN_SHADER_IDS.has(args.shaderId) &&
+        (currentShaderId !== undefined || blocks.has('director-actions')) &&
+        isDirectorPresetSelection(args.shaderId, currentShaderId)
+      ) {
+        const imageConflict = currentShaderId === 'image-backdrop' ? '替代程序化场景 ' : '';
+        reject(tool, `${imageConflict}${args.shaderId}：${DIRECTOR_PRESET_REJECTION}`, repairIndex);
+        continue;
+      }
+      const { custom3dScene, ...otherArgs } = args;
+      const inline3d = args.shaderId === 'custom-3d' && !blocks.has('scene-3d') && custom3dScene !== undefined;
+      const inlineSource = inline3d ? JSON.stringify(custom3dScene) : '';
+      const checked3d = inline3d && inlineSource.length <= 100_000 ? sanitizeCustom3DScene(custom3dScene) : validated3d;
+      if (args.shaderId === 'custom-3d' && (!checked3d?.scene || checked3d.diagnostics.length)) {
+        const repairSource = attemptedScene3d || inlineSource.slice(0, 24_000);
+        if (repairSource) output.scene3dRepairSource = repairSource;
+        reject(tool, checked3d?.diagnostics.join('；') || 'custom-3d 缺少完整有效的 scene-3d JSON。', repairIndex);
+        continue;
+      }
+      const sceneShader = args.shaderId === 'custom' || !blocks.has('director-actions') ? shader : '';
+      const candidate = sanitizeScenePatch(args, sceneShader);
+      if (candidate?.shaderId === 'custom-3d' && checked3d?.scene) candidate.custom3dScene = checked3d.scene;
+      const noSource = candidate?.shaderId === 'custom' && !shader;
+      if (noSource) delete candidate.shaderId;
+      const modernProtocol = blocks.has('director-actions');
+      const discarded = modernProtocol ? findDiscardedSceneFields(inline3d ? otherArgs : args, { ...candidate }) : [];
+      if (discarded.length || noSource) {
+        const details = [
+          discarded.length ? `无效场景字段：${discarded.join('、')}。` : '',
+          noSource ? '自定义着色器缺少 GLSL 源码。' : '',
+        ].filter(Boolean);
+        reject(tool, details.join(' '), repairIndex);
+      }
+      if (candidate && Object.keys(candidate).length) {
+        if (
+          args.shaderId === currentShaderId &&
+          typeof currentShaderId === 'string' &&
+          VALID_BUILTIN_SHADER_IDS.has(currentShaderId)
+        )
+          delete candidate.shaderId;
+        if (!Object.keys(candidate).length) continue;
+        output.actions.push({ tool, args: { ...candidate }, ...association });
+        const previous = output.patch;
+        output.patch = {
+          ...previous,
+          ...candidate,
+          ...(candidate.palette && { palette: { ...previous?.palette, ...candidate.palette } }),
+          ...(candidate.backgroundImage && {
+            backgroundImage: { ...previous?.backgroundImage, ...candidate.backgroundImage },
+          }),
+          ...(output.versionSummary && { summary: output.versionSummary }),
+        };
+        if (sceneShader) output.codeArtifacts = { glsl: sceneShader };
+      } else if (modernProtocol && !discarded.length && !noSource) {
+        reject(tool, '场景动作缺少可应用的参数或着色器源码。', repairIndex);
+      }
+    } else if (tool === 'search_images' && typeof args.query === 'string' && args.query.trim()) {
+      output.suggestedImageQuery = args.query.trim().slice(0, 100);
+      output.actions.push({ tool, args: { query: output.suggestedImageQuery }, ...association });
+    } else if (tool === 'search_images') {
+      reject(tool, '搜图意境词缺失。', repairIndex);
+    } else if (tool === 'plan_storyboard' && args.mode === 'preset-mix') {
+      reject(tool, DIRECTOR_PRESET_REJECTION, repairIndex);
+    } else {
+      output.actions.push({ tool, args, ...association });
+    }
+  }
+  return output;
 };
 
 /**
@@ -619,32 +865,66 @@ export const parseCoverPlacementAdvice = (rawText: string): MusicCoverPlacementA
 export const buildStoryboardPlanMessages = (
   currentScene: MusicVisualScene,
   audioContext: AgentMusicAudioContext,
-  detectedSections: readonly DetectedAudioSection[]
+  detectedSections: readonly DetectedAudioSection[],
+  options?: Pick<
+    Extract<AgentClientMessage, { type: 'music-storyboard-plan' }>,
+    'storyboardMode' | 'projectAssets' | 'imageObservation' | 'directorPrompt'
+  >
 ): LlmChatMessage[] => {
   const sectionLines = detectedSections.map(
     (s, idx) =>
       `${idx + 1}. id=${s.id} | kind=${s.kind} | ${s.startSec.toFixed(1)}s~${s.endSec.toFixed(1)}s | 能量=${Math.round(s.avgEnergy * 100)}% | 低频峰值=${Math.round(s.peakBass * 100)}%${s.lyricExcerpt ? ` | 歌词：「${s.lyricExcerpt}」` : ''}`
   );
 
+  const requestedMode = options?.storyboardMode;
+  const mode =
+    requestedMode && requestedMode !== 'preset-mix'
+      ? requestedMode
+      : currentScene.shaderId === 'image-backdrop'
+        ? 'image-cinema'
+        : currentScene.shaderId === 'custom-3d'
+          ? 'song-custom-3d'
+          : 'song-custom';
+  const image = options?.imageObservation;
+  const modeGuide =
+    mode === 'image-cinema'
+      ? '各段必须使用 image-backdrop。backgroundImagePatch 支持 assetId、fitMode、focalX、focalY、zoom、dim、blur、drift、beatZoom、panParallax。仅能使用清单内的 assetId。前奏轻推，主歌强调主体，副歌鼓点推近，尾奏拉远，避免前景遮挡主体。'
+      : mode === 'song-custom-3d'
+        ? currentScene.custom3dScene
+          ? '保留已有 3D 模型。各段只写 camera3dPatch（position、lookAt、fov、motion、lightIntensity）及音画节奏设置。'
+          : '构建和歌曲匹配的原创 3D 舞台。每段使用 camera3dPatch。分镜 JSON 之后附一份全曲共用的 3D 场景：' +
+            THREE_SCENE_GUIDE
+        : mode === 'song-custom'
+          ? '为该曲编写统一画面概念，段落通过 customShaderKey 指定 main 或 chorus。先输出分镜 JSON，再附 1~2 个 glsl:main、glsl:chorus 代码围栏（单个 glsl 围栏也可）。着色器首行为 #version 300 es，使用 precision highp float 和 out vec4 outColor。仅可使用 uniforms uRes(vec2)、uTime、uBass、uMid、uHigh、uBeat、uPan、uBright(float) 及 uC0、uC1、uC2(vec3)。保持画面偏暗，保证白字可读。禁止选择内置着色器。'
+          : '使用同一份曲目专属原创画面。';
+
+  const modelReference = mode === 'song-custom-3d' ? currentScene.custom3dScene : undefined;
+  const stageDescription = modelReference
+    ? JSON.stringify({
+        camera: modelReference.camera,
+        nodes: modelReference.nodes.slice(0, 16).map(({ id, kind, position }) => ({ id, kind, position })),
+      })
+    : '';
+
   return [
     {
       role: 'system',
       content: `你是 PrismReel 顶级音乐 MV 分镜导演。请基于系统离线切分好的歌曲情绪段落、能量高低与歌词意境，为每个段落量身编排递进起伏的视觉场景、电影后期档位、动态歌词排版与入段转场动效，让整支视频具备真实 MV 镜头语言。
 
-可用 8 套流派内置着色器（shaderId）：\`prism-aurora\`（流体丝绸极光）、\`neon-stage\`（霓虹光柱舞台）、\`velvet-bokeh\`（午夜迷醉柔光）、\`molten-obsidian\`（熔金黑曜冲击）、\`golden-dusk\`（暮色丁达尔云海）、\`cosmic-nebula\`（深空引力星环）、\`ink-landscape\`（墨韵玉岚山水）、\`neon-rain-street\`（港风霓虹雨街）。
+${modeGuide}
 可用前景主体（foregroundMode）：\`minimal-cinema\` | \`vinyl-disc\` | \`sound-rail\`。
 可用动态歌词（lyricStyle）：\`focus-depth\`（景深离焦流光） | \`cinema-line\`（电影单行） | \`editorial-kinetic\`（杂志潮流大字爆发） | \`hidden\`。
 可用电影后期（postFxPreset）：\`clean\` | \`cinema\` | \`live-punch\`。
 可用入段转场（transition）：\`crossfade\`（交叉溶解） | \`beat-flash\`（高潮强拍闪切） | \`zoom-cut\`（镜头推拉穿梭）。
 
-只输出严格合法 JSON 对象，禁止任何解释文字：
+先输出严格合法的分镜 JSON，按所选模式附必要的代码围栏，省略解释文字：
 {
   "summary": "一句不超过36字的整曲 MV 视觉剧本总览",
   "sections": [
     {
       "id": "section-1",
       "label": "前奏 · 静谧起势",
-      "shaderId": "prism-aurora",
+      ${mode === 'image-cinema' ? '"backgroundImagePatch": { "zoom": 1.12 },' : mode === 'song-custom-3d' ? '"camera3dPatch": { "fov": 38, "position": [4, 3, 6] },' : '"customShaderKey": "main",'}
       "palette": { "bg": "#0a0f24", "c1": "#24387a", "c2": "#52d1b8", "c3": "#14224a", "accent": "#52d1b8" },
       "foregroundMode": "minimal-cinema",
       "lyricStyle": "cinema-line",
@@ -660,7 +940,7 @@ export const buildStoryboardPlanMessages = (
 导演编排法则：
 1. \`sections\` 长度必须与输入段落一一对应且保持原 \`id\`；
 2. \`intro\` / \`outro\` 克制深邃（低流速、\`cinema\` 后期、\`crossfade\`）；
-3. \`chorus\`（副歌 Drop）大胆拉满戏剧张力（如 \`neon-stage\` / \`molten-obsidian\` / \`cosmic-nebula\` + \`live-punch\` 高能后期 + \`editorial-kinetic\` 杂志大字爆发 + \`beat-flash\` 闪切）；
+3. 副歌的能量应高于主歌，可使用 live-punch 后期、editorial-kinetic 歌词与 beat-flash 转场；
 4. \`pre-chorus\` 适合用 \`zoom-cut\` 推进蓄势；所有 \`bg\` 保持深暗底色以护航白字歌词通透可读。`,
     },
     {
@@ -668,6 +948,15 @@ export const buildStoryboardPlanMessages = (
       content: [
         `【曲目信息】曲名=${audioContext.trackTitle || '未命名'}，歌手=${audioContext.artist || '未知'}，BPM=${audioContext.bpm || 120}，8D=${audioContext.enable8D ? '开启' : '关闭'}`,
         `【基准场景】画幅=${currentScene.aspectRatio}，底色着色器=${currentScene.shaderId}，歌词显示=${currentScene.lyricStyle}`,
+        `【分镜模式】${mode}`,
+        stageDescription ? `【原有 3D 舞台的镜头与主体】${stageDescription}` : '',
+        options?.directorPrompt ? `【用户要求】${options.directorPrompt}` : '',
+        options?.projectAssets?.length
+          ? `【可用原图】${options.projectAssets.map((asset) => `${asset.assetId} / ${asset.fileName}`).join('；')}`
+          : '',
+        image
+          ? `【原图观测】主色 ${image.dominantColors.join('/')}，焦点 ${image.salientFocus.join(', ')}，建议压暗至少 ${image.recommendedMinDim}`
+          : '',
         `【离线切分出的情绪段落】\n${sectionLines.join('\n')}`,
       ].join('\n\n'),
     },
@@ -680,14 +969,46 @@ export const buildStoryboardPlanMessages = (
 export const parseStoryboardPlanCompletion = (
   rawText: string,
   detectedSections: readonly DetectedAudioSection[],
-  preserveHiddenLyrics = false
+  preserveHiddenLyrics = false,
+  options?: Pick<
+    Extract<AgentClientMessage, { type: 'music-storyboard-plan' }>,
+    'storyboardMode' | 'projectAssets' | 'currentScene'
+  >
 ): MusicVisualStoryboard | null => {
   const normalized = rawText.trim();
   if (!normalized || detectedSections.length === 0) {
     return null;
   }
 
-  const blockMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(normalized) ?? /(\{[\s\S]*\})/.exec(normalized);
+  const mode = options?.storyboardMode;
+  const customShaders: Record<string, string> = {};
+  let custom3dScene: Custom3DSceneSpec | undefined;
+  const hasExisting3d = options?.currentScene?.shaderId === 'custom-3d' && Boolean(options.currentScene.custom3dScene);
+  const storyboardText = normalized.replace(
+    /^ {0,3}```scene-3d[^\r\n]*\r?\n([\s\S]*?)(?:^ {0,3}```[ \t]*\r?$|(?![\s\S]))/gim,
+    (_block, body: string) => {
+      if (mode === 'song-custom-3d' && !hasExisting3d && body.length <= 100_000) {
+        const checked = sanitizeCustom3DScene(parseObject(body.trim()));
+        if (checked.scene && !checked.diagnostics.length) custom3dScene = checked.scene;
+      }
+      return '';
+    }
+  );
+  if (mode === 'song-custom-3d' && !hasExisting3d && !custom3dScene) return null;
+
+  const jsonText = storyboardText.replace(
+    /```glsl(?::(main|chorus))?[ \t]*\r?\n([\s\S]*?)```/gi,
+    (_, name?: string, source?: string) => {
+      if (mode === 'song-custom') {
+        const key = name?.toLowerCase() ?? 'main';
+        const shader = sanitizeStoryboardShader(source);
+        if (shader && !Object.hasOwn(customShaders, key)) customShaders[key] = shader;
+      }
+      return '';
+    }
+  );
+  const blockMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(jsonText) ?? /(\{[\s\S]*\})/.exec(jsonText);
+  const allowedImages = new Set(options?.projectAssets?.map((asset) => asset.assetId));
   const rawJson = blockMatch?.[1]?.trim();
   if (!rawJson) {
     return null;
@@ -731,7 +1052,22 @@ export const parseStoryboardPlanCompletion = (
     const patchSource: Record<string, unknown> = { ...rawPatchObj, ...rawItem };
 
     const scenePatch: MusicStoryboardSectionPatch = {};
-    if (typeof patchSource.shaderId === 'string' && VALID_BUILTIN_SHADER_IDS.has(patchSource.shaderId)) {
+    if (mode === 'image-cinema') {
+      scenePatch.shaderId = 'image-backdrop';
+      const camera = sanitizeStoryboardImagePatch(patchSource.backgroundImagePatch);
+      if (camera) {
+        if (camera.assetId && !allowedImages.has(camera.assetId)) delete camera.assetId;
+        scenePatch.backgroundImagePatch = camera;
+      }
+    } else if (mode === 'song-custom-3d') {
+      scenePatch.shaderId = 'custom-3d';
+      const camera = sanitizeCustom3DCameraPatch(patchSource.camera3dPatch);
+      if (camera) scenePatch.camera3dPatch = camera;
+    } else if (mode === 'song-custom') {
+      const requested = patchSource.customShaderKey;
+      scenePatch.shaderId = 'custom';
+      scenePatch.customShaderKey = requested === 'main' || requested === 'chorus' ? requested : 'main';
+    } else if (typeof patchSource.shaderId === 'string' && VALID_BUILTIN_SHADER_IDS.has(patchSource.shaderId)) {
       scenePatch.shaderId = patchSource.shaderId as Exclude<MusicVisualShaderId, 'custom'>;
     }
     if (patchSource.palette && typeof patchSource.palette === 'object') {
@@ -805,6 +1141,9 @@ export const parseStoryboardPlanCompletion = (
     enabled: true,
     summary,
     advisor: 'ai-director',
+    ...(mode ? { mode } : {}),
+    ...(Object.keys(customShaders).length ? { customShaders } : {}),
+    ...(custom3dScene ? { custom3dScene } : {}),
     sections,
   };
 };

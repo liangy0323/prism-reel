@@ -401,20 +401,6 @@
     gap: 8px;
   }
 
-  &__status-pill {
-    display: inline-flex;
-    align-self: flex-start;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 10px;
-    border: 1px solid var(--color-primary-border);
-    border-radius: 999px;
-    background: var(--color-primary-soft);
-    color: var(--color-primary);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-
   &__reasoning {
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
@@ -445,15 +431,6 @@
     padding: 6px 9px;
     border-left: 2px solid var(--border-strong);
     margin: 0;
-  }
-
-  &__ai-text {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: var(--text-md);
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
   }
 
   &__suggestions {

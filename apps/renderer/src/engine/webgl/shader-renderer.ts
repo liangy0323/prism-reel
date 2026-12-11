@@ -4,16 +4,32 @@ import type { MusicVisualScene } from '@prism-reel/shared';
 import type {
   CompiledPostFxProgram,
   CompiledShaderProgram,
+  ForegroundOverlayContext,
   OffscreenRenderTarget,
   ShaderAudioSample,
   ShaderCompileResult,
   ShaderTransitionSpec,
 } from '@/types';
 
+import { getLoadedThreeModule, getLoadedThreeRenderer, loadThreeModule } from '../three/three-loader';
+import type { ThreeSceneRenderer } from '../three/three-scene-renderer';
 import { hexToRgb01 } from './color';
 import { IMAGE_BACKDROP_FRAGMENT_SHADER } from './image-backdrop-shader';
 import { computeTransitionBlend, isPostFxActive, POST_FX_FRAGMENT_SHADER, resolvePostFxConfig } from './post-fx';
 import { BUILTIN_FRAGMENT_SHADERS, FULLSCREEN_VERTEX_SHADER } from './shaders';
+
+/**
+ * 采样独立 3D 画布，将已完成色彩映射的帧送入统一转场和电影后期。
+ */
+const THREE_CANVAS_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform sampler2D uBgImageTex;
+out vec4 outColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  outColor = vec4(texture(uBgImageTex, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0);
+}`;
 
 /**
  * 静态截帧默认音频样本，确保起始页与模板缩略图呈现饱满光晕与层次
@@ -47,6 +63,8 @@ export class WebGLShaderRenderer {
   private targetA: OffscreenRenderTarget | null = null;
   private targetB: OffscreenRenderTarget | null = null;
   private targetOut: OffscreenRenderTarget | null = null;
+  private threeMain: ThreeSceneRenderer | null = null;
+  private threeFrom: ThreeSceneRenderer | null = null;
   private bgImageTexture: WebGLTexture | null = null;
   private bgImageSource: TexImageSource | null = null;
   private bgImageWidth = 0;
@@ -185,6 +203,26 @@ export class WebGLShaderRenderer {
   }
 
   /**
+   * 按需加载 3D 模块并试渲染。调用方只有在检查成功后才保存新舞台。
+   */
+  public async compileCustom3DScene(
+    scene: MusicVisualScene,
+    meta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
+  ): Promise<ShaderCompileResult> {
+    try {
+      const three = await loadThreeModule();
+      if (this.isDisposed) return { ok: false, error: '舞台已关闭。' };
+      const Renderer = getLoadedThreeRenderer();
+      if (!Renderer) return { ok: false, error: '3D 渲染模块未就绪。' };
+      this.threeMain ??= new Renderer(three);
+      const stage = this.threeMain.compileScene(scene, meta);
+      return stage.ok ? this.compileProgram('custom-3d', THREE_CANVAS_FRAGMENT_SHADER) : stage;
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '无法初始化 3D 舞台。' };
+    }
+  }
+
+  /**
    * 确定性绘制单帧 WebGL2 背景画面（支持内置图片背景、2-Pass FBO 电影后期与双着色器交叉溶解转场）
    *
    * @param scene 当前目标场景配置
@@ -202,7 +240,8 @@ export class WebGLShaderRenderer {
     width: number,
     height: number,
     transition?: ShaderTransitionSpec | null,
-    backgroundImage?: TexImageSource | null
+    backgroundImage?: TexImageSource | null,
+    trackMeta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
   ): boolean {
     const gl = this.gl;
     if (!gl || this.isDisposed || width <= 0 || height <= 0) {
@@ -224,7 +263,8 @@ export class WebGLShaderRenderer {
       height,
       transition,
       1,
-      backgroundImage
+      backgroundImage,
+      trackMeta
     );
   }
 
@@ -239,7 +279,8 @@ export class WebGLShaderRenderer {
     height: number,
     transition?: ShaderTransitionSpec | null,
     bgScale = 1,
-    backgroundImage?: TexImageSource | null
+    backgroundImage?: TexImageSource | null,
+    trackMeta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
   ): WebGLTexture | null {
     const gl = this.gl;
     if (!gl || this.isDisposed || width <= 0 || height <= 0) {
@@ -277,7 +318,8 @@ export class WebGLShaderRenderer {
       outH,
       transition,
       effectiveScale,
-      backgroundImage
+      backgroundImage,
+      trackMeta
     );
     return ok ? outTarget.texture : null;
   }
@@ -295,10 +337,16 @@ export class WebGLShaderRenderer {
     height: number,
     transition?: ShaderTransitionSpec | null,
     bgScale = 1,
-    backgroundImage?: TexImageSource | null
+    backgroundImage?: TexImageSource | null,
+    trackMeta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
   ): boolean {
-    const targetBgSource = scene.shaderId === 'image-backdrop' ? (backgroundImage ?? null) : null;
-    const targetBgSlot = this.syncBackgroundImageSlot(gl, 'main', targetBgSource);
+    const isThree = scene.shaderId === 'custom-3d';
+    const targetBgSource = isThree
+      ? this.renderThreeFrame('main', scene, timeSec, audio, width, height, trackMeta)
+      : scene.shaderId === 'image-backdrop'
+        ? (backgroundImage ?? null)
+        : null;
+    const targetBgSlot = this.syncBackgroundImageSlot(gl, 'main', targetBgSource, isThree);
     const compiledTo = this.resolveProgram(scene, 'custom', targetBgSlot !== null);
     if (!compiledTo) {
       return false;
@@ -338,15 +386,17 @@ export class WebGLShaderRenderer {
     let activeTexB: WebGLTexture = fboA.texture;
 
     if (hasTransition && transition) {
-      const fromBgSource =
-        transition.fromScene.shaderId === 'image-backdrop'
+      const fromThree = transition.fromScene.shaderId === 'custom-3d';
+      const fromBgSource = fromThree
+        ? this.renderThreeFrame('from', transition.fromScene, timeSec, audio, width, height, trackMeta)
+        : transition.fromScene.shaderId === 'image-backdrop'
           ? (transition.fromBackgroundImage ??
             (transition.fromScene.backgroundImage?.assetId &&
             transition.fromScene.backgroundImage.assetId === scene.backgroundImage?.assetId
               ? targetBgSource
               : null))
           : null;
-      const fromBgSlot = this.syncBackgroundImageSlot(gl, 'from', fromBgSource);
+      const fromBgSlot = this.syncBackgroundImageSlot(gl, 'from', fromBgSource, fromThree);
       const compiledFrom = this.resolveProgram(transition.fromScene, 'custom-from', fromBgSlot !== null);
       const fboB = compiledFrom ? this.ensureRenderTarget(gl, 'b', pass1W, pass1H) : null;
       if (compiledFrom && fboB) {
@@ -418,7 +468,8 @@ export class WebGLShaderRenderer {
     width = 640,
     height = 400,
     timeSec = 7.4,
-    backgroundImage?: TexImageSource | null
+    backgroundImage?: TexImageSource | null,
+    trackMeta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
   ): string {
     const rendered = this.renderFrame(
       scene,
@@ -427,7 +478,8 @@ export class WebGLShaderRenderer {
       width,
       height,
       null,
-      backgroundImage
+      backgroundImage,
+      trackMeta
     );
     if (!rendered) {
       return '';
@@ -444,6 +496,10 @@ export class WebGLShaderRenderer {
    * 释放全部 WebGL2 着色器程序、离屏 FBO/纹理、缓冲区与顶点数组，防止切换页面产生显存泄漏
    */
   public dispose(): void {
+    this.threeMain?.dispose();
+    this.threeFrom?.dispose();
+    this.threeMain = null;
+    this.threeFrom = null;
     if (this.isDisposed) {
       return;
     }
@@ -582,12 +638,37 @@ export class WebGLShaderRenderer {
   }
 
   /**
+   * 在 3D 舞台预热后同步取帧。转场两端分别持有画布，避免第二次绘制覆盖第一路。
+   */
+  private renderThreeFrame(
+    slot: 'main' | 'from',
+    scene: MusicVisualScene,
+    timeSec: number,
+    audio: ShaderAudioSample,
+    width: number,
+    height: number,
+    trackMeta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
+  ): HTMLCanvasElement | null {
+    const three = getLoadedThreeModule();
+    const Renderer = getLoadedThreeRenderer();
+    if (!three || !Renderer || !scene.custom3dScene) return null;
+    try {
+      const renderer =
+        slot === 'main' ? (this.threeMain ??= new Renderer(three)) : (this.threeFrom ??= new Renderer(three));
+      return renderer.renderFrameSync(scene, timeSec, audio, width, height, trackMeta);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * 按位图引用增量上传或释放指定槽位（主场景 / 转场起始场景）的本地图片背景纹理（60fps 播放期间引用未变则零重复上传）
    */
   private syncBackgroundImageSlot(
     gl: WebGL2RenderingContext,
     slot: 'main' | 'from',
-    source: TexImageSource | null
+    source: TexImageSource | null,
+    dynamic = false
   ): { texture: WebGLTexture; width: number; height: number } | null {
     const isMain = slot === 'main';
     let texture = isMain ? this.bgImageTexture : this.fromBgImageTexture;
@@ -622,7 +703,7 @@ export class WebGLShaderRenderer {
       return null;
     }
 
-    if (texture && prevSource === source && prevWidth > 0 && prevHeight > 0) {
+    if (!dynamic && texture && prevSource === source && prevWidth > 0 && prevHeight > 0) {
       return { texture, width: prevWidth, height: prevHeight };
     }
 
@@ -645,10 +726,14 @@ export class WebGLShaderRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, dynamic ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      if (dynamic && prevSource === source && prevWidth === width && prevHeight === height) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      }
+      if (!dynamic) gl.generateMipmap(gl.TEXTURE_2D);
     } catch {
       gl.bindTexture(gl.TEXTURE_2D, null);
       return null;
@@ -829,6 +914,10 @@ export class WebGLShaderRenderer {
     customCacheKey: string,
     hasBgTexture: boolean
   ): CompiledShaderProgram | null {
+    if (scene.shaderId === 'custom-3d' && hasBgTexture) {
+      const result = this.compileProgram('custom-3d', THREE_CANVAS_FRAGMENT_SHADER);
+      if (result.ok) return this.programCache.get('custom-3d') ?? null;
+    }
     if (scene.shaderId === 'image-backdrop' && hasBgTexture) {
       const result = this.compileProgram('image-backdrop', IMAGE_BACKDROP_FRAGMENT_SHADER);
       if (result.ok) {
@@ -844,7 +933,9 @@ export class WebGLShaderRenderer {
     }
 
     const builtinKey =
-      scene.shaderId === 'custom' || scene.shaderId === 'image-backdrop' ? 'prism-aurora' : scene.shaderId;
+      scene.shaderId === 'custom' || scene.shaderId === 'image-backdrop' || scene.shaderId === 'custom-3d'
+        ? 'prism-aurora'
+        : scene.shaderId;
     const source = BUILTIN_FRAGMENT_SHADERS[builtinKey] ?? BUILTIN_FRAGMENT_SHADERS['prism-aurora'];
     const result = this.compileProgram(builtinKey, source);
     if (!result.ok) {

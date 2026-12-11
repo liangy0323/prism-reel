@@ -101,7 +101,8 @@ export class OffscreenMusicCompositor {
       dims.height,
       transition,
       bgScale,
-      overlay.backgroundImage ?? null
+      overlay.backgroundImage ?? null,
+      overlay
     );
     if (!bgTex) {
       throw new Error('WebGL2 背景离屏纹理渲染失败。');
@@ -178,7 +179,8 @@ export class OffscreenMusicCompositor {
       dims.width,
       dims.height,
       transition,
-      overlay.backgroundImage ?? null
+      overlay.backgroundImage ?? null,
+      overlay
     );
     this.fgRenderer.renderFrame(
       timeSec,

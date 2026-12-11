@@ -411,7 +411,15 @@
         <div class="ai-enhance-drawer__section-head">
           <div class="ai-enhance-drawer__section-title">
             <base-icon icon="Clapperboard" :size="13" aria-hidden="true" />
-            <span>AI 整曲情绪分镜</span>
+            <span>{{
+              storyboard.mode === 'image-cinema'
+                ? '原图运镜分镜'
+                : storyboard.mode === 'song-custom-3d'
+                  ? '3D 舞台分镜'
+                  : storyboard.mode === 'song-custom'
+                    ? '曲目专属分镜'
+                    : 'AI 整曲情绪分镜'
+            }}</span>
           </div>
           <div class="ai-enhance-drawer__head-right">
             <span
@@ -431,6 +439,15 @@
               @click="emit('disableStoryboard')"
             >
               关闭
+            </button>
+            <button
+              v-else-if="storyboard.sections.length"
+              type="button"
+              class="ai-enhance-drawer__ghost-pill ai-enhance-drawer__storyboard-resume"
+              :disabled="!hasAudioTrack || isPlanningStoryboard"
+              @click="emit('resumeStoryboard')"
+            >
+              继续原分镜
             </button>
           </div>
         </div>
@@ -549,7 +566,6 @@ import {
   MUSIC_COVER_STYLE_PRESETS,
   MUSIC_POST_FX_PRESETS,
   MUSIC_SECTION_KIND_META,
-  MUSIC_VISUAL_INSPIRATIONS,
 } from '@prism-reel/shared';
 import type {
   MusicAudioFxPreset,
@@ -569,12 +585,8 @@ import type {
 
 import { resolveExportedClipDurationSec } from '@/engine';
 
-import { formatTimecode } from '../../../utils/format-helpers';
+import { formatStoryboardSectionBackground, formatTimecode } from '../../../utils/format-helpers';
 import type { PostFxNumericField } from '@/types';
-
-const SHADER_LABEL_MAP = new Map<string, string>(
-  MUSIC_VISUAL_INSPIRATIONS.map((item) => [item.scene.shaderId, item.title])
-);
 
 const LYRIC_STYLE_SHORT_LABELS: Record<MusicVisualLyricStyle, string> = {
   'focus-depth': '三行景深',
@@ -692,6 +704,7 @@ const emit = defineEmits<{
   applyCoverPalette: [];
   generateStoryboard: [];
   disableStoryboard: [];
+  resumeStoryboard: [];
   seekStoryboardSection: [section: MusicStoryboardSection];
   cycleStoryboardTransition: [sectionId: string];
   requestAudioPick: [];
@@ -719,9 +732,7 @@ const canEnableSmartCover = computed<boolean>(() => props.hasAudioTrack && props
 const storyboardSectionRows = computed(() =>
   props.storyboard.sections.map((section) => {
     const meta = MUSIC_SECTION_KIND_META[section.kind];
-    const shaderLabel = section.scenePatch.shaderId
-      ? (SHADER_LABEL_MAP.get(section.scenePatch.shaderId) ?? '延续场景')
-      : '延续场景';
+    const shaderLabel = formatStoryboardSectionBackground(section);
     const lyricLabel = section.scenePatch.lyricStyle ? LYRIC_STYLE_SHORT_LABELS[section.scenePatch.lyricStyle] : '';
     return {
       section,

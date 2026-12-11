@@ -1,6 +1,10 @@
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import type {
+  MusicStoryboardMode,
+  AgentMusicStoryboardContext,
   AgentClientMessage,
+  AppendMusicDirectorMessageInput,
+  MusicDirectorMessage,
   AgentMusicAudioContext,
   AudioTrimRange,
   LyricLine,
@@ -11,6 +15,8 @@ import type {
   MusicProjectImageAssetSummary,
   MusicStoryboardSection,
   MusicTransitionStyle,
+  MusicVisualAudioMeta,
+  MusicVisualStoryboard,
   MusicVisualCoverAsset,
   MusicVisualProject,
   MusicVisualScene,
@@ -207,9 +213,49 @@ export interface StudioPlaybackInputs {
 }
 
 /**
+ * 本轮独立分镜的视觉约束及阶段回传。
+ */
+export interface StudioStoryboardOptions {
+  /**
+   * 明确指定的模式，自动选择时省略。
+   */
+  mode?: MusicStoryboardMode;
+
+  /**
+   * 用户原始指令，便于保留原图及提取整曲美学要求。
+   */
+  prompt?: string;
+
+  /**
+   * 本轮明确要求使用的项目图片编号。
+   */
+  requiredImageAssetId?: string;
+
+  /**
+   * 分析、编排或编译阶段变化时通知界面。
+   */
+  onStatus?: (message: string) => void;
+}
+
+/**
  * 管理封面解码、智能择位与分镜生成。通过序号丢弃已过期的异步结果。
  */
 export interface StudioCoverStoryboardInputs {
+  /**
+   * 当前项目允许用作分镜引用的受控图片。
+   */
+  projectImageAssets: ShallowRef<MusicProjectImageAssetSummary[]>;
+
+  /**
+   * 在发布或恢复分镜前确认引用的本地图片可以被舞台解码。
+   */
+  syncBackgroundImageCache: (projectId: string, assetId: string) => Promise<HTMLImageElement | null>;
+
+  /**
+   * 按场景背景资产读取已解码的原图，用于生成项目缩略图。
+   */
+  getBackgroundImageForScene: (scene: MusicVisualScene) => HTMLImageElement | null;
+
   /**
    * 当前场景规范化后的封面配置，与播放预览共用。
    */
@@ -337,6 +383,58 @@ export interface StudioCoverStoryboardInputs {
  */
 export interface StudioDirectorInputs {
   /**
+   * 当前项目在途的音频读取与分析完成信号。
+   */
+  getPendingAudioReady?: () => Promise<void> | null;
+
+  /**
+   * 读取播放头所在分镜的实际画面，供导演理解当前预览。
+   */
+  readStoryboardContext?: () => AgentMusicStoryboardContext | undefined;
+
+  /**
+   * 读取当前舞台的音轨草稿，包括尚未防抖落盘的手动参数。
+   */
+  readAudioDraft?: () => MusicVisualAudioMeta | null;
+
+  /**
+   * 事务确认后同步声场、裁剪和播放器。
+   */
+  applyAudioDraft?: (audio: MusicVisualAudioMeta) => void;
+
+  /**
+   * 当前已经分析完成的本地波形。
+   */
+  waveformPeaks?: Readonly<Ref<ArrayLike<number>>>;
+
+  /**
+   * 封面准备接口，提交前只解析图片和构图，不更新舞台。
+   */
+  prepareStudioCover?: (
+    scene: MusicVisualScene,
+    modelId: string | null,
+    allowOnline: boolean,
+    signal?: AbortSignal
+  ) => Promise<{ cover: MusicVisualCoverAsset } | null>;
+
+  /**
+   * 独立生成整曲分镜草稿，作用域与写入由导演回合管理。
+   */
+  prepareStudioStoryboard?: (
+    scene: MusicVisualScene,
+    modelId: string | null,
+    signal?: AbortSignal,
+    options?: StudioStoryboardOptions
+  ) => Promise<MusicVisualStoryboard | null>;
+
+  /**
+   * 一次提交已归并的项目草稿及版本记录，返回数据库生成的版本号。
+   */
+  commitDirectorTurn: (
+    message: AppendMusicDirectorMessageInput,
+    patch: StudioProjectPatch
+  ) => Promise<MusicDirectorMessage>;
+  /**
    * 设置弹窗当前是否打开，关闭后可尝试续发配置模型前的消息。
    */
   isSettingsOpen: Ref<boolean>;
@@ -458,7 +556,7 @@ export interface StudioDirectorInputs {
    * 可选导演请求执行器注入（默认走 UtilityProcess MessagePort，供单元测试拦截模拟模型输出）
    */
   runAgentRequest?: (
-    payload: Extract<AgentClientMessage, { type: 'music-direct' | 'music-repair' }>,
+    payload: Extract<AgentClientMessage, { type: 'music-direct' | 'studio-reflect' }>,
     handlers?: AgentMusicRequestHandlers
   ) => Promise<AgentMusicRequestOutcome>;
 }
@@ -489,4 +587,26 @@ export interface PendingStudioDirectorPrompt {
    * 已完成导入并验证的图片资产编号，续发时直接携带给导演。
    */
   attachedImageAssetIds?: string[];
+}
+
+/**
+ * 宿主侧对本轮指令“是否明确要求使用某张本地图片作背景”的消歧结果
+ */
+export type ExplicitImageBackgroundIntent =
+  | { kind: 'none' }
+  | { kind: 'target'; assetId: string; fileName: string }
+  | { kind: 'ambiguous'; candidates: MusicProjectImageAssetSummary[] };
+
+/**
+ * 用户待确认的背景图列表，按上次显示顺序解释序号。
+ */
+export interface DirectorImageClarification {
+  /**
+   * 澄清消息所属项目。
+   */
+  projectId: string;
+  /**
+   * 气泡实际列出的素材顺序。
+   */
+  candidates: MusicProjectImageAssetSummary[];
 }

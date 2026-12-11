@@ -14,7 +14,10 @@
   "dependencies": {
     "@lucide/vue": "catalog:",
     "@prism-reel/shared": "workspace:*",
+    "markdown-it-ts": "catalog:",
+    "morphdom": "catalog:",
     "pinia": "catalog:",
+    "three": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"
   },
@@ -25,6 +28,7 @@
     "@rstest/adapter-rsbuild": "catalog:",
     "@rstest/core": "catalog:",
     "@types/node": "catalog:",
+    "@types/three": "catalog:",
     "sass": "catalog:",
     "typescript": "catalog:",
     "unplugin-auto-import": "catalog:",

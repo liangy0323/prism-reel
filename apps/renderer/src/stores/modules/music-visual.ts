@@ -395,6 +395,7 @@ export const useMusicVisualStore = defineStore('music-visual', () => {
     createAndOpenProject,
     openProject,
     updateActiveProject,
+    upsertProjectInList,
     deleteProject,
     saveTemplate,
     deleteTemplate,

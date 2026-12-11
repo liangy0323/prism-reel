@@ -335,3 +335,15 @@ describe('主进程 4 级零 Key 智能封面解析服务（music-cover-service�
     assert.equal(wikimediaItem.sourcePageUrl, 'https://commons.wikimedia.org/wiki/File:Chicago_Rain_Night.jpg');
   });
 });
+
+it('显式搜图区分双源连接失败与真实零结果', async () => {
+  const input = { query: 'rainy night' };
+  await assert.rejects(
+    () => searchMusicCover(input, { fetcher: async () => new Response(null, { status: 502 }) }),
+    /开源图库连接失败/
+  );
+  const empty = await searchMusicCover(input, {
+    fetcher: async (url) => Response.json(url.includes('openverse') ? { results: [] } : { query: { pages: {} } }),
+  });
+  assert.deepEqual(empty.candidates, []);
+});

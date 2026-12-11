@@ -220,6 +220,16 @@ export const IPC_CHANNELS = {
   MUSIC_DIRECTOR_APPEND_MESSAGE: 'music:director:append-message',
 
   /**
+   * 在一个事务中写入项目改动与导演版本卡
+   */
+  MUSIC_DIRECTOR_COMMIT_TURN: 'music:director:commit-turn',
+
+  /**
+   * 回写导演消息中独立异步动作的最终结果
+   */
+  MUSIC_DIRECTOR_UPDATE_MESSAGE_TRACE: 'music:director:update-message-trace',
+
+  /**
    * 清空指定音乐视效项目的 AI 导演对话记录
    */
   MUSIC_DIRECTOR_CLEAR_MESSAGES: 'music:director:clear-messages',

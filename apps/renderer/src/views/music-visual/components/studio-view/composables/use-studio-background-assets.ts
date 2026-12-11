@@ -87,6 +87,16 @@ export const useStudioBackgroundAssets = (deps: UseStudioBackgroundAssetsDeps) =
   };
 
   /**
+   * 活跃分镜涉及的全部镜头在播放期间常驻，避免导入新图后把中间段落淘汰。
+   */
+  const getActiveStoryboardCacheKeys = (): string[] => {
+    const projectId = deps.activeProject.value?.id;
+    const storyboard = deps.liveScene.value.storyboard;
+    if (!projectId || !storyboard?.enabled) return [];
+    return (storyboard.imageAssets ?? []).map(({ assetId }) => buildBackgroundAssetCacheKey(projectId, assetId));
+  };
+
+  /**
    * 向非响应式 LRU 缓存写入位图，超出容量时优先淘汰最久未用的非活跃图片
    */
   const putDecodedImage = (key: string, image: HTMLImageElement): void => {
@@ -99,12 +109,12 @@ export const useStudioBackgroundAssets = (deps: UseStudioBackgroundAssetsDeps) =
       return;
     }
 
-    const activeKey = getActiveSceneCacheKey();
+    const activeKeys = new Set([getActiveSceneCacheKey(), ...getActiveStoryboardCacheKeys()]);
     for (const candidateKey of state.decodedImages.keys()) {
       if (state.decodedImages.size <= MAX_DECODED_IMAGE_CACHE_SIZE) {
         break;
       }
-      if (candidateKey === key || candidateKey === activeKey || state.memoryMeta.has(candidateKey)) {
+      if (candidateKey === key || activeKeys.has(candidateKey) || state.memoryMeta.has(candidateKey)) {
         continue;
       }
       state.decodedImages.delete(candidateKey);
@@ -170,7 +180,7 @@ export const useStudioBackgroundAssets = (deps: UseStudioBackgroundAssetsDeps) =
     const existing = state.decodedImages.get(cacheKey);
     if (existing) {
       putDecodedImage(cacheKey, existing);
-      if (getActiveSceneCacheKey() === cacheKey) {
+      if (getActiveSceneCacheKey() === cacheKey || getActiveStoryboardCacheKeys().includes(cacheKey)) {
         deps.requestStaticRedraw();
       }
       return existing;
@@ -209,7 +219,7 @@ export const useStudioBackgroundAssets = (deps: UseStudioBackgroundAssetsDeps) =
           ...(payload.attribution ? { attribution: { ...payload.attribution } } : {}),
         });
 
-        if (getActiveSceneCacheKey() === cacheKey) {
+        if (getActiveSceneCacheKey() === cacheKey || getActiveStoryboardCacheKeys().includes(cacheKey)) {
           deps.requestStaticRedraw();
         }
         return decoded;
@@ -228,7 +238,7 @@ export const useStudioBackgroundAssets = (deps: UseStudioBackgroundAssetsDeps) =
   };
 
   /**
-   * 打开或切换项目时，加载该项目的磁盘可用图片资产列表，并仅在当前场景引用图片背景时预解码对应图片
+   * 打开或切换项目时，加载可用素材列表及当前舞台和分镜引用的位图。
    */
   const hydrateBackgroundAssetsForProject = async (project: MusicVisualProject): Promise<void> => {
     const seq = ++state.listSeq;
@@ -256,9 +266,15 @@ export const useStudioBackgroundAssets = (deps: UseStudioBackgroundAssetsDeps) =
       projectImageAssets.value = memEntries;
     }
 
-    if (project.scene.shaderId === 'image-backdrop' && project.scene.backgroundImage?.assetId) {
-      await syncBackgroundImageCache(project.id, project.scene.backgroundImage.assetId);
+    const assets = new Set(
+      (project.scene.storyboard?.enabled ? (project.scene.storyboard.imageAssets ?? []) : []).map(
+        (image) => image.assetId
+      )
+    );
+    if (project.scene.backgroundImage && project.scene.shaderId === 'image-backdrop') {
+      assets.add(project.scene.backgroundImage.assetId);
     }
+    await Promise.all([...assets].map((assetId) => syncBackgroundImageCache(project.id, assetId)));
   };
 
   /**

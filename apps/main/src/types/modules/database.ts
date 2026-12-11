@@ -230,6 +230,11 @@ export interface MusicDirectorMessageRow {
   scene_snapshot_json: string;
 
   /**
+   * 当前导演消息的宿主动作执行轨迹
+   */
+  action_trace_json: string;
+
+  /**
    * 着色器状态标记
    */
   shader_status: string;

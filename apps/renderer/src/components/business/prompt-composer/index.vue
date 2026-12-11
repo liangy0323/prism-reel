@@ -710,7 +710,7 @@ const handleTextareaKeydown = (event: KeyboardEvent): void => {
   }
 
   event.preventDefault();
-  void handleSubmit();
+  if (!event.repeat) void handleSubmit();
 };
 
 watch(isModelRequiredDialogOpen, (open) => {

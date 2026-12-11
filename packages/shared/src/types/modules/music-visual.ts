@@ -1,4 +1,5 @@
-import type { AspectRatio, ThemePalette } from './scene';
+import type { DirectorActionTraceItem } from './director';
+import type { AspectRatio, Custom3DCameraPatch, Custom3DSceneSpec, ThemePalette } from './scene';
 
 /**
  * 音乐视效背景着色器标识
@@ -19,6 +20,7 @@ import type { AspectRatio, ThemePalette } from './scene';
  * AI 自定义与图片背景着色器：
  * - `image-backdrop`：内置参数化本地图片背景（支持构图裁切、焦点、压暗、柔焦、呼吸推拉与鼓点推近）
  * - `custom`：由 AI 视觉导演生成的自定义 GLSL 300 es 片段着色器
+ * - `custom-3d`：由宿主编译和绘制的声明式 3D 舞台
  */
 export type MusicVisualShaderId =
   | 'prism-aurora'
@@ -35,7 +37,8 @@ export type MusicVisualShaderId =
   | 'sonic-terrain'
   | 'spectrum-matrix'
   | 'image-backdrop'
-  | 'custom';
+  | 'custom'
+  | 'custom-3d';
 
 /**
  * 内置图片背景填充裁切模式
@@ -459,6 +462,11 @@ export interface MusicAudioFxPresetMeta {
  */
 export interface MusicVisualAudioMeta {
   /**
+   * 导入时分配的音源编号。同一文件路径重新导入后也能与旧版本区分。
+   */
+  sourceId?: string;
+
+  /**
    * 原始音频文件名
    */
   fileName: string;
@@ -616,7 +624,14 @@ export type MusicCoverStyle = 'floating-card' | 'vinyl-sleeve' | 'corner-badge';
 /**
  * 智能封面在画幅中的语义锚点区域
  */
-export type MusicCoverAnchor = 'top-left' | 'top-right' | 'center-top' | 'center-left' | 'bottom-left';
+export type MusicCoverAnchor =
+  | 'top-left'
+  | 'top-right'
+  | 'center-top'
+  | 'center-left'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'center';
 
 /**
  * 智能封面定位方式（AI 构图自动择位 / 用户手动微调）
@@ -935,9 +950,24 @@ export interface DetectedAudioSection {
  */
 export interface MusicStoryboardSectionPatch {
   /**
-   * 本段切换使用的内置 WebGL2 电影级着色器（省略时沿用项目底色场景）
+   * 本段使用的背景着色器，省略时沿用基准画面。
    */
-  shaderId?: Exclude<MusicVisualShaderId, 'custom'>;
+  shaderId?: MusicVisualShaderId;
+
+  /**
+   * 本段原图镜头的资产选择与运镜参数，未指定的参数继承基准。
+   */
+  backgroundImagePatch?: MusicBackgroundImagePatch;
+
+  /**
+   * 本段从整曲源码池选用的着色器，缺失时使用安全基准。
+   */
+  customShaderKey?: string;
+
+  /**
+   * 本段 3D 镜头与灯光增量，模型几何沿用全曲场景。
+   */
+  camera3dPatch?: Custom3DCameraPatch;
 
   /**
    * 本段情绪色板微调
@@ -986,9 +1016,34 @@ export interface MusicStoryboardSection {
 }
 
 /**
+ * 原图运镜、曲目专属 GLSL、曲目专属 3D 舞台与离线预设混剪。
+ */
+export type MusicStoryboardMode = 'image-cinema' | 'song-custom' | 'song-custom-3d' | 'preset-mix';
+
+/**
  * 项目级整曲多段视觉分镜剧本（默认关闭，用户点击「一键生成整曲分镜」后激活）
  */
 export interface MusicVisualStoryboard {
+  /**
+   * 整曲视觉模式，旧版本省略时保留原分镜语义。
+   */
+  mode?: MusicStoryboardMode;
+
+  /**
+   * 当前曲目已通过编译校验的最多两份 GLSL 源码。
+   */
+  customShaders?: Record<string, string>;
+
+  /**
+   * 从非 3D 基准发起整曲 3D 创作时，全曲复用这一份舞台模型。
+   */
+  custom3dScene?: Custom3DSceneSpec;
+
+  /**
+   * 分镜引用的其他受控图片及其尺寸、来源等元数据，供预览与导出共同求值。
+   */
+  imageAssets?: MusicVisualBackgroundImage[];
+
   /**
    * 是否启用整曲多段分镜播放与导出
    */
@@ -1033,6 +1088,16 @@ export interface MusicVisualScene {
    * 当 shaderId 为 custom 时保存的 GLSL 300 es 片段着色器源码
    */
   customFragmentShader?: string;
+
+  /**
+   * 由宿主校验的声明式 3D 舞台。
+   */
+  custom3dScene?: Custom3DSceneSpec;
+
+  /**
+   * 时间轴求值产生的当前段 3D 镜头覆盖，持久化使用段落内的原始参数。
+   */
+  camera3dPatch?: Custom3DCameraPatch;
 
   /**
    * 场景五色色板
@@ -1455,6 +1520,11 @@ export interface ResolvedMusicLyricsResult {
  */
 export interface MusicDirectorScenePatch {
   /**
+   * 本轮指令明确指定的舞台画幅。
+   */
+  aspectRatio?: MusicVisualScene['aspectRatio'];
+
+  /**
    * 本轮版本的简短中文命名（如「暮紫雨夜 · 强律动黑胶」）
    */
   summary?: string;
@@ -1468,6 +1538,11 @@ export interface MusicDirectorScenePatch {
    * 当 `shaderId === 'custom'` 时生成的完整 GLSL 300 es 片段着色器源码
    */
   customFragmentShader?: string;
+
+  /**
+   * 由宿主校验的声明式 3D 舞台。
+   */
+  custom3dScene?: Custom3DSceneSpec;
 
   /**
    * 当使用或调整本地图片背景时的增量参数补丁
@@ -1498,6 +1573,25 @@ export interface MusicDirectorScenePatch {
    * 单语歌词排版模式
    */
   lyricStyle?: MusicVisualLyricStyle;
+  /**
+   * 全局歌词字号倍率。
+   */
+  lyricScale?: number;
+
+  /**
+   * 歌词时间轴偏移秒数。
+   */
+  lyricOffsetSec?: number;
+
+  /**
+   * 频道水印文本，空串表示清除。
+   */
+  channelWatermark?: string;
+
+  /**
+   * 后期预设与显式覆写的效果参数。
+   */
+  postFx?: Partial<MusicPostFxConfig>;
 }
 
 /**
@@ -1509,6 +1603,7 @@ export interface MusicDirectorScenePatch {
  * - `custom-ok`：AI 自定义 GLSL 首次编译通过
  * - `custom-repaired`：AI 自定义 GLSL 经静默自动修复后编译通过
  * - `custom-fallback`：自定义 GLSL 多次修复失败，已安全保留上一可用画面
+ * - `custom-3d-ok` / `custom-3d-repaired` / `custom-3d-fallback`：3D 舞台首次通过、修复后通过或保留原画面
  */
 export type MusicDirectorShaderStatus =
   | 'none'
@@ -1516,12 +1611,43 @@ export type MusicDirectorShaderStatus =
   | 'image-backdrop'
   | 'custom-ok'
   | 'custom-repaired'
-  | 'custom-fallback';
+  | 'custom-fallback'
+  | 'custom-3d-ok'
+  | 'custom-3d-repaired'
+  | 'custom-3d-fallback';
+
+/**
+ * 版本卡恢复声场与裁剪所需的轻量状态，数据来自同一事务实际写入的音轨。
+ */
+export interface MusicDirectorAudioSnapshot {
+  /**
+   * 当前音源的稳定标识，用于阻止跨音源恢复播放参数。
+   */
+  audioSourceKey: string;
+
+  /**
+   * 已保存的声场控制字段。
+   */
+  audioFx: Pick<
+    MusicVisualAudioMeta,
+    'enable8D' | 'panSpeedHz' | 'reverbMix' | 'fxPreset' | 'fxIntensity' | 'playbackRate'
+  >;
+
+  /**
+   * 相对于该音源原始时长的裁剪与淡入淡出区间。
+   */
+  trim: AudioTrimRange;
+}
 
 /**
  * 持久化在本地 SQLite 的单条音乐视效 AI 导演对话与场景版本记录
  */
 export interface MusicDirectorMessage {
+  /**
+   * 宿主记录的操作结果，旧版本消息加载时为空数组
+   */
+  actionTrace?: DirectorActionTraceItem[];
+
   /**
    * 消息唯一 UUID
    */
@@ -1563,6 +1689,11 @@ export interface MusicDirectorMessage {
   sceneSnapshot: MusicVisualScene | null;
 
   /**
+   * 可选音轨快照。旧版本记录和无音轨作品省略。
+   */
+  audioSnapshot?: MusicDirectorAudioSnapshot;
+
+  /**
    * 着色器编译与自愈状态标记
    */
   shaderStatus: MusicDirectorShaderStatus;
@@ -1582,6 +1713,11 @@ export interface MusicDirectorMessage {
  * 写入本地 SQLite 的 AI 导演消息入参
  */
 export interface AppendMusicDirectorMessageInput {
+  /**
+   * 与消息一起保存的真实操作结果
+   */
+  actionTrace?: DirectorActionTraceItem[];
+
   /**
    * 所属项目 ID
    */
@@ -1626,4 +1762,59 @@ export interface AppendMusicDirectorMessageInput {
    * 可选模型展示名
    */
   modelName?: string;
+}
+
+/**
+ * 在同一个 SQLite 事务内写入导演消息和可选的项目改动，项目归属取自消息
+ */
+export interface CommitMusicDirectorTurnInput {
+  /**
+   * 宿主已完成校验的导演回复
+   */
+  message: AppendMusicDirectorMessageInput;
+
+  /**
+   * 实际产生变更的工作台草稿，纯对话或单独搜图时省略
+   */
+  patch?: Omit<UpdateMusicProjectInput, 'id'>;
+}
+
+/**
+ * 事务提交成功后的项目及导演消息，用于同时同步舞台和版本卡
+ */
+export interface MusicDirectorTurnResult {
+  /**
+   * 经过持久化规则规范化的项目
+   */
+  project: MusicVisualProject;
+
+  /**
+   * 包含已提交快照与轨迹的导演消息
+   */
+  message: MusicDirectorMessage;
+}
+
+/**
+ * 事务外的异步动作完成后，按项目和消息更新轨迹及事实结论
+ */
+export interface UpdateMusicDirectorMessageTraceInput {
+  /**
+   * 本轮开始时绑定的项目
+   */
+  projectId: string;
+
+  /**
+   * 待补充结果的导演消息
+   */
+  messageId: string;
+
+  /**
+   * 包含异步动作结果的完整轨迹
+   */
+  actionTrace: DirectorActionTraceItem[];
+
+  /**
+   * 可选的最终回复，省略时保留原文
+   */
+  content?: string;
 }

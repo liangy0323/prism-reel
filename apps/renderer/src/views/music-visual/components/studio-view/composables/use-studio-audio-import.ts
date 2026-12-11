@@ -61,12 +61,49 @@ export const useStudioAudioImport = (deps: UseStudioAudioImportDeps) => {
   const getActiveProjectId = (): string | null => deps.activeProject.value?.id ?? null;
   const audioGuard = createScopedRequestGuard(getActiveProjectId);
   const lyricGuard = createScopedRequestGuard(getActiveProjectId);
+  let pendingAudio: { projectId: string; ready: Promise<void>; settle: () => void } | null = null;
+
+  /**
+   * 跟踪读取、分析和保存的完整过程；音源被替换时唤醒等待者，以便跟随当前请求。
+   */
+  const trackAudioWork = (projectId: string | null, work: () => Promise<void>): Promise<void> => {
+    pendingAudio?.settle();
+    if (!projectId) return work();
+
+    let settle = () => {};
+    const ready = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const request = { projectId, ready, settle };
+    pendingAudio = request;
+    void work()
+      .catch(() => {
+        if (pendingAudio === request && getActiveProjectId() === projectId) {
+          deps.isAnalyzingAudio.value = false;
+          deps.audioAnalysisError.value = '保存音频失败，请重新选择音频。';
+        }
+      })
+      .finally(() => {
+        if (pendingAudio === request) pendingAudio = null;
+        settle();
+      });
+    return ready;
+  };
+
+  /**
+   * 仅返回当前项目的音频就绪屏障，避免新项目等待旧项目的磁盘读取。
+   */
+  const getPendingAudioReady = (): Promise<void> | null =>
+    pendingAudio?.projectId === getActiveProjectId() ? pendingAudio.ready : null;
+
   const readBytes = deps.readFileArrayBuffer ?? ((file: File) => file.arrayBuffer());
 
   /**
    * 立即作废所有在途音频与歌词异步请求（项目切换或卸载时调用）
    */
   const invalidateAllAudioWork = (): void => {
+    pendingAudio?.settle();
+    pendingAudio = null;
     audioGuard.invalidateAll();
     lyricGuard.invalidateAll();
     deps.isAnalyzingAudio.value = false;
@@ -448,8 +485,10 @@ export const useStudioAudioImport = (deps: UseStudioAudioImportDeps) => {
   };
 
   return {
-    importAudioFileToStudio,
-    hydrateAudioForProject,
+    importAudioFileToStudio: (file: File) => trackAudioWork(getActiveProjectId(), () => importAudioFileToStudio(file)),
+    hydrateAudioForProject: (project: MusicVisualProject) =>
+      trackAudioWork(project.id, () => hydrateAudioForProject(project)),
+    getPendingAudioReady,
     runAutoResolveLyrics,
     invalidateAllAudioWork,
   };

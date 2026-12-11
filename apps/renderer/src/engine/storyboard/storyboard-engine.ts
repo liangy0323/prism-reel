@@ -28,11 +28,18 @@ export const resolveStoryboardConfig = (raw?: Partial<MusicVisualStoryboard> | n
   return {
     enabled: raw.enabled === true && raw.sections.length > 0,
     ...(raw.summary ? { summary: raw.summary } : {}),
+    ...(raw.mode ? { mode: raw.mode } : {}),
+    ...(raw.customShaders ? { customShaders: { ...raw.customShaders } } : {}),
+    ...(raw.custom3dScene ? { custom3dScene: raw.custom3dScene } : {}),
+    ...(raw.imageAssets ? { imageAssets: raw.imageAssets.map((image) => ({ ...image })) } : {}),
     advisor: raw.advisor === 'ai-director' ? 'ai-director' : 'energy-director',
     sections: raw.sections.map((section) => ({
       ...section,
       scenePatch: {
         ...section.scenePatch,
+        ...(section.scenePatch.backgroundImagePatch
+          ? { backgroundImagePatch: { ...section.scenePatch.backgroundImagePatch } }
+          : {}),
         ...(section.scenePatch.palette ? { palette: { ...section.scenePatch.palette } } : {}),
       },
     })),
@@ -47,10 +54,24 @@ export const resolveStoryboardConfig = (raw?: Partial<MusicVisualStoryboard> | n
  */
 export const applySectionPatchToScene = (
   baseScene: MusicVisualScene,
-  patch: MusicStoryboardSectionPatch
+  patch: MusicStoryboardSectionPatch,
+  storyboard = baseScene.storyboard
 ): MusicVisualScene => {
-  const nextShaderId: MusicVisualShaderId = patch.shaderId ?? baseScene.shaderId;
-  const switchedAwayFromCustom = patch.shaderId !== undefined && baseScene.shaderId === 'custom';
+  const baseImage = baseScene.backgroundImage;
+  const camera = patch.backgroundImagePatch;
+  const image = storyboard?.imageAssets?.find((item) => item.assetId === camera?.assetId) ?? baseImage;
+  const keepImage = storyboard?.mode === 'image-cinema' && Boolean(image);
+  const customSource =
+    (patch.customShaderKey && storyboard?.customShaders?.[patch.customShaderKey]) ||
+    (baseScene.shaderId === 'custom' ? baseScene.customFragmentShader : undefined);
+  const requestedShader: MusicVisualShaderId = keepImage ? 'image-backdrop' : (patch.shaderId ?? baseScene.shaderId);
+  const threeScene = storyboard?.custom3dScene ?? baseScene.custom3dScene;
+  const nextShaderId =
+    (requestedShader === 'custom' && !customSource) ||
+    (requestedShader === 'image-backdrop' && !image) ||
+    (requestedShader === 'custom-3d' && !threeScene)
+      ? 'prism-aurora'
+      : requestedShader;
   const nextPostFx = patch.postFxPreset
     ? createPostFxForPreset(patch.postFxPreset)
     : resolvePostFxConfig(baseScene.postFx);
@@ -69,8 +90,20 @@ export const applySectionPatchToScene = (
     postFx: nextPostFx,
   };
 
-  if (switchedAwayFromCustom) {
+  if (nextShaderId === 'custom' && customSource) {
+    merged.customFragmentShader = customSource;
+  } else {
     delete merged.customFragmentShader;
+  }
+  if (nextShaderId === 'custom-3d' && threeScene) {
+    merged.custom3dScene = threeScene;
+    merged.camera3dPatch = patch.camera3dPatch;
+  } else {
+    delete merged.custom3dScene;
+    delete merged.camera3dPatch;
+  }
+  if (nextShaderId === 'image-backdrop' && image) {
+    merged.backgroundImage = { ...image, ...camera, assetId: image.assetId };
   }
 
   return merged;
@@ -86,8 +119,13 @@ export const buildRuleBasedStoryboard = (
   baseScene: MusicVisualScene,
   detectedSections: readonly DetectedAudioSection[]
 ): MusicVisualStoryboard => {
+  const keepImage = baseScene.shaderId === 'image-backdrop' && Boolean(baseScene.backgroundImage);
+  const keepCustom = baseScene.shaderId === 'custom' && Boolean(baseScene.customFragmentShader);
+  const keepThree = baseScene.shaderId === 'custom-3d' && Boolean(baseScene.custom3dScene);
   const baseBuiltin: BuiltinMusicShaderId =
-    baseScene.shaderId === 'custom' || baseScene.shaderId === 'image-backdrop' ? 'prism-aurora' : baseScene.shaderId;
+    baseScene.shaderId === 'custom' || baseScene.shaderId === 'custom-3d' || baseScene.shaderId === 'image-backdrop'
+      ? 'prism-aurora'
+      : baseScene.shaderId;
   const pickPalette = (shaderId: BuiltinMusicShaderId): Partial<ThemePalette> => {
     const matched = INSPIRATION_PALETTE_MAP.get(shaderId);
     return matched ? { ...matched } : { ...baseScene.palette };
@@ -194,6 +232,33 @@ export const buildRuleBasedStoryboard = (
         break;
     }
 
+    if (keepImage || keepCustom || keepThree) {
+      patch.shaderId = keepImage ? 'image-backdrop' : keepThree ? 'custom-3d' : 'custom';
+      delete patch.palette;
+    }
+    if (keepImage) {
+      const quiet = seg.kind === 'intro' || seg.kind === 'outro';
+      const chorus = seg.kind === 'chorus';
+      patch.backgroundImagePatch = {
+        fitMode: quiet ? 'contain' : 'cover',
+        zoom: quiet ? 1.02 : chorus ? 1.25 : 1.12,
+        dim: quiet ? 0.32 : 0.22,
+        blur: quiet ? 0.24 : 0,
+        drift: quiet ? 0.18 : 0.36,
+        beatZoom: chorus ? 0.55 : 0.14,
+        panParallax: quiet ? 0.08 : 0.18,
+      };
+    }
+
+    if (keepThree) {
+      patch.foregroundMode = baseScene.foregroundMode;
+      const chorus = seg.kind === 'chorus';
+      patch.camera3dPatch = {
+        motion: { orbitSpeed: chorus ? 0.17 : 0.07, beatZoom: chorus ? 0.15 : 0.04 },
+        lightIntensity: chorus ? 1.2 : 0.9,
+      };
+    }
+
     return {
       id: seg.id,
       kind: seg.kind,
@@ -211,6 +276,7 @@ export const buildRuleBasedStoryboard = (
     enabled: sections.length > 0,
     summary: `已依据能量曲线与鼓点自动编排 ${sections.length} 段整曲 MV 分镜，副歌 Drop 自动触发强拍闪切与杂志大字爆发`,
     advisor: 'energy-director',
+    mode: keepImage ? 'image-cinema' : keepThree ? 'song-custom-3d' : keepCustom ? 'song-custom' : 'preset-mix',
     sections,
   };
 };

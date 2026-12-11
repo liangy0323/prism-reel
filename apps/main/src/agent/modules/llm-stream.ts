@@ -1,6 +1,6 @@
 import type { ResolvedModelCredentials } from '@/types';
 
-import type { LlmChatMessage } from './director-prompt';
+import type { LlmChatMessage } from '@/types';
 
 /**
  * 流式模型调用错误码，便于渲染端识别鉴权失败与网络超时

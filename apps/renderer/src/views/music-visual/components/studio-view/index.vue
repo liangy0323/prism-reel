@@ -73,11 +73,13 @@
         :is-analyzing-audio="isAnalyzingAudio"
         :has-audio-error="Boolean(audioAnalysisError)"
         :messages="directorMessages"
+        :pending-storyboard-ids="pendingStoryboardIds"
+        @apply-pending-storyboard="handleApplyPendingStoryboard"
         :image-suggestions="messageImageSuggestions"
         :applying-suggestion-id="applyingSuggestionId"
         :active-version-id="activeVersionId"
         :is-generating="isDirectorGenerating"
-        :streaming-status="directorStreamingStatus"
+        :progress-steps="directorProgressSteps"
         :streaming-reasoning="directorStreamingReasoning"
         :streaming-text="directorStreamingText"
         :director-error="directorErrorMessage"
@@ -418,6 +420,7 @@
         @apply-cover-palette="handleApplyCoverPalette"
         @generate-storyboard="handleGenerateStoryboard"
         @disable-storyboard="handleDisableStoryboard"
+        @resume-storyboard="handleResumeStoryboard"
         @seek-storyboard-section="handleSeekStoryboardSection"
         @cycle-storyboard-transition="handleCycleStoryboardTransition"
         @request-audio-pick="handleTriggerAudioPick"
@@ -524,7 +527,7 @@ const {
   messageImageSuggestions,
   applyingSuggestionId,
   directorStreamingReasoning,
-  directorStreamingStatus,
+  directorProgressSteps,
   directorStreamingText,
   displayTimeSec,
   dockPopoverMeta,
@@ -547,10 +550,13 @@ const {
   handleCommitTitle,
   handleCommitTrim,
   handleCycleStoryboardTransition,
+  pendingStoryboardIds,
+  handleApplyPendingStoryboard,
   handleDirectorSubmit,
   handleApplySuggestedImage,
   handleDisableCover,
   handleDisableStoryboard,
+  handleResumeStoryboard,
   handleEnableSmartCover,
   handleGenerateStoryboard,
   handleLiveTrimChange,

@@ -8,6 +8,9 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { inspectDirectorTurn } from './director-turn.mjs';
+import { inspectDirectorThree } from './director-three.mjs';
+
 /**
  * 故意包含整型与浮点混算错误的 GLSL 300 es 片段源码，用于实机验证编译自检与静默自动修复闭环。
  */
@@ -81,6 +84,121 @@ void main() {
 }`;
 
 /**
+ * 本机冒烟使用的原创三维场景，覆盖木纹、铜质唱臂、黑胶槽纹、强拍灯光和摄影棚反射。
+ */
+const THREE_TURNTABLE_SCENE = {
+  environment: { bgColor: '#17131d', envPreset: 'warm-vinyl', ambientIntensity: 0.72 },
+  camera: { position: [5.0, 4.3, 6.2], lookAt: [0, 0.38, 0], fov: 38, motion: { orbitSpeed: 0.15, beatZoom: 0.14 } },
+  lights: [
+    {
+      type: 'spot',
+      position: [2, 5, 3],
+      color: '#ffe4ad',
+      intensity: 110,
+      angle: 0.8,
+      penumbra: 0.8,
+      castShadow: true,
+      beatPulse: 0.36,
+    },
+    { type: 'point', position: [-3, 2, -2], color: '#8db8ff', intensity: 35 },
+  ],
+  nodes: [
+    {
+      kind: 'plane',
+      id: '地面',
+      geometry: { size: [30, 24, 1] },
+      rotation: [-1.5708, 0, 0],
+      receiveShadow: true,
+      material: { color: '#27212a', roughness: 0.78 },
+    },
+    {
+      kind: 'box',
+      id: '胡桃木机身',
+      position: [0, 0.3, 0],
+      geometry: { size: [4.2, 0.48, 3.2], bevel: 0.1 },
+      material: { color: '#bd8b64', texture: 'walnut-wood', clearcoat: 0.62, roughness: 0.33 },
+      castShadow: true,
+      receiveShadow: true,
+    },
+    {
+      kind: 'cylinder',
+      id: '拉丝铝托盘',
+      position: [-0.48, 0.61, 0],
+      geometry: { radiusTop: 1.26, radiusBottom: 1.26, height: 0.12, radialSegments: 64 },
+      material: { color: '#cfd2db', texture: 'brushed-metal', roughness: 0.28, metalness: 0.85 },
+      castShadow: true,
+    },
+    {
+      kind: 'group',
+      id: '唱片转轴',
+      position: [-0.48, 0.71, 0],
+      animate: { rotateSpeed: [0, 1.7, 0] },
+      children: [
+        {
+          kind: 'cylinder',
+          id: '旋转黑胶',
+          geometry: { radiusTop: 1.19, radiusBottom: 1.19, height: 0.045, radialSegments: 64 },
+          material: { color: '#656478', texture: 'vinyl-grooves', roughness: 0.36, metalness: 0.35, clearcoat: 0.72 },
+        },
+        {
+          kind: 'cylinder',
+          id: '曲名贴纸',
+          position: [0, 0.03, 0],
+          geometry: { radiusTop: 0.35, radiusBottom: 0.35, height: 0.02 },
+          material: { texture: 'album-label', roughness: 0.54 },
+        },
+      ],
+    },
+    {
+      kind: 'cylinder',
+      id: '唱臂底座',
+      position: [1.47, 0.7, -0.82],
+      geometry: { radiusBottom: 0.18, radiusTop: 0.18, height: 0.3 },
+      material: { color: '#d8ba94', metalness: 0.85, roughness: 0.28 },
+      castShadow: true,
+    },
+    {
+      kind: 'tube',
+      id: 'S 型金属唱臂',
+      geometry: {
+        points: [
+          [1.47, 0.87, -0.82],
+          [1.54, 0.85, -0.28],
+          [1.35, 0.82, 0.43],
+          [0.97, 0.79, 0.56],
+          [0.69, 0.75, 0.32],
+        ],
+        radius: 0.05,
+      },
+      material: { color: '#e2c49c', metalness: 0.86, roughness: 0.2, texture: 'brushed-metal' },
+      castShadow: true,
+    },
+    {
+      kind: 'box',
+      id: '唱头',
+      position: [0.7, 0.72, 0.33],
+      geometry: { size: [0.29, 0.12, 0.18], bevel: 0.025 },
+      material: { color: '#d2bb99', metalness: 0.62, roughness: 0.25 },
+      castShadow: true,
+    },
+    {
+      kind: 'sphere',
+      id: '强拍指示灯',
+      position: [1.46, 0.59, 1.18],
+      geometry: { radius: 0.064 },
+      material: { color: '#fd9660', emissive: '#ff6a2a', emissiveIntensity: 1.2 },
+      animate: { audioEmissive: { source: 'beat', amount: 2 } },
+    },
+    {
+      kind: 'particles',
+      id: '空气浮尘',
+      position: [0, 2, 0],
+      geometry: { count: 40, spread: 7, drift: 0.16, size: 0.025, color: '#ffe6b5' },
+    },
+  ],
+};
+
+/**
  * 启动本机 Mock OpenAI 兼容 SSE 服务：
  * 第 1 次请求流式返回含思考链 + 故意语法报错的自定义 GLSL；
  * 第 2 次修复请求校验收到了真实 WebGL2 报错日志，再流式返回合法自定义 GLSL。
@@ -107,6 +225,7 @@ async function startMockLlmServer() {
     req.on('data', (chunk) => chunks.push(chunk));
     req.on('end', () => {
       const rawBody = Buffer.concat(chunks).toString('utf8');
+      const latestInput = JSON.parse(rawBody).messages.at(-1)?.content ?? '';
       const reqIndex = recordedRequests.length;
       recordedRequests.push({
         url: req.url ?? '',
@@ -114,8 +233,163 @@ async function startMockLlmServer() {
         body: rawBody,
       });
 
+      if (latestInput.includes('Windows 原创冒烟')) {
+        const correcting = latestInput.includes('宿主拒绝原因');
+        const actions = [
+          correcting
+            ? { repairIndex: 1, tool: 'update_scene', args: { shaderId: 'custom' } }
+            : { tool: 'update_scene', args: { shaderId: 'velvet-bokeh' } },
+        ];
+        const summary = correcting ? '低频星尘与夜色涟漪' : '午夜迷醉柔光';
+        void sendSseChunks(res, [
+          { content: correcting ? '让散开的暗红星尘回应低频。\n\n' : '使用午夜迷醉柔光。\n\n' },
+          { content: '```director-actions\n' + JSON.stringify({ actions, summary }) + '\n```' },
+          ...(correcting ? [{ content: '\n```glsl\n' + VALID_CUSTOM_GLSL + '\n```' }] : []),
+        ]);
+        return;
+      }
+
+      if (latestInput.includes('能不能3D建模一个唱片机')) {
+        const correcting = latestInput.includes('宿主拒绝原因');
+        const root = correcting
+          ? { kind: 'Turntable', name: '唱片机' }
+          : { kind: 'Turntable', id: '唱片机', geometry: {} };
+        const scene = { ...THREE_TURNTABLE_SCENE, nodes: [{ ...root, children: THREE_TURNTABLE_SCENE.nodes }] };
+        void sendSseChunks(res, [
+          { content: '我会搭建暖光下的胡桃木唱片机。\n\n' },
+          { content: '```scene-3d\n' + JSON.stringify(scene) + '\n```' },
+        ]);
+        return;
+      }
+
+      if (latestInput.includes('Windows 3D 冒烟分镜')) {
+        if (latestInput.includes('离线切分出的情绪段落')) {
+          const ids = [...latestInput.matchAll(/id=([a-z0-9-]+) \| kind=/gi)].map((match) => match[1]);
+          const sections = ids.map((id, index) => ({
+            id,
+            label: index % 2 ? '唱片全景' : '唱针近景',
+            transition: 'crossfade',
+            transitionSec: 0.65,
+            camera3dPatch: {
+              fov: index % 2 ? 48 : 29,
+              position: index % 2 ? [3, 4, 6] : [4, 3, 4],
+              motion: { orbitSpeed: 0.15 },
+              lightIntensity: index % 2 ? 1.2 : 0.85,
+            },
+          }));
+          void sendSseChunks(res, [
+            { content: JSON.stringify({ sections, summary: '同一舞台的唱针特写与唱片机全景' }) },
+          ]);
+        } else {
+          const actions = [{ tool: 'plan_storyboard', args: { action: 'generate', mode: 'song-custom-3d' } }];
+          void sendSseChunks(res, [
+            { content: '我会沿用唱片机，通过镜头切换编排整曲。\n\n' },
+            { content: '```director-actions\n' + JSON.stringify({ actions }) + '\n```' },
+          ]);
+        }
+        return;
+      }
+
+      if (latestInput.includes('Windows 冒烟复合音频动作') && !rawBody.includes('离线切分出的情绪段落')) {
+        const actions = [
+          {
+            tool: 'update_scene',
+            args: {
+              channelWatermark: 'T&M电台',
+              lyricScale: 0.82,
+              lyricOffsetSec: -1.2,
+              postFx: { preset: 'cinema', grain: 0.72 },
+            },
+          },
+          { tool: 'update_audio_fx', args: { preset: 'slowed-reverb', playbackRate: 0.88 } },
+          { tool: 'trim_audio', args: { mode: 'custom', startSec: 2, endSec: 14, enableFade: false } },
+          { tool: 'plan_storyboard', args: { action: 'generate', transitionStyle: 'zoom-cut' } },
+        ];
+        void sendSseChunks(res, [
+          { content: '我会先应用声场、裁剪和画面设置，再编排分镜。\n\n' },
+          { content: '```director-actions\n' + JSON.stringify({ summary: '慢放电影剪辑', actions }) + '\n```' },
+        ]);
+        return;
+      }
+
+      if (latestInput.includes('保留这张原图，改 9:16，再帮我找几张雨夜图')) {
+        const isReflection = rawBody.includes('宿主拒绝原因');
+        const required = /必须使用的背景编号：(img-[a-z0-9-]+)/i.exec(rawBody)?.[1];
+        const actions = isReflection
+          ? [
+              {
+                repairIndex: 2,
+                tool: 'update_scene',
+                args: {
+                  shaderId: 'image-backdrop',
+                  aspectRatio: '9:16',
+                  backgroundImage: { assetId: required, focalY: 0.37, dim: 0.5 },
+                },
+              },
+            ]
+          : [
+              { tool: 'update_scene', args: { shaderId: 'ink-landscape', aspectRatio: '9:16' } },
+              { tool: 'update_scene', args: { shaderId: 'neon-stage' } },
+              { tool: 'search_images', args: { query: 'rainy neon city night' } },
+            ];
+        void sendSseChunks(res, [
+          { content: '我会保留**原图**，将画幅调整为竖屏。\n\n' },
+          { content: '```director-actions\n' + JSON.stringify({ summary: '原图竖屏', actions }) + '\n```' },
+        ]);
+        return;
+      }
+
+      if (latestInput.includes('Windows 冒烟起始页音频等待')) {
+        const hasAudio = latestInput.includes('【当前曲目上下文】曲名：') && !latestInput.includes('尚未导入本地音频');
+        void sendSseChunks(res, [
+          { content: hasAudio ? '音频已就绪，我会处理声场和裁剪。\n\n' : '未读到真实音轨。\n\n' },
+          {
+            content:
+              '```director-actions\n' +
+              JSON.stringify({
+                actions: [
+                  { tool: 'update_audio_fx', args: { preset: '8d-orbit' } },
+                  { tool: 'trim_audio', args: { mode: 'custom', startSec: 1, endSec: 10, enableFade: false } },
+                ],
+              }) +
+              '\n```',
+          },
+        ]);
+        return;
+      }
+
+      if (latestInput.includes('Windows 冒烟保留原图分镜') && !rawBody.includes('离线切分出的情绪段落')) {
+        void sendSseChunks(res, [
+          { content: '我会继续以原图编排镜头。\n\n' },
+          {
+            content:
+              '```director-actions\n' +
+              JSON.stringify({
+                actions: [
+                  {
+                    tool: 'plan_storyboard',
+                    args: { action: 'generate', mode: 'image-cinema', transitionStyle: 'beat-flash' },
+                  },
+                ],
+              }) +
+              '\n```',
+          },
+        ]);
+        return;
+      }
+
+      if (latestInput.includes('Windows 冒烟当前分镜背景')) {
+        const knowsBackground = rawBody.includes('整曲分镜正在接管画面') && rawBody.includes('画面正显示');
+        void sendSseChunks(res, [
+          { content: knowsBackground ? '我看到了当前段落正在显示原图。' : '缺少当前分镜画面。' },
+        ]);
+        return;
+      }
+
       if (rawBody.includes('离线切分出的情绪段落')) {
-        const idMatches = [...rawBody.matchAll(/id=([a-z0-9-]+)/gi)].map((m) => m[1]);
+        const idMatches = [...rawBody.matchAll(/id=([a-z0-9-]+) \| kind=/gi)].map((m) => m[1]);
+        const custom = rawBody.includes('【分镜模式】song-custom');
+        const image = rawBody.includes('【分镜模式】image-cinema');
         const secIds = idMatches.length >= 2 ? idMatches : ['section-1', 'section-2', 'section-3'];
         const templates = [
           {
@@ -157,13 +431,24 @@ async function startMockLlmServer() {
         ];
         void sendSseChunks(res, [
           {
-            content: JSON.stringify({
-              summary: '暗夜深海前奏 → 全息声浪副歌强拍闪切 → 流体极光余韵收束',
-              sections: secIds.map((id, idx) => ({
-                id,
-                ...templates[idx % templates.length],
-              })),
-            }),
+            content:
+              JSON.stringify({
+                summary: '暗夜深海前奏 → 全息声浪副歌强拍闪切 → 流体极光余韵收束',
+                sections: secIds.map((id, idx) => ({
+                  id,
+                  ...templates[idx % templates.length],
+                  ...(custom ? { customShaderKey: idx % 2 ? 'chorus' : 'main' } : {}),
+                  ...(image
+                    ? {
+                        shaderId: 'cosmic-nebula',
+                        backgroundImagePatch: { assetId: 'invalid-model-asset', zoom: idx % 2 ? 1.3 : 1.07 },
+                      }
+                    : {}),
+                })),
+              }) +
+              (custom
+                ? '\n```glsl:main\n' + VALID_CUSTOM_GLSL + '\n```\n```glsl:chorus\n' + BROKEN_CUSTOM_GLSL + '\n```'
+                : ''),
           },
         ]);
         return;
@@ -212,13 +497,18 @@ async function startMockLlmServer() {
         return;
       }
 
+      const fixedShader = latestInput.includes('暗夜深海前奏')
+        ? VALID_CUSTOM_GLSL.replace('0.85 + uHigh * 0.9', '1.15 + uHigh * 0.9')
+        : VALID_CUSTOM_GLSL;
       void sendSseChunks(res, [
         { content: '已修正整型与浮点类型混算问题并重构星尘光照衰减。\n\n' },
-        { content: '```glsl\n' + VALID_CUSTOM_GLSL + '\n```' },
+        { content: '```glsl\n' + fixedShader + '\n```' },
       ]);
     });
   });
 
+  // 定向用例的公网 HTTPS 请求走本机拒绝代理，模型流仍可直接走回环地址。
+  server.on('connect', (_request, socket) => socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'));
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -848,7 +1138,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
     throw new Error('真实 WAV 时长、15s 波形裁剪或同名 .lrc 自动歌词未正确持久化。');
   }
 
-  // T4 实机验证：BYOK 零打扰拦截 → 配置本机 Mock DeepSeek 自动续发 → UtilityProcess 流式 SSE → 自定义 GLSL 编译报错静默自愈 → SQLite v3 落盘与一键版本回滚。
+  // T4 实机验证：本机模拟模型自动续发，真实编译修复后在 SQLite 中保存场景并恢复版本。
   document.querySelector('.director-panel__head')?.click();
   const composerTextarea = document.querySelector('.director-panel__composer .prompt-composer__textarea');
   const composerSubmitBtn = document.querySelector('.director-panel__composer .prompt-composer__action--submit');
@@ -921,7 +1211,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
     persistedDirectorMessages[1].sceneSnapshot?.shaderId !== 'custom' ||
     !persistedDirectorMessages[1].sceneSnapshot?.customFragmentShader?.startsWith('#version 300 es')
   ) {
-    throw new Error(`SQLite v3 导演对话或自定义 GLSL 快照持久化异常：${JSON.stringify(persistedDirectorMessages)}`);
+    throw new Error(`SQLite 导演对话或自定义 GLSL 快照持久化异常：${JSON.stringify(persistedDirectorMessages)}`);
   }
 
   const projectAfterDirector = await api.musicVisual.getProject(audioProject.id);
@@ -1112,19 +1402,29 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
     15_000
   );
 
+  const sectionLabels = [...document.querySelectorAll('.ai-enhance-drawer__storyboard-row')].map(
+    (row) => row.textContent
+  );
+  if (
+    !sectionLabels.some((label) => label.includes('主场景专属画面')) ||
+    !sectionLabels.some((label) => label.includes('副歌专属画面'))
+  ) {
+    throw new Error('抽屉分镜列表未区分主场景和副歌的专属画面。');
+  }
+
   const ribbonSegs = [...document.querySelectorAll('.storyboard-ribbon__seg')];
   if (ribbonSegs.length < 2) {
     throw new Error(`底部极简分镜条段落数异常：${ribbonSegs.length}`);
   }
   ribbonSegs[1].click();
 
-  // 验证「开启分镜 → 明确当前分镜/项目基准层级 → 恢复历史基准版本 → 跳到下一段」链路清晰且分镜层不丢失。
+  // 验证恢复旧版本会暂停现有分镜，段落可在面板继续播放。
   await waitUntil(() => {
     const pill = document.querySelector('.music-studio__stage-layer-pill');
     return Boolean(pill && pill.textContent?.includes('当前分镜'));
   }, '开启分镜后舞台左上角未展示「当前分镜」层级状态胶囊。');
 
-  // 临时展开导演栏核验「分镜接管中」提示条与「项目基准版本」文案，随后点击「设为项目基准」并切到下一分镜段。
+  // 手动调整封面和分镜后，已保存的 V1 与当前状态不同，应允许重新设为基准。
   document.querySelector('.music-studio__director-expand-btn')?.click();
   await waitUntil(
     () =>
@@ -1133,8 +1433,8 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
     '展开导演栏后未展示「分镜接管中」层级说明条。'
   );
   const baseVersionBtn = document.querySelector('.director-panel__restore-btn');
-  if (!baseVersionBtn || !baseVersionBtn.textContent?.includes('项目基准版本')) {
-    throw new Error(`分镜开启时历史版本卡应标为「项目基准版本」，实际：${baseVersionBtn?.textContent}`);
+  if (!baseVersionBtn || baseVersionBtn.disabled || !baseVersionBtn.textContent?.includes('恢复此版本')) {
+    throw new Error(`手动编辑后的历史版本应允许「恢复此版本」，实际：${baseVersionBtn?.textContent}`);
   }
   if (!document.querySelector('.director-panel__preset-btn')) {
     document.querySelector('.director-panel__ghost-btn')?.click();
@@ -1142,16 +1442,36 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
   }
   document.querySelector('.director-panel__preset-btn')?.click();
   await waitUntil(
-    () => Boolean(document.querySelector('.director-panel__restore-btn')?.textContent?.includes('设为项目基准')),
-    '分镜开启状态下切预设后，历史版本卡未变为「设为项目基准」。'
+    () => Boolean(document.querySelector('.director-panel__restore-btn')?.textContent?.includes('恢复此版本')),
+    '分镜开启状态下切预设后，历史版本卡未变为「恢复此版本」。'
   );
   document.querySelector('.director-panel__restore-btn')?.click();
-  await waitUntil(() => {
+  await waitUntil(async () => {
+    const project = await api.musicVisual.getProject(audioProject.id);
     const desc = document.querySelector('.director-panel__layer-desc')?.textContent ?? '';
-    return desc.includes('项目基准') && desc.includes('接管');
-  }, '分镜开启状态下恢复历史版本后未给出「已恢复项目基准、当前由分镜接管」说明。');
-  ribbonSegs[0].click();
-  ribbonSegs[1].click();
+    return (
+      desc.includes('原有分镜已暂停') &&
+      project.scene.storyboard?.enabled === false &&
+      project.scene.storyboard.sections.length >= 2
+    );
+  }, '恢复旧版本后未暂停分镜并保留原有段落。');
+  const restoredAudio = (await api.musicVisual.getProject(audioProject.id)).audio;
+  const savedAudio = persistedDirectorMessages[1].audioSnapshot;
+  if (
+    !savedAudio ||
+    restoredAudio.fxPreset !== savedAudio.audioFx.fxPreset ||
+    restoredAudio.playbackRate !== savedAudio.audioFx.playbackRate ||
+    JSON.stringify(restoredAudio.trim) !== JSON.stringify(savedAudio.trim)
+  ) {
+    throw new Error('同一音源恢复旧版本时未恢复已保存的声场和裁剪。');
+  }
+  aiEnhanceDockBtn.click();
+  await waitUntil(
+    () => document.querySelector('.ai-enhance-drawer__storyboard-resume'),
+    '分镜面板缺少继续原分镜入口。'
+  );
+  document.querySelector('.ai-enhance-drawer__storyboard-resume').click();
+  await waitUntil(() => document.querySelector('.music-studio__stage-layer-pill'), '暂停的原分镜无法重新开启。');
 
   let syncedStoryboardProject = null;
   for (let attempt = 0; attempt < 25; attempt += 1) {
@@ -1168,12 +1488,36 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
   if (
     syncedStoryboardProject?.scene?.storyboard?.enabled !== true ||
     syncedStoryboardProject.scene.storyboard.advisor !== 'ai-director' ||
+    syncedStoryboardProject.scene.storyboard.mode !== 'song-custom' ||
+    !syncedStoryboardProject.scene.storyboard.customShaders?.main ||
+    !syncedStoryboardProject.scene.storyboard.customShaders?.chorus ||
+    syncedStoryboardProject.scene.storyboard.customShaders.main ===
+      syncedStoryboardProject.scene.storyboard.customShaders.chorus ||
     syncedStoryboardProject.scene.storyboard.sections.length < 2
   ) {
     throw new Error(
       `AI 整曲情绪分镜未正确持久化到 SQLite：${JSON.stringify(syncedStoryboardProject?.scene?.storyboard)}`
     );
   }
+
+  // 版本恢复已验证旧版音频设置，重新启用导出用的慢放和后期预设。
+  const exportFxCard = [...document.querySelectorAll('.ai-enhance-drawer__fx-card')].find((el) =>
+    el.textContent?.includes('Slowed + Reverb')
+  );
+  const exportPostFxCard = [...document.querySelectorAll('.ai-enhance-drawer__postfx-card')].find((el) =>
+    el.textContent?.includes('高能现场')
+  );
+  if (!exportFxCard || !exportPostFxCard) throw new Error('缺少导出用的声场或后期预设。');
+  exportFxCard.click();
+  await waitUntil(
+    async () => (await api.musicVisual.getProject(audioProject.id)).audio.fxPreset === 'slowed-reverb',
+    '重新启用 Slowed + Reverb 未落盘。'
+  );
+  exportPostFxCard.click();
+  await waitUntil(
+    async () => (await api.musicVisual.getProject(audioProject.id)).scene.postFx.preset === 'live-punch',
+    '重新启用高能现场后期未落盘。'
+  );
 
   // V2-4 实机验证：打开「歌词与文案」弹层，确认 4 种动态歌词模式齐全并切换至「杂志爆发（editorial-kinetic）」持久化后参与真实 MP4 导出。
   const studioLyricsBtn = [...document.querySelectorAll('.music-studio__dock-btn')].find((el) =>
@@ -1369,7 +1713,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
   await api.musicVisual.deleteProject(audioProject.id);
   const cascadeAfterDelete = await api.musicVisual.listDirectorMessages(audioProject.id);
   if (cascadeAfterDelete.length !== 0) {
-    throw new Error('删除音乐项目后 SQLite v3 ON DELETE CASCADE 未级联清理导演对话记录。');
+    throw new Error('删除音乐项目后 SQLite 未级联清理导演对话记录。');
   }
   await api.models.delete(mockDirectorModel.id);
 
@@ -1392,7 +1736,7 @@ async function inspectWorkspace(testAudioPath, mockBaseUrl, studioTheme) {
  *
  * @param {string} url 本机 Chromium 页面调试地址。
  */
-async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
+async function inspectPackagedPage(url, fixturePath, mockBaseUrl, inspect = inspectWorkspace, audioPath = '') {
   assert.equal(new URL(url).hostname, '127.0.0.1');
   const socket = new WebSocket(url);
   const signal = AbortSignal.timeout(360_000);
@@ -1404,7 +1748,7 @@ async function inspectPackagedPage(url, testAudioPath, mockBaseUrl) {
         id: 1,
         method: 'Runtime.evaluate',
         params: {
-          expression: `(${inspectWorkspace})(${JSON.stringify(testAudioPath)}, ${JSON.stringify(mockBaseUrl)}, ${JSON.stringify(process.env.PRISM_REEL_SMOKE_STUDIO_THEME ?? 'light')})`,
+          expression: `(${inspect})(${JSON.stringify(fixturePath)}, ${JSON.stringify(mockBaseUrl)}, ${JSON.stringify(process.env.PRISM_REEL_SMOKE_STUDIO_THEME ?? 'light')}, ${JSON.stringify(audioPath)})`,
           awaitPromise: true,
           returnByValue: true,
         },
@@ -1458,6 +1802,18 @@ const smokeEnv = { ...process.env, PRISM_REEL_EXPORT_DIR: profile };
 delete smokeEnv.ELECTRON_RUN_AS_NODE;
 
 const childArgs = ['--remote-debugging-port=0', '--enable-logging=stderr', `--user-data-dir=${profile}`];
+const directorOnly = process.argv.includes('--director-turn');
+const threeOnly = process.argv.includes('--director-3d');
+if (directorOnly) {
+  const proxy = new URL(mockLlm.baseUrl).origin;
+  childArgs.push(`--proxy-server=${proxy}`);
+  Object.assign(smokeEnv, {
+    NODE_USE_ENV_PROXY: '1',
+    HTTPS_PROXY: proxy,
+    HTTP_PROXY: proxy,
+    NO_PROXY: 'localhost,127.0.0.1',
+  });
+}
 if (process.env.PRISM_REEL_SMOKE_FORCE_CPU === '1') {
   childArgs.push('--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader');
 } else if (process.env.CI === 'true') {
@@ -1481,7 +1837,10 @@ for (const pipe of [child.stdout, child.stderr]) {
   });
 }
 
-try {
+/**
+ * 在本次独立配置的桌面进程就绪后执行指定场景，返回时由调用方统一释放应用与临时资源。
+ */
+async function runPackagedSmoke() {
   const deadline = Date.now() + 25_000;
   let workspace;
   while (!workspace && Date.now() < deadline) {
@@ -1499,6 +1858,60 @@ try {
     if (!workspace) await delay(150);
   }
   assert.ok(workspace, '免安装应用未加载打包后的工作台。');
+  if (threeOnly) {
+    const outcome = await inspectPackagedPage(
+      workspace.webSocketDebuggerUrl,
+      testCoverPngPath,
+      mockLlm.baseUrl,
+      inspectDirectorThree,
+      testWavPath
+    );
+    const decoded = spawnSync(unpackedFfmpeg, ['-v', 'info', '-i', outcome.exportedPath, '-f', 'framemd5', '-'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    assert.equal(decoded.status, 0, decoded.stderr);
+    assert.match(decoded.stderr, /h264.*1280x720.*60 fps/i);
+    assert.match(decoded.stderr, /Audio: aac/i);
+    const frameHashes = decoded.stdout
+      .split('\n')
+      .filter((line) => /^0,/.test(line))
+      .map((line) => line.split(',').at(-1).trim());
+    assert.ok(frameHashes.length >= 100 && new Set(frameHashes).size >= 40, '跨段 3D MP4 帧数或画面变化不足。');
+    assert.equal(mockLlm.recordedRequests.length, 6, '应完成原创着色器反思、3D 节点反思、分镜动作与镜头编排。');
+    const repair = JSON.parse(mockLlm.recordedRequests[3].body).messages.at(-1).content;
+    assert.match(repair, /scene-3d\.nodes\[0\]\.kind.*Turntable/);
+    assert.match(repair, /直接提交一个完整闭合的 scene-3d 围栏/);
+    const previousScene = JSON.parse(JSON.parse(repair.split('\n').at(-1)).previousScene3d);
+    assert.deepEqual(previousScene.nodes[0].children, THREE_TURNTABLE_SCENE.nodes);
+    console.log('Windows 3D 导演冒烟通过：' + JSON.stringify({ ...outcome, frames: frameHashes.length }));
+    return;
+  }
+  if (directorOnly) {
+    const outcome = await inspectPackagedPage(
+      workspace.webSocketDebuggerUrl,
+      testCoverPngPath,
+      mockLlm.baseUrl,
+      inspectDirectorTurn,
+      testWavPath
+    );
+    assert.equal(mockLlm.recordedRequests.length, 8, '应收到五轮主调用、一次动作反思和两次分镜调用。');
+    const first = JSON.parse(mockLlm.recordedRequests[0].body).messages.at(-1).content;
+    const luma = Number(/歌词区亮度 ([0-9.]+)/.exec(first)?.[1]);
+    assert.match(first, /视觉观测（9:16 实际裁切/);
+    assert.ok(luma >= 0.7, `歌词区取样未识别中心亮区：${luma}`);
+    const focus = /建议构图焦点约 \(([0-9.]+), ([0-9.]+)\)/.exec(first);
+    const focusX = Number(focus?.[1]);
+    const focusY = Number(focus?.[2]);
+    assert.ok(focusX < 0.33 && focusY < 0.5, `未检测到竖屏裁切框外的左上主体：${focusX}, ${focusY}`);
+    const reflection = JSON.parse(mockLlm.recordedRequests[1].body).messages.at(-1).content;
+    assert.match(reflection, /1\. update_scene.*ink-landscape/);
+    assert.match(reflection, /2\. update_scene.*neon-stage/);
+    assert.match(mockLlm.recordedRequests[1].body, /宿主拒绝原因.*替代程序化场景/);
+    assert.match(mockLlm.recordedRequests[3].body, /离线切分出的情绪段落/);
+    console.log(`导演回合免安装冒烟通过：${JSON.stringify(outcome)}`);
+    return;
+  }
   const {
     info,
     initialState,
@@ -1521,8 +1934,8 @@ try {
   assert.equal(t4ShaderStatus, 'custom-repaired');
   assert.equal(
     mockLlm.recordedRequests.length,
-    4,
-    '应依次收到 1 次初始生成请求、1 次 GLSL 自动修复请求、1 次智能封面 AI 择位请求与 1 次 AI 整曲情绪分镜编排请求。'
+    5,
+    '应依次收到初始生成、初始着色器修复、智能封面、整曲分镜与副歌着色器修复。'
   );
   assert.equal(
     mockLlm.recordedRequests[0].authorization,
@@ -1577,8 +1990,12 @@ try {
   );
 
   console.log(
-    `PrismReel 启动成功（音乐视效首次打开 ${startOpenMs}ms），工作台、主题、SQLite v3、T1~T5 与 V2-1~V2-5（7 态声场 + 2-Pass FBO + 智能封面 AI 择位 + AE 动态歌词与字号缩放 + AI 整曲情绪分镜，真实多段切景 MP4 ${actualDurationSec.toFixed(1)}s / ${(mp4Info.size / 1024).toFixed(1)} KB）全部通过。`
+    `PrismReel 启动成功（音乐视效首次打开 ${startOpenMs}ms），工作台、主题、SQLite、T1~T5 与 V2-1~V2-5（7 态声场 + 2-Pass FBO + 智能封面 AI 择位 + AE 动态歌词与字号缩放 + AI 整曲情绪分镜，真实多段切景 MP4 ${actualDurationSec.toFixed(1)}s / ${(mp4Info.size / 1024).toFixed(1)} KB）全部通过。`
   );
+}
+
+try {
+  await runPackagedSmoke();
 } catch (error) {
   if (logs) console.error(logs);
   throw error;

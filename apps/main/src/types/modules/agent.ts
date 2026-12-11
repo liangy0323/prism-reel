@@ -1,4 +1,9 @@
-import type { AgentClientMessage, AgentServerMessage } from '@prism-reel/shared';
+import type {
+  AgentClientMessage,
+  AgentServerMessage,
+  DirectorModelOutput,
+  MusicDirectorScenePatch,
+} from '@prism-reel/shared';
 
 import type { ResolvedModelCredentials } from './database';
 
@@ -135,4 +140,50 @@ export interface AgentStudioContext {
    * 请求结束时移除仍属于当前控制器的记录。
    */
   finishRequest: (requestId: string, controller: AbortController) => void;
+}
+
+/**
+ * 原生 SSE 客户端发送给模型的一条上下文消息。
+ */
+export interface LlmChatMessage {
+  /**
+   * 系统约束、用户输入或历史助手回复。
+   */
+  role: 'system' | 'user' | 'assistant';
+  /**
+   * 发送给供应商的文本。
+   */
+  content: string;
+}
+
+/**
+ * 音乐导演校验后的回合输出，场景草稿与搜图候选分别交给宿主执行。
+ */
+export interface ParsedDirectorOutput extends DirectorModelOutput {
+  /**
+   * 同轮场景动作合成的受控补丁。
+   */
+  patch: MusicDirectorScenePatch | null;
+  /**
+   * 等待宿主检查用户授权的搜图意境词。
+   */
+  suggestedImageQuery?: string;
+}
+
+/**
+ * 流式预览和最终解析共用的围栏读取回调，避免协议正文进入聊天气泡。
+ */
+export interface DirectorFenceCallbacks {
+  /**
+   * 分发可以展示的 Markdown 文本，包括普通示例代码块。
+   */
+  prose: (text: string) => void;
+  /**
+   * 识别出完整的协议块名称后发送阶段进度。
+   */
+  start?: (name: string) => void;
+  /**
+   * 交付协议原文，截断的块仅用于报错。
+   */
+  block?: (name: string, body: string, closed: boolean) => void;
 }

@@ -1,3 +1,4 @@
+import { equalDirectorDraftValue, getMusicDirectorAudioSnapshot } from '@prism-reel/shared';
 import { useHotkeys } from '@/composables/use-hotkeys';
 
 import {
@@ -8,7 +9,13 @@ import {
   MUSIC_AUDIO_ACCEPT_RULES,
 } from '@prism-reel/shared';
 import type { MusicAudioFxPreset, MusicVisualProject } from '@prism-reel/shared';
-import { disposeAudioAnalysisWorker, evaluateStoryboardAtTime, resolveEffectiveClipBounds } from '@/engine';
+import {
+  disposeAudioAnalysisWorker,
+  evaluateStoryboardAtTime,
+  loadThreeModule,
+  sceneUsesThree,
+  resolveEffectiveClipBounds,
+} from '@/engine';
 import { useModelStore, useMusicVisualStore, useSettingsStore } from '@/stores';
 import { buildAmbientPreviewStyle, formatTimecode } from '../../../utils/format-helpers';
 import { useStudioAudioImport } from './use-studio-audio-import';
@@ -22,6 +29,7 @@ import { useStudioTemplate } from './use-studio-template';
 import { useStudioSceneEditing } from './use-studio-scene-editing';
 import { useStudioCoverStoryboard } from './use-studio-cover-storyboard';
 import { useStudioDirector } from './use-studio-director';
+import { matchesRestoredDirectorScene } from './music-director-tools';
 
 /**
  * 组装音乐视效制作会话。共享项目状态由本层管理，播放、导演、封面与分镜各自管理异步生命周期。
@@ -34,7 +42,8 @@ export const useMusicStudio = () => {
   const musicVisualStore = useMusicVisualStore();
   const { activeProject, saveStatus, errorMessage } = storeToRefs(musicVisualStore);
   const { consumePendingAudioFile, consumePendingDirectorPrompt, exitStudio } = musicVisualStore;
-  const { saveStatusLabel, flushPendingSave, scheduleDebouncedSave, commitProjectPatchNow } = useStudioPersistence();
+  const { saveStatusLabel, flushPendingSave, scheduleDebouncedSave, commitProjectPatchNow, commitDirectorTurn } =
+    useStudioPersistence();
 
   const modelStore = useModelStore();
   const { modelList, activeModel } = storeToRefs(modelStore);
@@ -191,6 +200,9 @@ export const useMusicStudio = () => {
   });
 
   const coverStoryboard = useStudioCoverStoryboard({
+    getBackgroundImageForScene: backgroundAssets.getBackgroundImageForScene,
+    projectImageAssets: backgroundAssets.projectImageAssets,
+    syncBackgroundImageCache: backgroundAssets.syncBackgroundImageCache,
     liveCover,
     activeStoryboardSectionId,
     liveScene,
@@ -249,12 +261,18 @@ export const useMusicStudio = () => {
     handleApplyCoverPalette,
     handleGenerateStoryboard,
     handleDisableStoryboard,
+    handleResumeStoryboard,
     handleSeekStoryboardSection,
     handleCycleStoryboardTransition,
     handleOpenStoryboardControl,
   } = coverStoryboard;
 
   const director = useStudioDirector({
+    readAudioDraft: playback.readAudioDraft,
+    applyAudioDraft: playback.applyAudioDraft,
+    waveformPeaks,
+    prepareStudioCover: coverStoryboard.prepareStudioCover,
+    prepareStudioStoryboard: coverStoryboard.prepareStudioStoryboard,
     isSettingsOpen,
     activeProject,
     cloneSceneDraft,
@@ -275,23 +293,37 @@ export const useMusicStudio = () => {
     directorBaseFeedback,
     startShaderTransition,
     commitProjectPatchNow,
+    commitDirectorTurn,
     openSettings,
     importAudioFileToStudio: (file) => importAudioFileToStudio(file),
     loadModels,
     syncCoverImageCache,
     hasRealAudioTrack,
+    getPendingAudioReady: () => getPendingAudioReady(),
+    readStoryboardContext: () => {
+      const timeSec = playback.previewTimeSec;
+      const frame = evaluateStoryboardAtTime(liveScene.value, timeSec);
+      if (!frame.activeSection) return undefined;
+      const { shaderId, backgroundImage } = frame.activeScene;
+      return {
+        timeSec,
+        sectionLabel: frame.activeSection.label,
+        shaderId,
+        imageFileName: shaderId === 'image-backdrop' ? backgroundImage?.fileName : undefined,
+      };
+    },
     projectImageAssets: backgroundAssets.projectImageAssets,
     getBackgroundImageForScene: (scene) => backgroundAssets.getBackgroundImageForScene(scene),
     importImageAttachmentToProject: backgroundAssets.importImageAttachmentToProject,
     syncBackgroundImageCache: backgroundAssets.syncBackgroundImageCache,
   });
   const {
+    directorProgressSteps,
     directorMessages,
     messageImageSuggestions,
     applyingSuggestionId,
     activeVersionId,
     isDirectorGenerating,
-    directorStreamingStatus,
     directorStreamingReasoning,
     directorStreamingText,
     directorErrorMessage,
@@ -299,6 +331,8 @@ export const useMusicStudio = () => {
     loadDirectorHistoryForProject,
     resolveReadyModelProfile,
     buildAgentAudioContext,
+    pendingStoryboardIds,
+    handleApplyPendingStoryboard,
     handleDirectorSubmit,
     handleApplySuggestedImage,
     handleStopDirector,
@@ -307,58 +341,63 @@ export const useMusicStudio = () => {
     handleOpenModelSettings,
   } = director;
 
-  const { importAudioFileToStudio, hydrateAudioForProject, runAutoResolveLyrics, invalidateAllAudioWork } =
-    useStudioAudioImport({
-      activeProject,
-      audioPlayer,
-      liveScene,
-      liveLyrics,
-      liveTrackTitle,
-      liveArtist,
-      liveTrim,
-      liveEnable8D,
-      liveAudioFxPreset,
-      liveAudioFxIntensity,
-      livePlaybackRate,
-      liveEffectivePlaybackRate,
-      isPlaying,
-      isAudioMuted,
-      hasRealAudioTrack,
-      isAnalyzingAudio,
-      audioAnalysisError,
-      analyzedDurationSec,
-      analyzedBpm,
-      waveformPeaks,
-      isResolvingLyrics,
-      lyricStatusMessage,
-      activeStoryboardSectionId,
-      storyboardStatusMessage,
-      getWantAutoPlayAfterLoad: () => playback.wantAutoPlayAfterLoad,
-      setWantAutoPlayAfterLoad: (value) => {
-        playback.wantAutoPlayAfterLoad = value;
-      },
-      stopPlaybackLoop,
-      startPlaybackLoop: () => {
-        playback.lastFrameTimestamp = 0;
-        playback.lastUiSyncTimestamp = 0;
-        if (playback.rafId === 0) {
-          playback.rafId = requestAnimationFrame(tickPlayback);
-        }
-      },
-      syncPreviewPosition: (timeSec, animated) => {
-        playback.previewTimeSec = timeSec;
-        displayTimeSec.value = timeSec;
-        renderStageAt(playback.previewTimeSec, animated);
-      },
-      requestStaticRedraw,
-      cloneSceneDraft,
-      commitProjectPatchNow,
-      consumePendingAudioFile,
-      invalidatePendingStoryboard: () => {
-        coverStoryboard.storyboardPlanSeq += 1;
-        isPlanningStoryboard.value = false;
-      },
-    });
+  const {
+    importAudioFileToStudio,
+    hydrateAudioForProject,
+    getPendingAudioReady,
+    runAutoResolveLyrics,
+    invalidateAllAudioWork,
+  } = useStudioAudioImport({
+    activeProject,
+    audioPlayer,
+    liveScene,
+    liveLyrics,
+    liveTrackTitle,
+    liveArtist,
+    liveTrim,
+    liveEnable8D,
+    liveAudioFxPreset,
+    liveAudioFxIntensity,
+    livePlaybackRate,
+    liveEffectivePlaybackRate,
+    isPlaying,
+    isAudioMuted,
+    hasRealAudioTrack,
+    isAnalyzingAudio,
+    audioAnalysisError,
+    analyzedDurationSec,
+    analyzedBpm,
+    waveformPeaks,
+    isResolvingLyrics,
+    lyricStatusMessage,
+    activeStoryboardSectionId,
+    storyboardStatusMessage,
+    getWantAutoPlayAfterLoad: () => playback.wantAutoPlayAfterLoad,
+    setWantAutoPlayAfterLoad: (value) => {
+      playback.wantAutoPlayAfterLoad = value;
+    },
+    stopPlaybackLoop,
+    startPlaybackLoop: () => {
+      playback.lastFrameTimestamp = 0;
+      playback.lastUiSyncTimestamp = 0;
+      if (playback.rafId === 0) {
+        playback.rafId = requestAnimationFrame(tickPlayback);
+      }
+    },
+    syncPreviewPosition: (timeSec, animated) => {
+      playback.previewTimeSec = timeSec;
+      displayTimeSec.value = timeSec;
+      renderStageAt(playback.previewTimeSec, animated);
+    },
+    requestStaticRedraw,
+    cloneSceneDraft,
+    commitProjectPatchNow,
+    consumePendingAudioFile,
+    invalidatePendingStoryboard: () => {
+      coverStoryboard.storyboardPlanSeq += 1;
+      isPlanningStoryboard.value = false;
+    },
+  });
 
   /**
    * 根据打开的项目记录初始化全部本地实时渲染草稿
@@ -587,10 +626,19 @@ export const useMusicStudio = () => {
       stopTransitionLoop();
       director.resetDirectorSession();
       hydrateDraftFromProject(project);
-      void hydrateAudioForProject(project);
+      invalidateAllAudioWork();
+      const audioReady = hydrateAudioForProject(project);
       const assetsReady = backgroundAssets.hydrateBackgroundAssetsForProject(project);
       const historyReady = loadDirectorHistoryForProject(project.id);
+      const rendererReady = sceneUsesThree(project.scene)
+        ? loadThreeModule().catch(() => {
+            if (activeProject.value?.id === project.id)
+              directorErrorMessage.value = '3D 舞台加载失败，可重开项目重试。';
+          })
+        : null;
       void nextTick(async () => {
+        if (rendererReady) await rendererReady;
+        if (activeProject.value?.id !== project.id) return;
         if (!playback.stageEngine) {
           initStageEngine();
         } else {
@@ -600,7 +648,7 @@ export const useMusicStudio = () => {
         if (!pendingPrompt) {
           return;
         }
-        await Promise.all([historyReady, assetsReady]);
+        await Promise.all([historyReady, assetsReady, audioReady]);
         if (activeProject.value?.id !== project.id) {
           return;
         }
@@ -615,7 +663,7 @@ export const useMusicStudio = () => {
   );
 
   onMounted(() => {
-    initStageEngine();
+    if (!sceneUsesThree(liveScene.value)) initStageEngine();
   });
 
   onBeforeUnmount(() => {
@@ -643,7 +691,16 @@ export const useMusicStudio = () => {
     DEFAULT_LYRIC_SCALE,
     activeProject,
     activeStoryboardSummary,
-    activeVersionId,
+    activeVersionId: computed(() => {
+      const message = directorMessages.value.find((item) => item.id === activeVersionId.value);
+      if (!message?.sceneSnapshot || !matchesRestoredDirectorScene(message.sceneSnapshot, liveScene.value)) return null;
+      if (
+        message.audioSnapshot &&
+        !equalDirectorDraftValue(message.audioSnapshot, getMusicDirectorAudioSnapshot(playback.readAudioDraft()))
+      )
+        return null;
+      return message.id;
+    }),
     aiEnhanceDockTag,
     aspectRatioOptions,
     audioInputAccept,
@@ -655,11 +712,11 @@ export const useMusicStudio = () => {
     directorBaseFeedback,
     directorErrorMessage,
     directorErrorNeedsModelConfig,
+    directorProgressSteps,
     directorMessages,
     messageImageSuggestions,
     applyingSuggestionId,
     directorStreamingReasoning,
-    directorStreamingStatus,
     directorStreamingText,
     displayTimeSec,
     dockRef,
@@ -671,10 +728,13 @@ export const useMusicStudio = () => {
     handleClearDirectorHistory,
     handleCommitTrim,
     handleCycleStoryboardTransition,
+    pendingStoryboardIds,
+    handleApplyPendingStoryboard,
     handleDirectorSubmit,
     handleApplySuggestedImage,
     handleDisableCover,
     handleDisableStoryboard,
+    handleResumeStoryboard,
     handleEnableSmartCover,
     handleGenerateStoryboard,
     handleLiveTrimChange,

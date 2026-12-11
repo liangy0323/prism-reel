@@ -42,7 +42,8 @@ const performHttpFetch: HttpFetcher = async (url, init) => {
     try {
       const electronModule = await import('electron');
       if (typeof electronModule.net?.fetch === 'function') {
-        return await electronModule.net.fetch(url, init);
+        // 网络错误交给图库调用方处理，避免绕过系统代理再次发送同一查询。
+        return electronModule.net.fetch(url, init);
       }
     } catch {
       // 非 Electron 主进程环境静默回退标准 fetch。
@@ -830,7 +831,7 @@ const queryOpenverseCovers = async (
       signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      return [];
+      throw new Error(`Openverse 请求失败（HTTP ${response.status}）。`);
     }
 
     const payload = (await response.json()) as OpenverseSearchResult;
@@ -892,8 +893,8 @@ const queryOpenverseCovers = async (
       }
     }
     return candidates;
-  } catch {
-    return [];
+  } catch (error) {
+    throw new Error('Openverse 图片检索失败。', { cause: error });
   }
 };
 
@@ -929,7 +930,7 @@ const queryWikimediaCommonsCovers = async (
       signal: AbortSignal.timeout(COVER_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      return [];
+      throw new Error(`Wikimedia Commons 请求失败（HTTP ${response.status}）。`);
     }
 
     const payload = (await response.json()) as WikimediaCommonsSearchResult;
@@ -1008,8 +1009,8 @@ const queryWikimediaCommonsCovers = async (
       }
     }
     return candidates;
-  } catch {
-    return [];
+  } catch (error) {
+    throw new Error('Wikimedia Commons 图片检索失败。', { cause: error });
   }
 };
 
@@ -1026,6 +1027,9 @@ const queryFreeCcMoodCovers = async (
     queryOpenverseCovers(query, safeLimit, fetcher),
     queryWikimediaCommonsCovers(query, safeLimit, fetcher),
   ]);
+  if (openverseRes.status === 'rejected' && wikimediaRes.status === 'rejected') {
+    throw new AggregateError([openverseRes.reason, wikimediaRes.reason], '开源图库连接失败，请稍后重试。');
+  }
 
   const combined: MusicCoverCandidate[] = [];
   const seenIds = new Set<string>();
@@ -1112,7 +1116,8 @@ export const resolveMusicCover = async (rawInput: unknown): Promise<ResolvedMusi
 
   // 第 3 级：Demo 小样 / 非曲库曲目免 Key 开源 CC 意境图并行检索（Openverse + Wikimedia Commons）
   if (allowOnline) {
-    const moodList = await queryFreeCcMoodCovers(searchQuery, 4);
+    // 自动封面仍可降级为本地艺术封套；显式搜图则向导演回传真实的联网失败。
+    const moodList = await queryFreeCcMoodCovers(searchQuery, 4).catch(() => []);
     if (moodList.length > 0) {
       const primary = moodList[0]!;
       return {

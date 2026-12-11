@@ -1,9 +1,17 @@
-import { MUSIC_TRANSITION_STYLES } from '@prism-reel/shared';
+import {
+  DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS,
+  equalDirectorDraftValue,
+  isDirectorThreeSceneRequest,
+  MUSIC_STORYBOARD_SHADER_KEYS,
+  MUSIC_TRANSITION_STYLES,
+  sanitizeStoryboardShader,
+} from '@prism-reel/shared';
 import type {
   MusicCoverAnchor,
   MusicCoverCandidate,
   MusicCoverStyle,
   MusicStoryboardSection,
+  MusicVisualBackgroundImage,
   MusicVisualCoverAsset,
   MusicVisualScene,
   MusicVisualStoryboard,
@@ -17,14 +25,20 @@ import {
   extractCoverPaletteFromImage,
   generateProceduralCoverDataUrl,
   loadImageFromDataUrl,
+  loadThreeModule,
+  evaluateStoryboardAtTime,
+  sceneUsesThree,
+  observeDirectorImage,
   renderSceneThumbnail,
   resolveAnchorCoordinates,
   resolveCoverAsset,
   resolveStoryboardConfig,
 } from '@/engine';
-import { runAgentCoverAdvice, runAgentStoryboardPlan } from '@/utils';
-import { getShaderDisplayName } from '../../../utils/format-helpers';
-import type { StudioCoverStoryboardInputs } from '@/types';
+import { runAgentCoverAdvice, runAgentMusicRequest, runAgentStoryboardPlan } from '@/utils';
+import { applyStudioCoverSettings, pauseStudioStoryboard } from './studio-media-tools';
+import { waitForDirectorOperation } from '@/utils/modules/agent-turn-runner';
+import { formatStoryboardSectionBackground } from '../../../utils/format-helpers';
+import type { StudioCoverStoryboardInputs, StudioStoryboardOptions } from '@/types';
 
 /**
  * 管理封面解码、智能择位与分镜生成。通过序号丢弃已过期的异步结果。
@@ -51,12 +65,8 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     );
   });
   const activeStoryboardSummary = computed<string>(() => {
-    const sec = activeStoryboardSection.value;
-    if (!sec) {
-      return '';
-    }
-    const shaderLabel = sec.scenePatch.shaderId ? getShaderDisplayName(sec.scenePatch.shaderId) : '延续项目基准';
-    return `${sec.label} · ${shaderLabel}`;
+    const section = activeStoryboardSection.value;
+    return section ? `${section.label} · ${formatStoryboardSectionBackground(section)}` : '';
   });
   const isPlanningStoryboard = ref(false);
   const storyboardStatusMessage = ref('');
@@ -68,6 +78,18 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
   let coverDecodeSeq = 0;
   let coverResolveSeq = 0;
   let storyboardPlanSeq = 0;
+  let resumingStoryboardSeq: number | undefined;
+
+  /**
+   * 用场景绑定的位图更新项目缩略图。原图未解码或截帧失败时保留已保存的封面。
+   */
+  const buildProjectThumbnailPatch = (scene: MusicVisualScene): { coverDataUrl?: string } => {
+    const backgroundImage = inputs.getBackgroundImageForScene(scene);
+    if (scene.shaderId === 'image-backdrop' && !backgroundImage) return {};
+
+    const coverDataUrl = renderSceneThumbnail(scene, 480, 300, backgroundImage);
+    return coverDataUrl ? { coverDataUrl } : {};
+  };
 
   /**
    * 异步同步封面图像解码缓存（非响应式普通变量，绝不污染 60fps rAF 渲染循环）
@@ -120,19 +142,23 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
   /**
    * 结合当前 WebGL2/Canvas 实拍九宫格亮度分布，向 AI 导演或离线构图引擎求解最佳封面落位与形态
    */
-  const resolveSmartPlacementForCurrentStage = async () => {
+  const resolveSmartPlacementForCurrentStage = async (
+    scene = inputs.liveScene.value,
+    modelId: string | null = null,
+    signal?: AbortSignal
+  ) => {
     const metrics = inputs.stageEngine
       ? inputs.stageEngine.sampleCompositionMetrics(
           inputs.previewTimeSec,
           inputs.resolveAudioFrameAt(inputs.previewTimeSec, false),
-          inputs.liveScene.value,
+          scene,
           inputs.buildForegroundOverlay(),
           1
         )
       : null;
 
-    const baselineAdvice = computeSmartCoverPlacement(inputs.liveScene.value, inputs.hasActiveLyrics.value, metrics);
-    const readyModel = inputs.resolveReadyModelProfile(null);
+    const baselineAdvice = computeSmartCoverPlacement(scene, inputs.hasActiveLyrics.value, metrics);
+    const readyModel = inputs.resolveReadyModelProfile(modelId);
     if (!readyModel) {
       return baselineAdvice;
     }
@@ -142,12 +168,13 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
         type: 'music-cover-advise',
         requestId: `cover-advise-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         modelId: readyModel.id,
-        currentScene: inputs.cloneSceneDraft(inputs.liveScene.value),
+        currentScene: inputs.cloneSceneDraft(scene),
         audioContext: inputs.buildAgentAudioContext(),
         hasLyrics: inputs.hasActiveLyrics.value,
         ...(metrics ? { compositionMetrics: metrics } : {}),
       },
-      6_500
+      6_500,
+      signal
     );
 
     if (!aiAdvice) {
@@ -156,11 +183,11 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
 
     // 抖音竖屏安全区硬性守卫：即便模型建议偏右，仍按安全区锚点坐标兜底，绝不遮挡平台交互栏
     const safeCoords =
-      inputs.liveScene.value.aspectRatio === '9:16' && inputs.liveScene.value.safeAreaPreset === 'douyin'
+      scene.aspectRatio === '9:16' && scene.safeAreaPreset === 'douyin'
         ? resolveAnchorCoordinates(
             aiAdvice.placement.anchor === 'top-right' ? 'top-left' : aiAdvice.placement.anchor,
-            inputs.liveScene.value.aspectRatio,
-            inputs.liveScene.value.safeAreaPreset,
+            scene.aspectRatio,
+            scene.safeAreaPreset,
             aiAdvice.style
           )
         : { xRatio: aiAdvice.placement.xRatio, yRatio: aiAdvice.placement.yRatio };
@@ -177,98 +204,74 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
   };
 
   /**
-   * 按需开启智能封面融合（仅在首次渲染完成 + 音频就绪后可点击：4 级零 Key 找图 + AI 画面择位）
+   * 准备封面像素、构图和署名，供面板与导演在保存时使用。
+   */
+  const prepareStudioCover = async (
+    scene: MusicVisualScene,
+    modelId: string | null,
+    allowOnline: boolean,
+    signal?: AbortSignal
+  ) => {
+    const project = inputs.activeProject.value;
+    if (!project?.audio || !inputs.hasRealAudioTrack.value) return null;
+    const trackTitle = inputs.liveTrackTitle.value || project.name;
+    const artist = inputs.liveArtist.value;
+    const advice = await resolveSmartPlacementForCurrentStage(scene, modelId, signal);
+    signal?.throwIfAborted();
+    const request = window.electronAPI?.musicVisual?.resolveCover({
+      localPath: project.audio.localPath,
+      trackTitle,
+      artist,
+      durationSec: inputs.analyzedDurationSec.value || project.audio.durationSec,
+      ...(advice.moodQuery ? { moodKeywords: advice.moodQuery } : {}),
+      allowOnline,
+    });
+    const resolved = request ? await (signal ? waitForDirectorOperation(request, signal) : request) : null;
+    signal?.throwIfAborted();
+    const primary = resolved?.primary;
+    const prepared = await prepareCompressedCoverPayload(
+      primary?.dataUrl || generateProceduralCoverDataUrl(trackTitle, artist, scene.palette)
+    );
+    if (!prepared) return null;
+    const cover: MusicVisualCoverAsset = {
+      enabled: true,
+      source: primary?.dataUrl ? primary.source : 'procedural',
+      dataUrl: prepared.dataUrl,
+      style: advice.style,
+      placementMode: 'auto-ai',
+      placement: advice.placement,
+      ...(primary?.attribution ? { attribution: primary.attribution } : {}),
+      ...(prepared.extractedPalette ? { extractedPalette: prepared.extractedPalette } : {}),
+    };
+    return {
+      cover,
+      image: prepared.image,
+      candidates: resolved?.candidates ?? [],
+      message: resolved?.message ?? '已生成本地程序艺术封套',
+    };
+  };
+
+  /**
+   * 手动启用智能封面。仅当前项目的最新请求可以写入工作区。
    */
   const handleEnableSmartCover = async (): Promise<void> => {
-    if (!inputs.hasRealAudioTrack.value || !inputs.hasFirstFrameRendered.value || isResolvingCover.value) {
-      return;
-    }
-
+    if (!inputs.hasRealAudioTrack.value || !inputs.hasFirstFrameRendered.value || isResolvingCover.value) return;
     const seq = ++coverResolveSeq;
+    const projectId = inputs.activeProject.value?.id;
     isResolvingCover.value = true;
     coverStatusMessage.value = '正在感知当前画布光影暗区并寻找适配封面…';
-
     try {
-      const advice = await resolveSmartPlacementForCurrentStage();
-      if (seq !== coverResolveSeq || !inputs.activeProject.value) {
-        return;
-      }
-
-      const coverApi = window.electronAPI?.musicVisual;
-      const resolved = coverApi?.resolveCover
-        ? await coverApi.resolveCover({
-            localPath: inputs.activeProject.value.audio?.localPath ?? null,
-            trackTitle: inputs.liveTrackTitle.value || inputs.activeProject.value.name,
-            artist: inputs.liveArtist.value,
-            durationSec: inputs.analyzedDurationSec.value || inputs.activeProject.value.audio?.durationSec || 0,
-            ...(advice.moodQuery ? { moodKeywords: advice.moodQuery } : {}),
-            allowOnline: true,
-          })
-        : {
-            primary: null,
-            candidates: [],
-            source: 'none' as const,
-            searchQuery: advice.moodQuery ?? '',
-            message: '当前为纯浏览器模式，已生成本地程序艺术封套',
-          };
-
-      if (seq !== coverResolveSeq || !inputs.activeProject.value) {
-        return;
-      }
-
-      let finalSource: MusicVisualCoverAsset['source'] = 'procedural';
-      let finalAttribution: string | undefined;
-      let rawDataUrl = '';
-
-      if (resolved.primary?.dataUrl) {
-        finalSource = resolved.primary.source;
-        finalAttribution = resolved.primary.attribution;
-        rawDataUrl = resolved.primary.dataUrl;
-      } else {
-        rawDataUrl = generateProceduralCoverDataUrl(
-          inputs.liveTrackTitle.value || inputs.activeProject.value.name,
-          inputs.liveArtist.value,
-          inputs.liveScene.value.palette
-        );
-      }
-
-      const prepared = await prepareCompressedCoverPayload(rawDataUrl);
-      if (seq !== coverResolveSeq || !inputs.activeProject.value || !prepared) {
-        return;
-      }
-
-      loadedCoverImage = prepared.image;
-      loadedCoverDataUrl = prepared.dataUrl;
-      coverCandidates.value = resolved.candidates;
-      coverStatusMessage.value = resolved.message;
-
-      const prevScene = inputs.cloneSceneDraft(inputs.liveScene.value);
-      const nextCover: MusicVisualCoverAsset = {
-        enabled: true,
-        source: finalSource,
-        dataUrl: prepared.dataUrl,
-        style: advice.style,
-        placementMode: 'auto-ai',
-        placement: advice.placement,
-        ...(finalAttribution ? { attribution: finalAttribution } : {}),
-        ...(prepared.extractedPalette ? { extractedPalette: prepared.extractedPalette } : {}),
-      };
-
-      const nextScene: MusicVisualScene = {
-        ...prevScene,
-        cover: nextCover,
-      };
+      const result = await prepareStudioCover(inputs.liveScene.value, null, true);
+      if (!result || seq !== coverResolveSeq || projectId !== inputs.activeProject.value?.id) return;
+      loadedCoverImage = result.image;
+      loadedCoverDataUrl = result.cover.dataUrl;
+      coverCandidates.value = result.candidates;
+      coverStatusMessage.value = result.message;
+      const nextScene = { ...inputs.liveScene.value, cover: result.cover };
       inputs.liveScene.value = nextScene;
-      inputs.requestStaticRedraw();
-
-      await inputs.commitProjectPatchNow({
-        scene: nextScene,
-        coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
-      });
+      await inputs.commitProjectPatchNow({ scene: nextScene, ...buildProjectThumbnailPatch(nextScene) });
     } catch {
-      if (seq === coverResolveSeq) {
-        coverStatusMessage.value = '智能封面匹配遇到异常，可重试或直接点击「本地换图」';
-      }
+      if (seq === coverResolveSeq) coverStatusMessage.value = '智能封面匹配遇到异常，可重试或直接点击「本地换图」';
     } finally {
       if (seq === coverResolveSeq) {
         isResolvingCover.value = false;
@@ -294,7 +297,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     inputs.requestStaticRedraw();
     await inputs.commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      ...buildProjectThumbnailPatch(nextScene),
     });
   };
 
@@ -344,24 +347,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     if (!currentCover.enabled || currentCover.style === style) {
       return;
     }
-    const coords = resolveAnchorCoordinates(
-      currentCover.placement.anchor,
-      prevScene.aspectRatio,
-      prevScene.safeAreaPreset,
-      style
-    );
-    const nextScene: MusicVisualScene = {
-      ...prevScene,
-      cover: {
-        ...currentCover,
-        style,
-        placement: {
-          ...currentCover.placement,
-          xRatio: coords.xRatio,
-          yRatio: coords.yRatio,
-        },
-      },
-    };
+    const nextScene = applyStudioCoverSettings(inputs.liveScene.value, { style });
     inputs.liveScene.value = nextScene;
     inputs.requestStaticRedraw();
     await inputs.commitProjectPatchNow({ scene: nextScene });
@@ -375,26 +361,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     if (!currentCover.enabled) {
       return;
     }
-    const coords = resolveAnchorCoordinates(
-      anchor,
-      inputs.liveScene.value.aspectRatio,
-      inputs.liveScene.value.safeAreaPreset,
-      currentCover.style
-    );
-    const nextScene: MusicVisualScene = {
-      ...inputs.cloneSceneDraft(inputs.liveScene.value),
-      cover: {
-        ...currentCover,
-        placementMode: 'manual',
-        placement: {
-          ...currentCover.placement,
-          anchor,
-          xRatio: coords.xRatio,
-          yRatio: coords.yRatio,
-          reason: '已按手动选择的画幅锚点定位',
-        },
-      },
-    };
+    const nextScene = applyStudioCoverSettings(inputs.liveScene.value, { anchor });
     inputs.liveScene.value = nextScene;
     inputs.requestStaticRedraw();
     await inputs.commitProjectPatchNow({ scene: nextScene });
@@ -408,16 +375,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     if (!currentCover.enabled) {
       return;
     }
-    const nextScene: MusicVisualScene = {
-      ...inputs.cloneSceneDraft(inputs.liveScene.value),
-      cover: {
-        ...currentCover,
-        placement: {
-          ...currentCover.placement,
-          scale: Math.min(1.35, Math.max(0.65, scale)),
-        },
-      },
-    };
+    const nextScene = applyStudioCoverSettings(inputs.liveScene.value, { scale });
     inputs.liveScene.value = nextScene;
     inputs.requestStaticRedraw();
     inputs.scheduleDebouncedSave({ scene: nextScene });
@@ -563,8 +521,284 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     inputs.requestStaticRedraw();
     await inputs.commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      ...buildProjectThumbnailPatch(nextScene),
     });
+  };
+
+  /**
+   * 校验每份曲目源码。使用相同源码的段落共用一次编译和最多两次反思。
+   * 单份源码无法修复时，仅该源码关联的段落采用离线视觉补丁。
+   */
+  const validateStoryboardShaders = async (
+    plan: MusicVisualStoryboard,
+    baseline: MusicVisualStoryboard,
+    scene: MusicVisualScene,
+    modelId: string,
+    signal?: AbortSignal,
+    options?: StudioStoryboardOptions
+  ): Promise<MusicVisualStoryboard> => {
+    options?.onStatus?.('正在编译校验曲目专属着色器…');
+    const engine = inputs.stageEngine;
+    const customShaders: Record<string, string> = {};
+    const compiled = new Map<string, string | undefined>();
+    for (const key of MUSIC_STORYBOARD_SHADER_KEYS) {
+      const original = sanitizeStoryboardShader(plan.customShaders?.[key]);
+      if (!engine || !original) continue;
+      if (!compiled.has(original)) {
+        let shader = original;
+        let result = engine.compileCustomShader(shader);
+        for (let attempt = 1; !result.ok && attempt <= 2; attempt += 1) {
+          options?.onStatus?.(`正在修复曲目专属着色器（第 ${attempt} 次）…`);
+          const repair = await runAgentMusicRequest(
+            {
+              type: 'studio-reflect',
+              studioId: 'music-visual',
+              kind: 'code-compile',
+              requestId: `storyboard-repair-${crypto.randomUUID()}`,
+              modelId,
+              originalPrompt: options?.prompt || plan.summary || '保持当前曲目的专属分镜美学。',
+              currentScene: scene,
+              failedShader: shader,
+              compileError: result.error ?? 'WebGL2 编译失败。',
+              attempt,
+            },
+            { signal }
+          ).catch(() => null);
+          signal?.throwIfAborted();
+          const repaired = sanitizeStoryboardShader(repair?.patch?.customFragmentShader);
+          if (repaired) {
+            shader = repaired;
+            result = engine.compileCustomShader(shader);
+          }
+        }
+        compiled.set(original, result.ok ? shader : undefined);
+      }
+      const ready = compiled.get(original);
+      if (ready) customShaders[key] = ready;
+    }
+
+    const paired = MUSIC_STORYBOARD_SHADER_KEYS.filter((key) => key in customShaders);
+    if (!paired.length) {
+      return { ...baseline, summary: '专属着色器未通过编译，已使用安全的离线分镜。' };
+    }
+    const fallbackById = new Map(baseline.sections.map((section) => [section.id, section.scenePatch.shaderId]));
+    return {
+      ...plan,
+      customShaders,
+      sections: plan.sections.map((section) => {
+        const { customShaderKey, ...patch } = section.scenePatch;
+        const onlyMain = paired.length === 1 && !plan.customShaders?.chorus && paired[0] === 'main';
+        const key = customShaderKey ?? 'main';
+        return {
+          ...section,
+          scenePatch:
+            customShaders[key] || onlyMain
+              ? { ...patch, shaderId: 'custom', customShaderKey: onlyMain ? 'main' : key }
+              : { ...patch, shaderId: fallbackById.get(section.id) ?? 'prism-aurora' },
+        };
+      }),
+    };
+  };
+
+  /**
+   * 依据真实音频和当前背景选择分镜模式。图片只从本项目解码，模型只负责运镜与画面表达。
+   */
+  const prepareStudioStoryboard = async (
+    scene: MusicVisualScene,
+    modelId: string | null,
+    signal?: AbortSignal,
+    options?: StudioStoryboardOptions
+  ): Promise<MusicVisualStoryboard | null> => {
+    const track = inputs.audioPlayer.track;
+    const projectId = inputs.activeProject.value?.id;
+    if (!inputs.hasRealAudioTrack.value || !track || !projectId) return null;
+
+    options?.onStatus?.('正在分析曲式能量段…');
+    const sections = detectAudioSections(track, inputs.liveTrim.value, inputs.liveLyrics.value);
+    if (!sections.length) return null;
+    const prompt = options?.prompt ?? '';
+    const requestedMode = options?.mode;
+    const assets = inputs.projectImageAssets.value;
+    const keepOriginal =
+      /(?:保持|保留|不要换|不换|别换|只用).{0,9}(?:原图|这张|背景图|图片)|(?:原图|背景图|图片).{0,7}(?:不变|别换|不要换)/.test(
+        prompt
+      );
+    const preserveSettings = /(?:设置|参数).{0,5}(?:不变|保持原样|别改|不要改)/.test(prompt);
+    const allowMultipleImages =
+      !keepOriginal &&
+      !options?.requiredImageAssetId &&
+      /(?:多图|多张图|两张图|几张图|轮换图片|切换图片|图片混剪)/.test(prompt);
+    const original = scene.backgroundImage;
+    const targetId = options?.requiredImageAssetId ?? original?.assetId;
+    const imageMode =
+      Boolean(targetId) &&
+      (Boolean(options?.requiredImageAssetId) ||
+        keepOriginal ||
+        requestedMode === 'image-cinema' ||
+        scene.shaderId === 'image-backdrop');
+    const model = inputs.resolveReadyModelProfile(modelId);
+    const mode = imageMode
+      ? 'image-cinema'
+      : scene.shaderId === 'custom-3d' || requestedMode === 'song-custom-3d' || isDirectorThreeSceneRequest(prompt)
+        ? 'song-custom-3d'
+        : 'song-custom';
+    const imageList = imageMode
+      ? [
+          ...assets.filter((asset) => asset.assetId === targetId),
+          ...assets.filter((asset) => asset.assetId !== targetId),
+        ]
+          .filter((asset) => allowMultipleImages || asset.assetId === targetId)
+          .slice(0, 4)
+      : [];
+    const targetAsset = imageList.find((asset) => asset.assetId === targetId);
+    const primaryImage: MusicVisualBackgroundImage | undefined =
+      original?.assetId === targetId
+        ? original
+        : targetAsset
+          ? {
+              ...DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS,
+              assetId: targetAsset.assetId,
+              fileName: targetAsset.fileName,
+              width: targetAsset.width,
+              height: targetAsset.height,
+              attribution: targetAsset.attribution,
+            }
+          : undefined;
+    const workingScene: MusicVisualScene =
+      mode === 'image-cinema' && primaryImage
+        ? { ...scene, shaderId: 'image-backdrop', backgroundImage: primaryImage }
+        : scene;
+    const baseline = buildRuleBasedStoryboard(workingScene, sections);
+    if (mode === 'image-cinema' && primaryImage) {
+      baseline.imageAssets = [primaryImage];
+      for (const section of baseline.sections) {
+        const camera = section.scenePatch.backgroundImagePatch;
+        section.scenePatch = preserveSettings
+          ? {
+              shaderId: 'image-backdrop',
+              backgroundImagePatch: {
+                assetId: primaryImage.assetId,
+                drift: camera?.drift,
+                beatZoom: camera?.beatZoom,
+                panParallax: camera?.panParallax,
+              },
+            }
+          : { ...section.scenePatch, backgroundImagePatch: { ...camera, assetId: primaryImage.assetId } };
+      }
+    }
+    if (!model) return baseline;
+
+    options?.onStatus?.(mode === 'song-custom' ? '正在构思整曲视觉剧本与编写专属着色器…' : '正在编排整曲视觉与转场…');
+    const primaryBitmap = imageMode && targetId ? await inputs.syncBackgroundImageCache(projectId, targetId) : null;
+    signal?.throwIfAborted();
+    const plan = await runAgentStoryboardPlan(
+      {
+        type: 'music-storyboard-plan',
+        requestId: `storyboard-${crypto.randomUUID()}`,
+        modelId: model.id,
+        currentScene: workingScene,
+        audioContext: inputs.buildAgentAudioContext(),
+        detectedSections: sections,
+        storyboardMode: mode,
+        projectAssets: imageList,
+        imageObservation:
+          primaryBitmap && targetId
+            ? (observeDirectorImage(primaryBitmap, targetId, workingScene) ?? undefined)
+            : undefined,
+        directorPrompt: options?.prompt,
+      },
+      mode === 'image-cinema' ? 30_000 : 90_000,
+      signal
+    );
+    signal?.throwIfAborted();
+    if (!plan?.enabled || !plan.sections.length) return baseline;
+    if (mode === 'song-custom-3d') {
+      const spec = workingScene.custom3dScene ?? plan.custom3dScene;
+      if (!spec || !inputs.stageEngine) return baseline;
+      const firstScene = evaluateStoryboardAtTime(
+        { ...workingScene, storyboard: plan },
+        plan.sections[0]!.startSec
+      ).activeScene;
+      const meta = { trackTitle: inputs.liveTrackTitle.value, artist: inputs.liveArtist.value };
+      options?.onStatus?.('正在试渲染 3D 分镜舞台…');
+      let candidate: MusicVisualScene = { ...firstScene, shaderId: 'custom-3d', custom3dScene: spec };
+      let compiled = await inputs.stageEngine.compileCustom3DScene(candidate, meta);
+      for (let attempt = 1; !workingScene.custom3dScene && !compiled.ok && attempt <= 2; attempt += 1) {
+        signal?.throwIfAborted();
+        const repair = await runAgentMusicRequest(
+          {
+            type: 'studio-reflect',
+            studioId: 'music-visual',
+            kind: 'scene-3d-compile',
+            requestId: `storyboard-three-${crypto.randomUUID()}`,
+            modelId: model.id,
+            originalPrompt: options?.prompt ?? '保留当前歌曲的 3D 舞台设计。',
+            failedScene: candidate.custom3dScene!,
+            compileError: compiled.error ?? '3D 分镜无法渲染。',
+            currentScene: workingScene,
+            attempt,
+          },
+          { signal }
+        ).catch(() => null);
+        if (repair?.patch?.custom3dScene && inputs.stageEngine) {
+          candidate = { ...candidate, custom3dScene: repair.patch.custom3dScene };
+          compiled = await inputs.stageEngine.compileCustom3DScene(candidate, meta);
+        }
+      }
+      signal?.throwIfAborted();
+      if (!compiled.ok) return { ...baseline, summary: '3D 舞台未通过试渲染，已保留安全分镜。' };
+      return {
+        ...plan,
+        ...(workingScene.custom3dScene ? {} : { custom3dScene: candidate.custom3dScene }),
+      };
+    }
+    if (mode === 'song-custom')
+      return validateStoryboardShaders(plan, baseline, workingScene, model.id, signal, options);
+    if (mode !== 'image-cinema' || !primaryImage) return plan;
+
+    const usedImages = new Set(plan.sections.map((section) => section.scenePatch.backgroundImagePatch?.assetId));
+    const imageAssets: MusicVisualBackgroundImage[] = [primaryImage];
+    for (const asset of imageList) {
+      if (asset.assetId === targetId || !usedImages.has(asset.assetId)) continue;
+      const bitmap = await inputs.syncBackgroundImageCache(projectId, asset.assetId);
+      signal?.throwIfAborted();
+      if (bitmap)
+        imageAssets.push({
+          ...DEFAULT_MUSIC_BACKGROUND_IMAGE_PARAMS,
+          assetId: asset.assetId,
+          fileName: asset.fileName,
+          width: asset.width,
+          height: asset.height,
+          attribution: asset.attribution,
+        });
+    }
+    return {
+      ...plan,
+      imageAssets,
+      sections: plan.sections.map((section, index) => {
+        const baselineCamera = baseline.sections[index]?.scenePatch.backgroundImagePatch;
+        const camera = section.scenePatch.backgroundImagePatch;
+        const assetId = imageAssets.find((image) => image.assetId === camera?.assetId)?.assetId ?? primaryImage.assetId;
+        return {
+          ...section,
+          scenePatch: preserveSettings
+            ? {
+                shaderId: 'image-backdrop',
+                backgroundImagePatch: {
+                  assetId,
+                  drift: camera?.drift ?? baselineCamera?.drift,
+                  beatZoom: camera?.beatZoom ?? baselineCamera?.beatZoom,
+                  panParallax: camera?.panParallax ?? baselineCamera?.panParallax,
+                },
+              }
+            : {
+                ...section.scenePatch,
+                shaderId: 'image-backdrop',
+                backgroundImagePatch: { ...baselineCamera, ...camera, assetId },
+              },
+        };
+      }),
+    };
   };
 
   /**
@@ -580,38 +814,14 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     storyboardStatusMessage.value = '正在离线分析曲目低频能量曲线与鼓点边界…';
 
     try {
-      const detectedSections = detectAudioSections(
-        inputs.audioPlayer.track,
-        inputs.liveTrim.value,
-        inputs.liveLyrics.value
-      );
-      const baselineStoryboard = buildRuleBasedStoryboard(inputs.liveScene.value, detectedSections);
-
       await inputs.loadModels(true).catch(() => undefined);
-      const readyModel = inputs.resolveReadyModelProfile(null);
-      let finalStoryboard: MusicVisualStoryboard = baselineStoryboard;
-
-      if (readyModel) {
-        storyboardStatusMessage.value = `已识别 ${detectedSections.length} 段情绪结构，AI 导演正在编排整曲分镜与转场…`;
-        const aiPlan = await runAgentStoryboardPlan(
-          {
-            type: 'music-storyboard-plan',
-            requestId: `storyboard-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            modelId: readyModel.id,
-            currentScene: inputs.cloneSceneDraft(inputs.liveScene.value),
-            audioContext: inputs.buildAgentAudioContext(),
-            detectedSections,
-          },
-          14_000
-        );
-        if (aiPlan && aiPlan.enabled && aiPlan.sections.length > 0) {
-          finalStoryboard = aiPlan;
-        }
-      }
-
-      if (seq !== storyboardPlanSeq || !inputs.activeProject.value) {
-        return;
-      }
+      if (seq !== storyboardPlanSeq || !inputs.activeProject.value) return;
+      const finalStoryboard = await prepareStudioStoryboard(inputs.liveScene.value, null, undefined, {
+        onStatus: (message) => {
+          if (seq === storyboardPlanSeq) storyboardStatusMessage.value = message;
+        },
+      });
+      if (!finalStoryboard || seq !== storyboardPlanSeq || !inputs.activeProject.value) return;
 
       const nextScene: MusicVisualScene = {
         ...inputs.cloneSceneDraft(inputs.liveScene.value),
@@ -626,7 +836,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
       inputs.renderStageAt(inputs.previewTimeSec, inputs.isPlaying.value);
       await inputs.commitProjectPatchNow({
         scene: nextScene,
-        coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+        ...buildProjectThumbnailPatch(nextScene),
       });
     } catch {
       if (seq === storyboardPlanSeq) {
@@ -643,14 +853,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
    * 关闭整曲情绪分镜，恢复单场景基准舞台配置
    */
   const handleDisableStoryboard = async (): Promise<void> => {
-    const current = resolveStoryboardConfig(inputs.liveScene.value.storyboard);
-    const nextScene: MusicVisualScene = {
-      ...inputs.cloneSceneDraft(inputs.liveScene.value),
-      storyboard: {
-        ...current,
-        enabled: false,
-      },
-    };
+    const nextScene = pauseStudioStoryboard(inputs.liveScene.value);
     inputs.liveScene.value = nextScene;
     activeStoryboardSectionId.value = null;
     storyboardStatusMessage.value = '';
@@ -658,8 +861,75 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     inputs.requestStaticRedraw();
     await inputs.commitProjectPatchNow({
       scene: nextScene,
-      coverDataUrl: renderSceneThumbnail(nextScene, 480, 300),
+      ...buildProjectThumbnailPatch(nextScene),
     });
+  };
+
+  /**
+   * 先在当前项目中恢复分镜引用的位图，再持久化启用状态。切换项目或更换分镜后忽略迟到结果。
+   */
+  const handleResumeStoryboard = async (): Promise<void> => {
+    const projectId = inputs.activeProject.value?.id;
+    const scene = inputs.liveScene.value;
+    const storyboard = scene.storyboard;
+    const seq = storyboardPlanSeq;
+    if (
+      !projectId ||
+      !inputs.hasRealAudioTrack.value ||
+      !storyboard?.sections.length ||
+      storyboard.enabled ||
+      isPlanningStoryboard.value ||
+      resumingStoryboardSeq === seq
+    )
+      return;
+
+    const isCurrent = () =>
+      seq === storyboardPlanSeq &&
+      inputs.activeProject.value?.id === projectId &&
+      inputs.hasRealAudioTrack.value &&
+      equalDirectorDraftValue(storyboard, inputs.liveScene.value.storyboard);
+
+    resumingStoryboardSeq = seq;
+    storyboardStatusMessage.value = '';
+    try {
+      const assetIds = new Set(storyboard.imageAssets?.map((image) => image.assetId));
+      if (scene.shaderId === 'image-backdrop' && scene.backgroundImage) {
+        assetIds.add(scene.backgroundImage.assetId);
+      }
+      if (assetIds.size) {
+        storyboardStatusMessage.value = '正在加载分镜引用的本地图片…';
+        const images = await Promise.all([...assetIds].map((id) => inputs.syncBackgroundImageCache(projectId, id)));
+        if (!isCurrent()) return;
+        if (images.some((image) => !image)) {
+          storyboardStatusMessage.value = '分镜引用的本地图片缺失或无法读取，请恢复原素材或重新编排分镜。';
+          return;
+        }
+      }
+
+      const enabledStoryboard = { ...storyboard, enabled: true };
+      if (sceneUsesThree({ ...scene, storyboard: enabledStoryboard })) {
+        try {
+          await loadThreeModule();
+        } catch {
+          if (isCurrent()) storyboardStatusMessage.value = '无法加载 3D 舞台，请稍后重试。';
+          return;
+        }
+        if (!isCurrent()) return;
+      }
+      const next = { ...inputs.liveScene.value, storyboard: enabledStoryboard };
+      const saved = await inputs.commitProjectPatchNow({ scene: next, ...buildProjectThumbnailPatch(next) }, projectId);
+      if (!isCurrent()) return;
+      if (!saved) {
+        storyboardStatusMessage.value = '未能保存分镜恢复结果，请重试。';
+        return;
+      }
+      inputs.liveScene.value = { ...inputs.liveScene.value, storyboard: enabledStoryboard };
+      storyboardStatusMessage.value = '';
+      inputs.directorBaseFeedback.value = '已重新启用原有分镜。';
+      inputs.requestStaticRedraw();
+    } finally {
+      if (resumingStoryboardSeq === seq) resumingStoryboardSeq = undefined;
+    }
   };
 
   /**
@@ -718,6 +988,8 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
   };
   return {
     liveCover,
+    prepareStudioCover,
+    prepareStudioStoryboard,
     liveStoryboard,
     hasActiveStoryboard,
     activeStoryboardSection,
@@ -771,6 +1043,7 @@ export const useStudioCoverStoryboard = (inputs: StudioCoverStoryboardInputs) =>
     handleApplyCoverPalette,
     handleGenerateStoryboard,
     handleDisableStoryboard,
+    handleResumeStoryboard,
     handleSeekStoryboardSection,
     handleCycleStoryboardTransition,
     handleOpenStoryboardControl,

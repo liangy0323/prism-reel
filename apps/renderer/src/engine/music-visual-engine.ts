@@ -53,6 +53,16 @@ export class MusicVisualEngine {
   }
 
   /**
+   * 在当前舞台的实际背景管线上校验独立 3D 场景。
+   */
+  public compileCustom3DScene(
+    scene: MusicVisualScene,
+    meta?: Pick<ForegroundOverlayContext, 'trackTitle' | 'artist'>
+  ): Promise<ShaderCompileResult> {
+    return this.bgRenderer.compileCustom3DScene(scene, meta);
+  }
+
+  /**
    * 确定性渲染指定时间点的完整双层音乐视效画面
    *
    * @param timeSec 当前渲染时刻（秒）
@@ -81,7 +91,8 @@ export class MusicVisualEngine {
       size.bgWidth,
       size.bgHeight,
       transition,
-      overlay.backgroundImage ?? null
+      overlay.backgroundImage ?? null,
+      overlay
     );
     const fgRendered = this.fgRenderer.renderFrame(
       timeSec,

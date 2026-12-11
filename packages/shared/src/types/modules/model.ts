@@ -57,6 +57,11 @@ export interface ModelProviderPreset {
  */
 export interface ModelProfile {
   /**
+   * 预留的显式视觉能力标记，当前导演仍可仅使用本地提取的文本观测。
+   */
+  supportsVision?: boolean;
+
+  /**
    * 模型配置记录唯一 ID
    */
   id: string;

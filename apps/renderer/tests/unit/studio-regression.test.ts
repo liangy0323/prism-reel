@@ -126,7 +126,7 @@ describe('渲染端导出音轨预判与音频导入竞态回归', () => {
       }),
     } as unknown as WebAudioMusicPlayer;
 
-    const { importAudioFileToStudio } = useStudioAudioImport({
+    const { importAudioFileToStudio, getPendingAudioReady } = useStudioAudioImport({
       activeProject,
       audioPlayer: mockPlayer,
       liveScene: ref({ ...DEFAULT_MUSIC_VISUAL_SCENE, palette: { ...DEFAULT_MUSIC_VISUAL_SCENE.palette } }),
@@ -183,12 +183,16 @@ describe('渲染端导出音轨预判与音频导入竞态回归', () => {
     const fastFile = new File([new Uint8Array(16)], 'fast.mp3', { type: 'audio/mpeg' });
 
     const slowTask = importAudioFileToStudio(slowFile);
+    expect(getPendingAudioReady()).toBe(slowTask);
     const fastTask = importAudioFileToStudio(fastFile);
+    expect(getPendingAudioReady()).toBe(fastTask);
+    await slowTask;
     expect(storyboardInvalidatedCount).toBe(2);
 
     // 快文件先读完并落盘，随后慢文件才返回
     fastDeferred.resolve(new ArrayBuffer(16));
     await fastTask;
+    expect(getPendingAudioReady()).toBeNull();
     slowDeferred.resolve(new ArrayBuffer(16));
     await slowTask;
 

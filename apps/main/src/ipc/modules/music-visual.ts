@@ -6,6 +6,7 @@ import { resolveMusicCover, searchMusicCover } from '@/core/music-cover-service'
 import {
   appendMusicDirectorMessage,
   clearMusicDirectorMessages,
+  commitMusicDirectorTurn,
   createMusicProject,
   deleteMusicProject,
   deleteMusicTemplate,
@@ -14,6 +15,7 @@ import {
   listMusicProjects,
   listMusicTemplates,
   saveMusicTemplate,
+  updateMusicDirectorMessageTrace,
   updateMusicProject,
 } from '@/core/music-project-service';
 
@@ -47,6 +49,12 @@ export const registerMusicVisualHandlers = (): void => {
   );
   handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE, (_win, input: unknown) =>
     appendMusicDirectorMessage(input)
+  );
+  handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_COMMIT_TURN, (_win, input: unknown) =>
+    commitMusicDirectorTurn(input)
+  );
+  handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_UPDATE_MESSAGE_TRACE, (_win, input: unknown) =>
+    updateMusicDirectorMessageTrace(input)
   );
   handleRendererRequest(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES, (_win, projectId: unknown) =>
     clearMusicDirectorMessages(projectId)

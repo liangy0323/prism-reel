@@ -82,3 +82,7 @@ export {
 export { BUILTIN_FRAGMENT_SHADERS, FULLSCREEN_VERTEX_SHADER } from './webgl/shaders';
 export { DEFAULT_PREVIEW_AUDIO_SAMPLE, WebGLShaderRenderer } from './webgl/shader-renderer';
 export { disposeThumbnailRenderer, renderSceneThumbnail } from './webgl/thumbnail-service';
+
+export { observeDirectorImage } from './vision/image-observation';
+
+export { getLoadedThreeModule, loadThreeModule, sceneUsesThree } from './three/three-loader';

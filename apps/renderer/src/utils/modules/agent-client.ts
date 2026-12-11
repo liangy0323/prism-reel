@@ -40,6 +40,25 @@ const activeCoverAdviceRequests = new Map<string, ActiveCoverAdviceEntry>();
 const activeStoryboardPlanRequests = new Map<string, ActiveStoryboardPlanEntry>();
 
 /**
+ * 端口关闭或回包无法反序列化后，立即结束所有等待并允许下次请求重新连接。
+ */
+const disconnectPort = (port: MessagePort): void => {
+  if (activePort !== port) return;
+  activePort = null;
+  port.onmessage = null;
+  port.onmessageerror = null;
+  port.close();
+  const error = new AgentRequestError('AI 导演进程连接中断，请重试。', 'NETWORK_ERROR');
+  for (const entry of activeRequests.values()) entry.reject(error);
+  for (const entry of [...activeCoverAdviceRequests.values(), ...activeStoryboardPlanRequests.values()]) {
+    clearTimeout(entry.timer);
+    entry.resolve(null);
+  }
+  activeCoverAdviceRequests.clear();
+  activeStoryboardPlanRequests.clear();
+};
+
+/**
  * 将工作进程推送的消息按 `requestId` 路由到对应活跃请求
  */
 const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
@@ -87,7 +106,7 @@ const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
   }
 
   if (message.type === 'status') {
-    entry.handlers.onStatus?.(message.message, message.modelName);
+    entry.handlers.onStatus?.(message.message, message.modelName, message.stage);
     return;
   }
 
@@ -105,6 +124,10 @@ const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
     entry.result = {
       replyText: message.replyText,
       patch: message.patch,
+      actions: message.actions,
+      versionSummary: message.versionSummary,
+      rejectedActions: message.rejectedActions,
+      scene3dRepairSource: message.scene3dRepairSource,
       modelName: message.modelName,
       ...(message.suggestedImageQuery ? { suggestedImageQuery: message.suggestedImageQuery } : {}),
     };
@@ -113,19 +136,14 @@ const handlePortMessage = (event: MessageEvent<AgentServerMessage>): void => {
   }
 
   if (message.type === 'done') {
-    activeRequests.delete(requestId);
     entry.resolve({
       aborted: Boolean(message.aborted),
-      replyText: entry.result.replyText,
-      patch: entry.result.patch,
-      modelName: entry.result.modelName,
-      ...(entry.result.suggestedImageQuery ? { suggestedImageQuery: entry.result.suggestedImageQuery } : {}),
+      ...entry.result,
     });
     return;
   }
 
   if (message.type === 'error') {
-    activeRequests.delete(requestId);
     entry.reject(new AgentRequestError(message.message, message.code ?? 'UNKNOWN'));
   }
 };
@@ -170,6 +188,8 @@ export const ensureAgentPort = async (): Promise<MessagePort> => {
       window.removeEventListener('message', onWindowMessage);
       activePort = port;
       port.onmessage = handlePortMessage;
+      port.onmessageerror = () => disconnectPort(port);
+      port.addEventListener('close', () => disconnectPort(port), { once: true });
       port.start();
       connectPromise = null;
       resolve(port);
@@ -190,29 +210,57 @@ export const ensureAgentPort = async (): Promise<MessagePort> => {
 /**
  * 向 AI 导演进程发起单轮音乐视效编排或 GLSL 编译自愈修复请求
  *
- * @param payload 经协议约束的 `music-direct` 或 `music-repair` 请求载荷
+ * @param payload 经协议约束的 `music-direct` 或 `studio-reflect` 请求载荷
  * @param handlers 流式进度与正文分片回调
  */
 export const runAgentMusicRequest = async (
-  payload: Extract<AgentClientMessage, { type: 'music-direct' | 'music-repair' }>,
+  payload: Extract<AgentClientMessage, { type: 'music-direct' | 'studio-reflect' }>,
   handlers: AgentMusicRequestHandlers = {}
 ): Promise<AgentMusicRequestOutcome> => {
-  const port = await ensureAgentPort();
-
+  const { requestId } = payload;
+  const { signal } = handlers;
+  const aborted = { aborted: true, replyText: '', patch: null, modelName: '' };
+  if (signal?.aborted) return aborted;
+  if (activeRequests.has(requestId)) throw new AgentRequestError('导演请求编号重复。');
   return new Promise<AgentMusicRequestOutcome>((resolve, reject) => {
-    activeRequests.set(payload.requestId, {
+    let posted = false;
+    const cleanup = (): void => {
+      activeRequests.delete(requestId);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = (): void => {
+      cleanup();
+      if (posted) cancelAgentRequest(requestId);
+      resolve(aborted);
+    };
+    const entry: ActiveRequestEntry = {
       handlers,
       result: { replyText: '', patch: null, modelName: '' },
-      resolve,
-      reject,
-    });
-
-    try {
-      port.postMessage(toIpcPayload(payload));
-    } catch (error) {
-      activeRequests.delete(payload.requestId);
-      reject(new AgentRequestError(error instanceof Error ? error.message : '向 AI 导演发送指令失败。', 'UNKNOWN'));
-    }
+      resolve: (outcome) => {
+        cleanup();
+        resolve(outcome);
+      },
+      reject: (error) => {
+        cleanup();
+        reject(error);
+      },
+    };
+    activeRequests.set(requestId, entry);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    void ensureAgentPort()
+      .then((port) => {
+        if (activeRequests.get(requestId) !== entry) return;
+        port.postMessage(toIpcPayload(payload));
+        posted = true;
+      })
+      .catch((error: unknown) => {
+        if (activeRequests.get(requestId) !== entry) return;
+        entry.reject(
+          error instanceof AgentRequestError
+            ? error
+            : new AgentRequestError(error instanceof Error ? error.message : '向 AI 导演发送指令失败。')
+        );
+      });
   });
 };
 
@@ -222,37 +270,42 @@ export const runAgentMusicRequest = async (
  * @param payload 构图采样与曲目上下文
  * @param timeoutMs 超时毫秒数（默认 9000ms）
  */
-export const runAgentCoverAdvice = async (
+export const runAgentCoverAdvice = (
   payload: Extract<AgentClientMessage, { type: 'music-cover-advise' }>,
-  timeoutMs = 9_000
-): Promise<MusicCoverPlacementAdvice | null> => {
-  try {
-    const port = await ensureAgentPort();
-    return await new Promise<MusicCoverPlacementAdvice | null>((resolve) => {
-      const timer = setTimeout(() => {
-        activeCoverAdviceRequests.delete(payload.requestId);
-        cancelAgentRequest(payload.requestId);
-        resolve(null);
-      }, timeoutMs);
-
-      activeCoverAdviceRequests.set(payload.requestId, {
-        advice: null,
-        resolve,
-        timer,
-      });
-
-      try {
+  timeoutMs = 9_000,
+  signal?: AbortSignal
+): Promise<MusicCoverPlacementAdvice | null> =>
+  new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(null);
+      return;
+    }
+    const { requestId } = payload;
+    let posted = false;
+    let settled = false;
+    const finish = (value: MusicCoverPlacementAdvice | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      activeCoverAdviceRequests.delete(requestId);
+      signal?.removeEventListener('abort', cancel);
+      resolve(value);
+    };
+    const cancel = (): void => {
+      finish(null);
+      if (posted) cancelAgentRequest(requestId);
+    };
+    const timer = setTimeout(cancel, timeoutMs);
+    signal?.addEventListener('abort', cancel, { once: true });
+    void ensureAgentPort()
+      .then((port) => {
+        if (settled) return;
+        activeCoverAdviceRequests.set(requestId, { advice: null, resolve: finish, timer });
         port.postMessage(toIpcPayload(payload));
-      } catch {
-        clearTimeout(timer);
-        activeCoverAdviceRequests.delete(payload.requestId);
-        resolve(null);
-      }
-    });
-  } catch {
-    return null;
-  }
-};
+        posted = true;
+      })
+      .catch(() => finish(null));
+  });
 
 /**
  * 请求 AI 导演进程基于离线切分出的歌曲能量段落编排整曲多段 MV 分镜剧本（未配置模型或超时静默返回 null）
@@ -260,37 +313,42 @@ export const runAgentCoverAdvice = async (
  * @param payload 曲目氛围与切分段落数组
  * @param timeoutMs 超时毫秒数（默认 14000ms）
  */
-export const runAgentStoryboardPlan = async (
+export const runAgentStoryboardPlan = (
   payload: Extract<AgentClientMessage, { type: 'music-storyboard-plan' }>,
-  timeoutMs = 14_000
-): Promise<MusicVisualStoryboard | null> => {
-  try {
-    const port = await ensureAgentPort();
-    return await new Promise<MusicVisualStoryboard | null>((resolve) => {
-      const timer = setTimeout(() => {
-        activeStoryboardPlanRequests.delete(payload.requestId);
-        cancelAgentRequest(payload.requestId);
-        resolve(null);
-      }, timeoutMs);
-
-      activeStoryboardPlanRequests.set(payload.requestId, {
-        storyboard: null,
-        resolve,
-        timer,
-      });
-
-      try {
+  timeoutMs = 14_000,
+  signal?: AbortSignal
+): Promise<MusicVisualStoryboard | null> =>
+  new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(null);
+      return;
+    }
+    const { requestId } = payload;
+    let posted = false;
+    let settled = false;
+    const finish = (value: MusicVisualStoryboard | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      activeStoryboardPlanRequests.delete(requestId);
+      signal?.removeEventListener('abort', cancel);
+      resolve(value);
+    };
+    const cancel = (): void => {
+      finish(null);
+      if (posted) cancelAgentRequest(requestId);
+    };
+    const timer = setTimeout(cancel, timeoutMs);
+    signal?.addEventListener('abort', cancel, { once: true });
+    void ensureAgentPort()
+      .then((port) => {
+        if (settled) return;
+        activeStoryboardPlanRequests.set(requestId, { storyboard: null, resolve: finish, timer });
         port.postMessage(toIpcPayload(payload));
-      } catch {
-        clearTimeout(timer);
-        activeStoryboardPlanRequests.delete(payload.requestId);
-        resolve(null);
-      }
-    });
-  } catch {
-    return null;
-  }
-};
+        posted = true;
+      })
+      .catch(() => finish(null));
+  });
 
 /**
  * 主动中止指定 `requestId` 对应的流式生成任务
@@ -301,8 +359,9 @@ export const cancelAgentRequest = (requestId: string): void => {
   if (!activePort || !requestId) {
     return;
   }
-  activePort.postMessage({
-    type: 'cancel',
-    requestId,
-  } satisfies AgentClientMessage);
+  try {
+    activePort.postMessage({ type: 'cancel', requestId } satisfies AgentClientMessage);
+  } catch {
+    disconnectPort(activePort);
+  }
 };

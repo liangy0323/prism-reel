@@ -12,8 +12,9 @@ import type {
   ThemePalette,
 } from '@prism-reel/shared';
 
-import { computeSmartCoverPlacement, createPostFxForPreset, renderSceneThumbnail, resolvePostFxConfig } from '@/engine';
+import { computeSmartCoverPlacement, renderSceneThumbnail } from '@/engine';
 import type { StudioSceneEditingInputs } from '@/types';
+import { applyStudioAspectRatio, applyStudioPostFx, applyStudioSceneText } from './music-director-tools';
 
 /**
  * 将编辑器对标题、歌词和场景的操作写入本地草稿，并按交互频率选择立即保存或防抖保存。
@@ -86,17 +87,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
       return;
     }
 
-    const nextScene: MusicVisualScene = {
-      ...cloneSceneDraft(liveScene.value),
-      aspectRatio,
-    };
-    if (nextScene.cover?.enabled && nextScene.cover.placementMode === 'auto-ai') {
-      const advice = computeSmartCoverPlacement(nextScene, hasActiveLyrics.value);
-      nextScene.cover = {
-        ...nextScene.cover,
-        placement: advice.placement,
-      };
-    }
+    const nextScene = applyStudioAspectRatio(cloneSceneDraft(liveScene.value), aspectRatio, hasActiveLyrics.value);
     liveScene.value = nextScene;
     requestStaticRedraw();
 
@@ -118,6 +109,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
       foregroundMode: inspiration.scene.foregroundMode,
     };
     delete nextScene.customFragmentShader;
+    delete nextScene.custom3dScene;
     liveScene.value = nextScene;
     activeVersionId.value = null;
     if (hasActiveStoryboard.value) {
@@ -142,11 +134,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
    * 在「AI 增强」控制面板切换电影后期与虚拟镜头档位（纯净原画 / 电影胶片 / 高能现场）并立即落盘
    */
   const handleSelectPostFxPreset = (preset: MusicPostFxPreset): void => {
-    const nextPostFx = createPostFxForPreset(preset);
-    const nextScene: MusicVisualScene = {
-      ...cloneSceneDraft(liveScene.value),
-      postFx: nextPostFx,
-    };
+    const nextScene = { ...liveScene.value, postFx: applyStudioPostFx(liveScene.value, { preset }) };
     liveScene.value = nextScene;
     requestStaticRedraw();
     void commitProjectPatchNow({
@@ -159,15 +147,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
    * 实时微调电影后期四维光学滑块（泛光 / 颗粒 / 色散 / 镜头脉冲）并防抖落盘
    */
   const handleUpdatePostFx = (patch: Partial<MusicPostFxConfig>): void => {
-    const currentPostFx = resolvePostFxConfig(liveScene.value.postFx);
-    const nextPostFx = resolvePostFxConfig({
-      ...currentPostFx,
-      ...patch,
-    });
-    const nextScene: MusicVisualScene = {
-      ...cloneSceneDraft(liveScene.value),
-      postFx: nextPostFx,
-    };
+    const nextScene = { ...liveScene.value, postFx: applyStudioPostFx(liveScene.value, patch) };
     liveScene.value = nextScene;
     requestStaticRedraw();
     scheduleDebouncedSave({
@@ -227,10 +207,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
    * 更新左上角频道印记并防抖持久化
    */
   const handleUpdateChannelWatermark = (value: string): void => {
-    const nextScene: MusicVisualScene = {
-      ...cloneSceneDraft(liveScene.value),
-      channelWatermark: value,
-    };
+    const nextScene = applyStudioSceneText(liveScene.value, { channelWatermark: value });
     liveScene.value = nextScene;
     requestStaticRedraw();
     scheduleDebouncedSave({ scene: nextScene });
@@ -253,10 +230,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
    * 调整歌词整体时间偏移并实时重绘
    */
   const handleUpdateLyricOffset = (lyricOffsetSec: number): void => {
-    const nextScene: MusicVisualScene = {
-      ...cloneSceneDraft(liveScene.value),
-      lyricOffsetSec,
-    };
+    const nextScene = applyStudioSceneText(liveScene.value, { lyricOffsetSec });
     liveScene.value = nextScene;
     requestStaticRedraw();
     scheduleDebouncedSave({ scene: nextScene });
@@ -266,10 +240,7 @@ export const useStudioSceneEditing = (inputs: StudioSceneEditingInputs) => {
    * 调整歌词字号缩放倍率并实时重绘，同步防抖持久化到本地 SQLite
    */
   const handleUpdateLyricScale = (lyricScale: number): void => {
-    const nextScene: MusicVisualScene = {
-      ...cloneSceneDraft(liveScene.value),
-      lyricScale,
-    };
+    const nextScene = applyStudioSceneText(liveScene.value, { lyricScale });
     liveScene.value = nextScene;
     requestStaticRedraw();
     scheduleDebouncedSave({ scene: nextScene });

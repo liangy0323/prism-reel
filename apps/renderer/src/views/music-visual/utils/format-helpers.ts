@@ -11,6 +11,7 @@ import type {
   MusicAudioFxPresetMeta,
   MusicPostFxPreset,
   MusicPostFxPresetMeta,
+  MusicStoryboardSection,
   MusicVisualAudioMeta,
   MusicVisualSafeAreaPreset,
   MusicVisualShaderId,
@@ -32,6 +33,7 @@ const SHADER_LABEL_MAP = new Map<MusicVisualShaderId, string>([
   ...MUSIC_VISUAL_INSPIRATIONS.map((item): [MusicVisualShaderId, string] => [item.scene.shaderId, item.title]),
   ['image-backdrop', '本地图片背景'],
   ['custom', 'AI 自定义着色器'],
+  ['custom-3d', 'AI 3D 舞台'],
 ]);
 
 const SAFE_AREA_LABEL_MAP: Record<MusicVisualSafeAreaPreset, string> = {
@@ -48,6 +50,27 @@ const SAFE_AREA_LABEL_MAP: Record<MusicVisualSafeAreaPreset, string> = {
  */
 export const getShaderDisplayName = (shaderId: MusicVisualShaderId): string => {
   return SHADER_LABEL_MAP.get(shaderId) ?? shaderId;
+};
+
+/**
+ * 统一分镜列表、工具栏和时间轴的画面说明，保留原图运镜及曲目专属源码的区分。
+ *
+ * @param section 当前段落及其场景增量设置。
+ * @returns 可直接用于界面展示的背景短标签。
+ */
+export const formatStoryboardSectionBackground = (section: MusicStoryboardSection): string => {
+  const { shaderId, backgroundImagePatch: camera, customShaderKey, camera3dPatch } = section.scenePatch;
+  if (shaderId === 'custom-3d' || camera3dPatch) return '3D 镜头运镜';
+  if (shaderId === 'image-backdrop') {
+    if (camera?.fitMode === 'contain') return '原图全景';
+    return (camera?.zoom ?? 1) > 1.1 ? '原图推近' : '原图运镜';
+  }
+  if (shaderId === 'custom') {
+    if (customShaderKey === 'main') return '主场景专属画面';
+    if (customShaderKey === 'chorus') return '副歌专属画面';
+    return '曲目专属画面';
+  }
+  return shaderId ? getShaderDisplayName(shaderId) : '延续项目基准';
 };
 
 const AUDIO_FX_META_MAP = new Map<MusicAudioFxPreset, MusicAudioFxPresetMeta>(
@@ -151,6 +174,7 @@ export const buildAudioMetaFromAttachment = (
   const splitMatch = baseName.match(/^(.+?)\s*[-—–]\s*(.+)$/);
 
   return {
+    sourceId: crypto.randomUUID(),
     fileName: attachment.name,
     localPath: attachment.localPath,
     durationSec: 0,

@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  equalDirectorDraftValue,
+  MUSIC_STORYBOARD_MODES,
+  MUSIC_STORYBOARD_SHADER_KEYS,
+  sanitizeStoryboardShader,
+  sanitizeStoryboardImagePatch,
+  sanitizeCustom3DScene,
+  sanitizeCustom3DCameraPatch,
+  getMusicAudioSourceKey,
+  getMusicDirectorAudioSnapshot,
   DEFAULT_AUDIO_FX_INTENSITY,
   DEFAULT_AUDIO_TRIM_RANGE,
   DEFAULT_LYRIC_SCALE,
@@ -26,8 +35,11 @@ import {
   MUSIC_VISUAL_SHADER_IDS,
 } from '@prism-reel/shared';
 import type {
+  MusicDirectorAudioSnapshot,
   AspectRatio,
   AudioTrimRange,
+  DirectorActionStatus,
+  DirectorActionTraceItem,
   LyricLine,
   LyricWordSpan,
   MusicAudioFxPreset,
@@ -39,6 +51,7 @@ import type {
   MusicCoverStyle,
   MusicDirectorMessage,
   MusicDirectorShaderStatus,
+  MusicDirectorTurnResult,
   MusicPostFxConfig,
   MusicPostFxPreset,
   MusicSectionKind,
@@ -84,7 +97,7 @@ const SECTION_KIND_SET = new Set<string>(MUSIC_SECTION_KINDS);
 const TRANSITION_STYLE_SET = new Set<string>(MUSIC_TRANSITION_STYLES);
 const BACKGROUND_IMAGE_FIT_SET = new Set<string>(MUSIC_BACKGROUND_IMAGE_FIT_MODES);
 const BUILTIN_SHADER_SET = new Set<string>(
-  MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom' && id !== 'image-backdrop')
+  MUSIC_VISUAL_SHADER_IDS.filter((id) => id !== 'custom' && id !== 'image-backdrop' && id !== 'custom-3d')
 );
 const SHADER_STATUS_SET = new Set<MusicDirectorShaderStatus>([
   'none',
@@ -93,7 +106,15 @@ const SHADER_STATUS_SET = new Set<MusicDirectorShaderStatus>([
   'custom-ok',
   'custom-repaired',
   'custom-fallback',
+  'custom-3d-ok',
+  'custom-3d-repaired',
+  'custom-3d-fallback',
 ]);
+
+/**
+ * 仅允许保存宿主定义的操作状态，避免无法呈现的轨迹进入消息历史
+ */
+const DIRECTOR_ACTION_STATUSES = new Set<DirectorActionStatus>(['running', 'applied', 'skipped', 'rejected', 'failed']);
 
 /**
  * 封面截图 Data URL 最大允许长度（约 768KB，兼顾项目封面与智能专辑封面安全持久化）
@@ -301,7 +322,10 @@ const sanitizeBackgroundImage = (raw: unknown): MusicVisualBackgroundImage | und
 /**
  * 校验并规整整曲情绪分镜剧本配置，确保所有时间边界、着色器 ID 与转场风格安全可控
  */
-const sanitizeStoryboard = (raw: unknown): MusicVisualStoryboard | undefined => {
+const sanitizeStoryboard = (
+  raw: unknown,
+  baseImage?: MusicVisualBackgroundImage
+): MusicVisualStoryboard | undefined => {
   if (!raw || typeof raw !== 'object') {
     return undefined;
   }
@@ -311,6 +335,24 @@ const sanitizeStoryboard = (raw: unknown): MusicVisualStoryboard | undefined => 
   const advisor = candidate.advisor === 'ai-director' ? 'ai-director' : 'energy-director';
   const summary = sanitizeText(candidate.summary, 160);
   const rawSections = Array.isArray(candidate.sections) ? candidate.sections : [];
+  const mode = MUSIC_STORYBOARD_MODES.find((value) => value === candidate.mode);
+  const custom3dScene =
+    mode === 'song-custom-3d' && candidate.custom3dScene ? sanitizeCustom3DScene(candidate.custom3dScene).scene : null;
+  const customShaders: Record<string, string> = {};
+  if (mode === 'song-custom' && candidate.customShaders && typeof candidate.customShaders === 'object') {
+    const pool = candidate.customShaders as Record<string, unknown>;
+    for (const key of MUSIC_STORYBOARD_SHADER_KEYS) {
+      const shader = sanitizeStoryboardShader(pool[key]);
+      if (shader) customShaders[key] = shader;
+    }
+  }
+  const imageAssets =
+    mode === 'image-cinema' && Array.isArray(candidate.imageAssets)
+      ? candidate.imageAssets
+          .slice(0, 4)
+          .map(sanitizeBackgroundImage)
+          .filter((image) => image !== undefined)
+      : [];
 
   const sections: MusicStoryboardSection[] = [];
   for (let i = 0; i < rawSections.length && sections.length < 16; i += 1) {
@@ -331,8 +373,33 @@ const sanitizeStoryboard = (raw: unknown): MusicVisualStoryboard | undefined => 
       obj.scenePatch && typeof obj.scenePatch === 'object' ? (obj.scenePatch as Record<string, unknown>) : {};
     const scenePatch: MusicStoryboardSectionPatch = {};
 
-    if (typeof rawPatch.shaderId === 'string' && BUILTIN_SHADER_SET.has(rawPatch.shaderId)) {
-      scenePatch.shaderId = rawPatch.shaderId as Exclude<MusicVisualShaderId, 'custom'>;
+    if (mode === 'song-custom-3d') {
+      scenePatch.shaderId = 'custom-3d';
+      const camera = sanitizeCustom3DCameraPatch(rawPatch.camera3dPatch);
+      if (camera) scenePatch.camera3dPatch = camera;
+    } else if (mode === 'image-cinema') {
+      scenePatch.shaderId = 'image-backdrop';
+      const camera = sanitizeStoryboardImagePatch(rawPatch.backgroundImagePatch);
+      if (camera) {
+        if (
+          camera.assetId &&
+          camera.assetId !== baseImage?.assetId &&
+          !imageAssets.some((image) => image.assetId === camera.assetId)
+        )
+          delete camera.assetId;
+        scenePatch.backgroundImagePatch = camera;
+      }
+    } else if (
+      mode === 'song-custom' &&
+      typeof rawPatch.customShaderKey === 'string' &&
+      Object.hasOwn(customShaders, rawPatch.customShaderKey)
+    ) {
+      scenePatch.shaderId = 'custom';
+      scenePatch.customShaderKey = rawPatch.customShaderKey;
+    } else if (mode === 'song-custom' && rawPatch.shaderId === 'custom') {
+      scenePatch.shaderId = 'custom';
+    } else if (typeof rawPatch.shaderId === 'string' && BUILTIN_SHADER_SET.has(rawPatch.shaderId)) {
+      scenePatch.shaderId = rawPatch.shaderId as MusicVisualShaderId;
     }
     if (rawPatch.palette && typeof rawPatch.palette === 'object') {
       const pObj = rawPatch.palette as Record<string, unknown>;
@@ -381,6 +448,10 @@ const sanitizeStoryboard = (raw: unknown): MusicVisualStoryboard | undefined => 
     enabled: enabled && sections.length > 0,
     ...(summary ? { summary } : {}),
     advisor,
+    ...(mode ? { mode } : {}),
+    ...(Object.keys(customShaders).length ? { customShaders } : {}),
+    ...(custom3dScene ? { custom3dScene } : {}),
+    ...(imageAssets.length ? { imageAssets } : {}),
     sections,
   };
 };
@@ -415,6 +486,8 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
       ? (candidate.safeAreaPreset as MusicVisualSafeAreaPreset)
       : base.safeAreaPreset;
 
+  const custom3dScene =
+    shaderId === 'custom-3d' ? sanitizeCustom3DScene(candidate.custom3dScene ?? base.custom3dScene).scene : null;
   const customFragmentShader =
     typeof candidate.customFragmentShader === 'string'
       ? candidate.customFragmentShader.slice(0, 64 * 1024)
@@ -428,12 +501,13 @@ const sanitizeScene = (raw: unknown, base: MusicVisualScene = DEFAULT_MUSIC_VISU
       : sanitizeBackgroundImage(
           candidate.backgroundImage !== undefined ? candidate.backgroundImage : base.backgroundImage
         );
-  const sanitizedStoryboard = sanitizeStoryboard(candidate.storyboard ?? base.storyboard);
+  const sanitizedStoryboard = sanitizeStoryboard(candidate.storyboard ?? base.storyboard, sanitizedBackgroundImage);
 
   return {
     aspectRatio,
     fps: clampNumber(candidate.fps, 24, 60, base.fps),
-    shaderId,
+    shaderId: shaderId === 'custom-3d' && !custom3dScene ? 'prism-aurora' : shaderId,
+    ...(custom3dScene ? { custom3dScene } : {}),
     ...(customFragmentShader ? { customFragmentShader } : {}),
     palette: sanitizedPalette,
     intensity: clampNumber(candidate.intensity, 0.2, 1.6, base.intensity),
@@ -510,6 +584,9 @@ const sanitizeAudioMeta = (raw: unknown): MusicVisualAudioMeta | null => {
 
   return {
     fileName,
+    ...(typeof candidate.sourceId === 'string' && /^[\w-]{1,120}$/.test(candidate.sourceId)
+      ? { sourceId: candidate.sourceId }
+      : {}),
     localPath,
     durationSec: clampNumber(candidate.durationSec, 0, 7200, 0),
     trackTitle: sanitizeText(candidate.trackTitle, 120, fallbackTitle) || fallbackTitle,
@@ -721,6 +798,60 @@ export const getMusicProject = (rawId: unknown): MusicVisualProject | null => {
 };
 
 /**
+ * 跨项目或模板复制视觉资产，并同步改写基准图片、分镜素材和各段镜头编号。
+ * 同一张参考图只复制一次，调用方负责在新归属创建失败时清理目录。
+ */
+const transferSceneImages = async (
+  scene: MusicVisualScene,
+  toOwnerId: string,
+  fromOwnerId?: string
+): Promise<MusicVisualScene> => {
+  const background = scene.shaderId === 'image-backdrop' ? scene.backgroundImage : undefined;
+  const storyboard = scene.storyboard;
+  const referenced = storyboard?.imageAssets ?? [];
+  const assets = new Map(referenced.map((image) => [image.assetId, image]));
+  if (background) assets.set(background.assetId, background);
+  const resolved = new Map<string, MusicVisualBackgroundImage>();
+  for (const [assetId, image] of assets) {
+    if (!fromOwnerId) {
+      await readProjectImageAsset({ projectId: toOwnerId, assetId });
+      continue;
+    }
+    const copied = await copyProjectImageAsset({ assetId, fromOwnerId, toOwnerId });
+    resolved.set(assetId, {
+      ...image,
+      assetId: copied.assetId,
+      fileName: copied.fileName,
+      width: copied.width,
+      height: copied.height,
+      attribution: copied.attribution ?? image.attribution,
+    });
+  }
+  return {
+    ...scene,
+    backgroundImage: background ? (resolved.get(background.assetId) ?? background) : undefined,
+    ...(storyboard?.imageAssets && resolved.size
+      ? {
+          storyboard: {
+            ...storyboard,
+            imageAssets: storyboard.imageAssets.map((image) => resolved.get(image.assetId) ?? image),
+            sections: storyboard.sections.map((section) => {
+              const camera = section.scenePatch.backgroundImagePatch;
+              const image = camera?.assetId ? resolved.get(camera.assetId) : undefined;
+              return image
+                ? {
+                    ...section,
+                    scenePatch: { ...section.scenePatch, backgroundImagePatch: { ...camera, assetId: image.assetId } },
+                  }
+                : section;
+            }),
+          },
+        }
+      : {}),
+  };
+};
+
+/**
  * 新建一条音乐视效项目并持久化到本地 SQLite
  *
  * 若由带本地图片背景的个人模板建项，先将模板专属资产独立复制到新项目目录并重绑 `assetId`；
@@ -742,43 +873,25 @@ export const createMusicProject = async (rawInput?: unknown): Promise<MusicVisua
   const id = randomUUID();
   let copiedAssetToProject = false;
 
-  if (scene.shaderId === 'image-backdrop') {
-    if (!scene.backgroundImage?.assetId) {
-      throw new Error('图片背景场景缺少有效的素材引用，无法创建项目。');
-    }
-    if (!sourceTemplateId) {
-      throw new Error('缺少图片背景素材来源归属，无法直接创建依赖外部图片的新项目。');
-    }
+  if (scene.shaderId === 'image-backdrop' && !scene.backgroundImage?.assetId) {
+    throw new Error('图片背景场景缺少有效的素材引用，无法创建项目。');
+  }
+  const usesImages = scene.shaderId === 'image-backdrop' || Boolean(scene.storyboard?.imageAssets?.length);
+  if (usesImages && !sourceTemplateId) {
+    throw new Error('缺少图片背景素材来源归属，无法直接创建依赖外部图片的新项目。');
+  }
+  if (usesImages || scene.backgroundImage) {
     try {
-      const copied = await copyProjectImageAsset({
-        fromOwnerId: buildTemplateAssetOwnerId(sourceTemplateId),
-        assetId: scene.backgroundImage.assetId,
-        toOwnerId: id,
-      });
-      copiedAssetToProject = true;
-      scene = {
-        ...scene,
-        backgroundImage: {
-          ...scene.backgroundImage,
-          assetId: copied.assetId,
-          fileName: copied.fileName,
-          width: copied.width,
-          height: copied.height,
-          ...(copied.attribution
-            ? { attribution: { ...copied.attribution } }
-            : scene.backgroundImage.attribution
-              ? { attribution: { ...scene.backgroundImage.attribution } }
-              : {}),
-        },
-      };
+      scene = await transferSceneImages(
+        scene,
+        id,
+        usesImages ? buildTemplateAssetOwnerId(sourceTemplateId) : undefined
+      );
+      copiedAssetToProject = usesImages;
     } catch (error) {
       await cleanupProjectImageAssets(id);
       throw new Error('该模板引用的背景图片素材已缺失或无法读取，无法从该模板新建项目。', { cause: error });
     }
-  } else if (scene.backgroundImage) {
-    const restScene = { ...scene };
-    delete restScene.backgroundImage;
-    scene = restScene;
   }
 
   const name = deriveProjectName(
@@ -927,52 +1040,15 @@ export const saveMusicTemplate = async (rawInput: unknown): Promise<MusicVisualT
     targetTemplateId: string,
     targetScene: MusicVisualScene
   ): Promise<MusicVisualScene> => {
-    if (targetScene.shaderId !== 'image-backdrop') {
-      if (!targetScene.backgroundImage) {
-        return targetScene;
-      }
-      const restScene = { ...targetScene };
-      delete restScene.backgroundImage;
-      return restScene;
-    }
-
-    const bg = targetScene.backgroundImage;
-    if (!bg?.assetId) {
+    if (targetScene.shaderId === 'image-backdrop' && !targetScene.backgroundImage?.assetId) {
       throw new Error('当前图片背景缺少有效的素材引用，无法保存为模板。');
     }
-
-    const templateOwnerId = buildTemplateAssetOwnerId(targetTemplateId);
-    if (sourceProjectId) {
-      try {
-        const copied = await copyProjectImageAsset({
-          fromOwnerId: sourceProjectId,
-          assetId: bg.assetId,
-          toOwnerId: templateOwnerId,
-        });
-        return {
-          ...targetScene,
-          backgroundImage: {
-            ...bg,
-            assetId: copied.assetId,
-            fileName: copied.fileName,
-            width: copied.width,
-            height: copied.height,
-            ...(copied.attribution
-              ? { attribution: { ...copied.attribution } }
-              : bg.attribution
-                ? { attribution: { ...bg.attribution } }
-                : {}),
-          },
-        };
-      } catch (error) {
-        throw new Error('无法复制当前项目的背景图片素材到模板，模板保存已取消。', { cause: error });
-      }
-    }
-
-    // 未传来源项目时，校验该图片是否已归属于本模板自身目录
     try {
-      await readProjectImageAsset({ projectId: templateOwnerId, assetId: bg.assetId });
-      return targetScene;
+      return await transferSceneImages(
+        targetScene,
+        buildTemplateAssetOwnerId(targetTemplateId),
+        sourceProjectId || undefined
+      );
     } catch (error) {
       throw new Error('模板引用的背景图片资产不可用，请从包含该图片的项目中重新保存模板。', { cause: error });
     }
@@ -1057,6 +1133,7 @@ const parseDirectorMessageRow = (raw: Record<string, unknown>): MusicDirectorMes
   version_label: String(raw.version_label ?? ''),
   version_title: String(raw.version_title ?? ''),
   scene_snapshot_json: String(raw.scene_snapshot_json ?? ''),
+  action_trace_json: String(raw.action_trace_json ?? '[]'),
   shader_status: String(raw.shader_status ?? 'none'),
   model_name: String(raw.model_name ?? ''),
   created_at: Number(raw.created_at ?? 0),
@@ -1066,7 +1143,10 @@ const parseDirectorMessageRow = (raw: Record<string, unknown>): MusicDirectorMes
  * 将数据库行转换为共享 MusicDirectorMessage 实体
  */
 const toDirectorMessage = (row: MusicDirectorMessageRow): MusicDirectorMessage => {
-  const parsedSnapshot = row.scene_snapshot_json ? safeJsonParse(row.scene_snapshot_json, null) : null;
+  const parsed = row.scene_snapshot_json ? safeJsonParse(row.scene_snapshot_json, null) : null;
+  const snapshot = parsed && typeof parsed === 'object' && 'scene' in parsed ? parsed : null;
+  const sceneSnapshot = snapshot?.scene ?? parsed;
+  const audioSnapshot = sanitizeDirectorAudioSnapshot(snapshot && 'audio' in snapshot ? snapshot.audio : undefined);
   const shaderStatus: MusicDirectorShaderStatus = SHADER_STATUS_SET.has(row.shader_status as MusicDirectorShaderStatus)
     ? (row.shader_status as MusicDirectorShaderStatus)
     : 'none';
@@ -1079,11 +1159,45 @@ const toDirectorMessage = (row: MusicDirectorMessageRow): MusicDirectorMessage =
     ...(row.reasoning ? { reasoning: row.reasoning } : {}),
     versionLabel: row.version_label,
     versionTitle: row.version_title,
-    sceneSnapshot: parsedSnapshot ? sanitizeScene(parsedSnapshot) : null,
+    sceneSnapshot: sceneSnapshot ? sanitizeScene(sceneSnapshot) : null,
+    ...(audioSnapshot ? { audioSnapshot } : {}),
+    actionTrace: sanitizeDirectorTrace(safeJsonParse(row.action_trace_json, [])),
     shaderStatus,
     modelName: row.model_name,
     createdAt: row.created_at,
   };
+};
+
+/**
+ * 校验轻量音频快照。快照只保存音源标识、裁剪和声场，历史场景行没有这个字段。
+ */
+const sanitizeDirectorAudioSnapshot = (input: unknown): MusicDirectorAudioSnapshot | undefined => {
+  if (!input || typeof input !== 'object') return undefined;
+  const { audioSourceKey, audioFx, trim } = input as Record<string, unknown>;
+  if (typeof audioSourceKey !== 'string' || !audioSourceKey || !audioFx || typeof audioFx !== 'object')
+    return undefined;
+  const audio = sanitizeAudioMeta({ ...audioFx, fileName: 'snapshot', trim });
+  const snapshot = getMusicDirectorAudioSnapshot(audio);
+  return snapshot ? { ...snapshot, audioSourceKey } : undefined;
+};
+
+/**
+ * 只保留可读、可展示的轨迹字段，并限制单轮轨迹体积
+ *
+ * @param input 来自 IPC 或历史消息的轨迹
+ */
+const sanitizeDirectorTrace = (input: unknown): DirectorActionTraceItem[] => {
+  if (!Array.isArray(input)) return [];
+  return input.slice(0, 64).flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const fields = entry as Record<string, unknown>;
+    const status = fields.status as DirectorActionStatus;
+    const tool = sanitizeText(fields.tool, 80);
+    const label = sanitizeText(fields.label, 240);
+    if (!DIRECTOR_ACTION_STATUSES.has(status) || !tool || !label) return [];
+    const detail = sanitizeText(fields.detail, 1000);
+    return [{ tool, label, status, ...(detail ? { detail } : {}) }];
+  });
 };
 
 /**
@@ -1128,7 +1242,10 @@ export const appendMusicDirectorMessage = (rawInput: unknown): MusicDirectorMess
   const modelName = sanitizeText(candidate.modelName, 80);
   const sceneSnapshotJson =
     candidate.sceneSnapshot && typeof candidate.sceneSnapshot === 'object'
-      ? JSON.stringify(sanitizeScene(candidate.sceneSnapshot))
+      ? JSON.stringify({
+          scene: sanitizeScene(candidate.sceneSnapshot),
+          audio: sanitizeDirectorAudioSnapshot(candidate.audioSnapshot),
+        })
       : '';
 
   const db = getDatabase();
@@ -1138,8 +1255,8 @@ export const appendMusicDirectorMessage = (rawInput: unknown): MusicDirectorMess
   db.prepare(
     `INSERT INTO music_director_messages (
       id, project_id, role, content, reasoning, version_label, version_title,
-      scene_snapshot_json, shader_status, model_name, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      scene_snapshot_json, shader_status, model_name, created_at, action_trace_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     projectId,
@@ -1151,7 +1268,8 @@ export const appendMusicDirectorMessage = (rawInput: unknown): MusicDirectorMess
     sceneSnapshotJson,
     shaderStatus,
     modelName,
-    now
+    now,
+    JSON.stringify(sanitizeDirectorTrace(candidate.actionTrace))
   );
 
   const saved = db.prepare('SELECT * FROM music_director_messages WHERE id = ?').get(id) as
@@ -1161,6 +1279,89 @@ export const appendMusicDirectorMessage = (rawInput: unknown): MusicDirectorMess
     throw new Error('保存 AI 导演消息后未能读取记录。');
   }
   return toDirectorMessage(parseDirectorMessageRow(saved));
+};
+
+/**
+ * 把项目改动和对应版本消息写入同一笔事务，版本号仅在确有场景差异时分配
+ *
+ * @param rawInput 宿主校验后的项目补丁与导演回复
+ * @returns 已提交的项目和消息；任意一步失败会回滚并抛错
+ */
+export const commitMusicDirectorTurn = (rawInput: unknown): MusicDirectorTurnResult => {
+  if (!rawInput || typeof rawInput !== 'object' || !('message' in rawInput)) {
+    throw new Error('导演回合参数格式无效。');
+  }
+  const messageInput = rawInput.message;
+  if (!messageInput || typeof messageInput !== 'object') throw new Error('缺少导演回复。');
+  const message = messageInput as Record<string, unknown>;
+  const projectId = requireText(message.projectId, '项目 ID', 120);
+  const patch = 'patch' in rawInput ? rawInput.patch : undefined;
+  const db = getDatabase();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    let project = getMusicProject(projectId);
+    if (!project) throw new Error('导演回合所属项目不存在。');
+    let versionLabel = '';
+    if (patch !== undefined) {
+      if (!patch || typeof patch !== 'object') throw new Error('导演作品补丁无效。');
+      const scene = 'scene' in patch ? sanitizeScene(patch.scene, project.scene) : project.scene;
+      const audio = 'audio' in patch ? sanitizeAudioMeta(patch.audio) : project.audio;
+      if (getMusicAudioSourceKey(audio) !== getMusicAudioSourceKey(project.audio)) {
+        throw new Error('当前音轨已更换，请在新音轨上重试。');
+      }
+      if (
+        equalDirectorDraftValue(scene, project.scene) &&
+        equalDirectorDraftValue(getMusicDirectorAudioSnapshot(audio), getMusicDirectorAudioSnapshot(project.audio))
+      ) {
+        throw new Error('导演场景与当前项目相同，未产生版本。');
+      }
+      project = updateMusicProject({ ...patch, id: projectId, scene, audio });
+      const count = db
+        .prepare(
+          "SELECT COUNT(*) AS total FROM music_director_messages WHERE project_id = ? AND scene_snapshot_json <> ''"
+        )
+        .get(projectId);
+      versionLabel = `V${Number(count?.total ?? 0) + 1}`;
+    }
+    const savedMessage = appendMusicDirectorMessage({
+      ...message,
+      projectId,
+      role: 'assistant',
+      versionLabel,
+      sceneSnapshot: versionLabel ? project.scene : null,
+      audioSnapshot: versionLabel ? getMusicDirectorAudioSnapshot(project.audio) : undefined,
+      versionTitle: versionLabel ? message.versionTitle : '',
+      shaderStatus: versionLabel ? message.shaderStatus : 'none',
+    });
+    db.exec('COMMIT');
+    return { project, message: savedMessage };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+};
+
+/**
+ * 按消息及项目双重归属更新异步结果；已清理的历史不会因迟到的网络响应被重建
+ *
+ * @param rawInput 原消息归属、完整轨迹与可选的最终事实结论
+ * @returns 更新后的消息，版本快照保留提交时的值
+ */
+export const updateMusicDirectorMessageTrace = (rawInput: unknown): MusicDirectorMessage => {
+  if (!rawInput || typeof rawInput !== 'object') throw new Error('导演轨迹参数格式无效。');
+  const candidate = rawInput as Record<string, unknown>;
+  const projectId = requireText(candidate.projectId, '项目 ID', 120);
+  const messageId = requireText(candidate.messageId, '消息 ID', 120);
+  if (!Array.isArray(candidate.actionTrace)) throw new Error('缺少导演动作轨迹。');
+  const content = candidate.content === undefined ? null : requireText(candidate.content, '导演消息', 8000);
+  const row = getDatabase()
+    .prepare(
+      `UPDATE music_director_messages SET action_trace_json = ?, content = COALESCE(?, content)
+     WHERE id = ? AND project_id = ? AND role = 'assistant' RETURNING *`
+    )
+    .get(JSON.stringify(sanitizeDirectorTrace(candidate.actionTrace)), content, messageId, projectId);
+  if (!row) throw new Error('该项目中已找不到要更新的导演消息。');
+  return toDirectorMessage(parseDirectorMessageRow(row));
 };
 
 /**

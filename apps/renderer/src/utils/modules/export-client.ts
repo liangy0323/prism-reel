@@ -5,6 +5,8 @@ import {
   evaluateStoryboardAtTime,
   loadImageFromBytes,
   loadImageFromDataUrl,
+  loadThreeModule,
+  sceneUsesThree,
   OffscreenMusicCompositor,
   renderOfflineMusicAudioWav,
   resolveAudioFxState,
@@ -135,39 +137,49 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
     };
   };
 
+  const backgroundImages = new Map<string, NonNullable<ForegroundOverlayContext['backgroundImage']>>();
+  const getBackgroundImage = (scene: typeof options.scene): ForegroundOverlayContext['backgroundImage'] => {
+    return scene.shaderId === 'image-backdrop' && scene.backgroundImage
+      ? (backgroundImages.get(scene.backgroundImage.assetId) ?? null)
+      : null;
+  };
+
+  /**
+   * 每次导出只解码一次分镜需要的图片。帧处理阶段与实时预览同样按资产编号取图。
+   */
   const prepareOverlay = async (): Promise<ForegroundOverlayContext> => {
+    if (sceneUsesThree(options.scene)) await loadThreeModule();
     const resolvedCoverImage = options.scene.cover?.enabled
       ? (options.overlay.coverImage ??
         (options.scene.cover.dataUrl ? await loadImageFromDataUrl(options.scene.cover.dataUrl) : null))
       : null;
-
-    let resolvedBackgroundImage =
-      options.scene.shaderId === 'image-backdrop' ? (options.overlay.backgroundImage ?? null) : null;
-    if (
-      options.scene.shaderId === 'image-backdrop' &&
-      !resolvedBackgroundImage &&
-      options.projectId &&
-      options.scene.backgroundImage?.assetId
-    ) {
-      const api = window.electronAPI?.musicVisual;
-      if (api?.readImageAsset) {
-        const binary = await api.readImageAsset({
-          projectId: options.projectId,
-          assetId: options.scene.backgroundImage.assetId,
-        });
-        resolvedBackgroundImage = await loadImageFromBytes(binary.data, binary.mimeType);
-      }
+    const baseImage = options.scene.backgroundImage;
+    const usedAssetIds = new Set<string>();
+    if (options.scene.shaderId === 'image-backdrop' && baseImage) {
+      usedAssetIds.add(baseImage.assetId);
+      if (options.overlay.backgroundImage) backgroundImages.set(baseImage.assetId, options.overlay.backgroundImage);
     }
-
-    if (options.scene.shaderId === 'image-backdrop' && !resolvedBackgroundImage) {
+    if (options.scene.storyboard?.enabled && options.scene.storyboard.mode === 'image-cinema') {
+      if (baseImage) usedAssetIds.add(baseImage.assetId);
+      for (const image of options.scene.storyboard.imageAssets ?? []) usedAssetIds.add(image.assetId);
+    }
+    await Promise.all(
+      [...usedAssetIds].map(async (assetId) => {
+        if (backgroundImages.has(assetId)) return;
+        const api = window.electronAPI?.musicVisual;
+        if (!options.projectId || !api?.readImageAsset) {
+          throw new Error('未能加载分镜引用的背景图片，请确认图片仍在当前项目中。');
+        }
+        const binary = await api.readImageAsset({ projectId: options.projectId, assetId });
+        const bitmap = await loadImageFromBytes(binary.data, binary.mimeType);
+        if (!bitmap) throw new Error('分镜背景图片解码失败，请重新导入该图片后再导出。');
+        backgroundImages.set(assetId, bitmap);
+      })
+    );
+    if (options.scene.shaderId === 'image-backdrop' && !getBackgroundImage(options.scene)) {
       throw new Error('未能加载当前场景绑定的背景图片素材，请重新打开项目或重新导入该图片后再导出。');
     }
-
-    return {
-      ...options.overlay,
-      coverImage: resolvedCoverImage,
-      backgroundImage: resolvedBackgroundImage,
-    };
+    return { ...options.overlay, coverImage: resolvedCoverImage };
   };
 
   let preparedOverlay: Promise<ForegroundOverlayContext> | undefined;
@@ -257,24 +269,24 @@ export const runMusicVisualExport = (options: RunMusicVisualExportOptions): Expo
       const songTimeSec = Math.min(options.trimEndSec, options.trimStartSec + wallTimeSec * fxState.playbackRate);
       const audioFrame = sampleFrame(songTimeSec);
       const storyboardFrame = evaluateStoryboardAtTime(options.scene, songTimeSec);
+      const overlay = { ...exportOverlay, backgroundImage: getBackgroundImage(storyboardFrame.activeScene) };
+      const transition = storyboardFrame.transition
+        ? {
+            ...storyboardFrame.transition,
+            fromBackgroundImage: getBackgroundImage(storyboardFrame.transition.fromScene),
+          }
+        : null;
       return pixelFormat === 'yuv420p'
         ? compositor.renderYuvFrame(
             songTimeSec,
             audioFrame,
             storyboardFrame.activeScene,
-            exportOverlay,
+            overlay,
             dims,
-            storyboardFrame.transition,
+            transition,
             bgScale
           )
-        : compositor.renderRgbaFrame(
-            songTimeSec,
-            audioFrame,
-            storyboardFrame.activeScene,
-            exportOverlay,
-            dims,
-            storyboardFrame.transition
-          );
+        : compositor.renderRgbaFrame(songTimeSec, audioFrame, storyboardFrame.activeScene, overlay, dims, transition);
     },
   });
   return { cancel: task.cancel, promise: task.promise.finally(() => compositor.dispose()) };

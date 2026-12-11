@@ -38,7 +38,7 @@
 import { MUSIC_SECTION_KIND_META } from '@prism-reel/shared';
 import type { MusicStoryboardSection } from '@prism-reel/shared';
 
-import { formatTimecode, getShaderDisplayName } from '../../../utils/format-helpers';
+import { formatStoryboardSectionBackground, formatTimecode } from '../../../utils/format-helpers';
 
 /**
  * 底部极简分镜条输入参数
@@ -84,7 +84,7 @@ const emits = defineEmits<Emits>();
 const renderedSegments = computed(() =>
   props.sections.map((section) => {
     const meta = MUSIC_SECTION_KIND_META[section.kind];
-    const shaderName = section.scenePatch.shaderId ? getShaderDisplayName(section.scenePatch.shaderId) : '延续项目基准';
+    const shaderName = formatStoryboardSectionBackground(section);
     const weight = Math.max(0.5, section.endSec - section.startSec);
     return {
       section,
@@ -107,7 +107,7 @@ const activeSegmentSummary = computed<string>(() => {
   if (!current) {
     return '';
   }
-  const shaderName = current.scenePatch.shaderId ? getShaderDisplayName(current.scenePatch.shaderId) : '延续项目基准';
+  const shaderName = formatStoryboardSectionBackground(current);
   return `${current.label} · ${shaderName}`;
 });
 </script>

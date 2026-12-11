@@ -1,16 +1,18 @@
-import type { AgentClientMessage } from '@prism-reel/shared';
-import type { AgentMessagePort, AgentStudioContext } from '@/types';
+import type { AgentClientMessage, DirectorProgressStage } from '@prism-reel/shared';
+import type { AgentMessagePort, AgentStudioContext, LlmChatMessage } from '@/types';
 import {
   buildCoverPlacementMessages,
-  buildGlslRepairMessages,
+  buildStudioReflectionMessages,
   buildMusicDirectorSystemPrompt,
+  cleanDirectorPresetLabels,
+  splitDirectorProse,
   buildMusicDirectorUserPrompt,
   buildStoryboardPlanMessages,
   parseCoverPlacementAdvice,
   parseDirectorCompletion,
   parseStoryboardPlanCompletion,
 } from '../modules/director-prompt';
-import type { LlmChatMessage } from '../modules/director-prompt';
+import { createDirectorFenceReader } from '../modules/director-fences';
 import { LlmStreamError, streamLlmCompletion } from '../modules/llm-stream';
 
 /**
@@ -21,84 +23,18 @@ import { LlmStreamError, streamLlmCompletion } from '../modules/llm-stream';
  */
 export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
   /**
-   * 创建代码块屏蔽流式转发器：仅将前置中文创意说明实时流向聊天气泡，遇到 ``` 代码块后切换为进度状态提示
-   */
-  const createProseStreamFilter = (port: AgentMessagePort, requestId: string) => {
-    let accumulated = '';
-    let emittedLength = 0;
-    let insideFence = false;
-    let announcedSceneJson = false;
-    let announcedGlsl = false;
-    let announcedImageSearch = false;
-
-    return (chunk: string): void => {
-      accumulated += chunk;
-
-      if (!insideFence) {
-        const fenceIndex = accumulated.indexOf('```');
-        if (fenceIndex !== -1) {
-          const cleanHead = accumulated.slice(emittedLength, fenceIndex);
-          if (cleanHead) {
-            port.postMessage({ type: 'text-delta', requestId, chunk: cleanHead });
-          }
-          emittedLength = fenceIndex;
-          insideFence = true;
-        } else {
-          // 末尾保留最多 2 个反引号缓冲，防止跨分片切碎 ``` 标记。
-          const safeEnd = accumulated.endsWith('``')
-            ? accumulated.length - 2
-            : accumulated.endsWith('`')
-              ? accumulated.length - 1
-              : accumulated.length;
-          if (safeEnd > emittedLength) {
-            port.postMessage({
-              type: 'text-delta',
-              requestId,
-              chunk: accumulated.slice(emittedLength, safeEnd),
-            });
-            emittedLength = safeEnd;
-          }
-          return;
-        }
-      }
-
-      if (!announcedGlsl && /```(?:glsl|frag|fragment|shader)/i.test(accumulated)) {
-        announcedGlsl = true;
-        port.postMessage({
-          type: 'status',
-          requestId,
-          message: '正在编写自定义 WebGL2 GLSL 300 es 着色器…',
-        });
-      } else if (!announcedImageSearch && /```image-search/i.test(accumulated)) {
-        announcedImageSearch = true;
-        port.postMessage({
-          type: 'status',
-          requestId,
-          message: '正在整理适合当前曲目的意境配图关键词…',
-        });
-      } else if (!announcedSceneJson && /```(?:scene-json|json)/i.test(accumulated)) {
-        announcedSceneJson = true;
-        port.postMessage({
-          type: 'status',
-          requestId,
-          message: '正在编排舞台色板、前景主体与律动参数…',
-        });
-      }
-    };
-  };
-
-  /**
    * 执行一轮音乐视效 AI 导演流式编排（或自定义 GLSL 编译报错后的静默自愈修复）
    */
   const runMusicDirectorTurn = async (
     port: AgentMessagePort,
-    message: Extract<AgentClientMessage, { type: 'music-direct' | 'music-repair' }>
+    message: Extract<AgentClientMessage, { type: 'music-direct' | 'studio-reflect' }>
   ): Promise<void> => {
     const { requestId } = message;
     const controller = context.startRequest(requestId);
 
     try {
       const credentials = await context.requestModelCredentials(message.modelId);
+      controller.signal.throwIfAborted();
       if (!credentials) {
         port.postMessage({
           type: 'error',
@@ -119,24 +55,21 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
         return;
       }
 
-      port.postMessage({
-        type: 'status',
-        requestId,
-        modelName: credentials.name,
-        message:
-          message.type === 'music-repair'
-            ? `正在静默修复着色器编译错误（第 ${message.attempt} 次）…`
-            : `已连接 ${credentials.name}，正在构思视觉方案…`,
-      });
+      let currentStage: DirectorProgressStage | undefined;
+      const enterStage = (stage: DirectorProgressStage, label: string): void => {
+        if (stage === currentStage) return;
+        currentStage = stage;
+        port.postMessage({ type: 'status', requestId, stage, modelName: credentials.name, message: label });
+      };
+      if (message.type === 'studio-reflect') {
+        enterStage('reflecting', message.kind === 'code-compile' ? '正在修复着色器编译错误…' : '正在修正导演动作…');
+      } else {
+        enterStage('thinking', `已连接 ${credentials.name}，正在构思视觉方案…`);
+      }
 
       let llmMessages: LlmChatMessage[];
-      if (message.type === 'music-repair') {
-        llmMessages = buildGlslRepairMessages(
-          message.originalPrompt,
-          message.failedShader,
-          message.compileError,
-          message.currentScene
-        );
+      if (message.type === 'studio-reflect') {
+        llmMessages = buildStudioReflectionMessages(message);
       } else {
         const recentHistory: LlmChatMessage[] = message.history.slice(-8).map((item) => ({
           role: item.role,
@@ -152,13 +85,32 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
               message.currentScene,
               message.audioContext,
               message.projectAssets,
-              message.attachedImageAssetIds
+              message.attachedImageAssetIds,
+              message.imageObservation,
+              message.storyboardContext
             ),
           },
         ];
       }
 
-      const forwardProseDelta = createProseStreamFilter(port, requestId);
+      let proseSuffix = '';
+      const streamProse = (chunk: string): void => {
+        if (!chunk) return;
+        if (chunk.trim()) enterStage('streaming-prose', '正在生成导演回复…');
+        port.postMessage({ type: 'text-delta', requestId, chunk });
+      };
+      const reader = createDirectorFenceReader({
+        prose: (chunk) => {
+          const [visible, suffix] = splitDirectorProse(proseSuffix + chunk);
+          proseSuffix = suffix;
+          streamProse(visible);
+        },
+        start: (name) => {
+          if (name === 'glsl') enterStage('authoring-shader', '正在编写 WebGL2 着色器…');
+          else if (name === 'scene-3d') enterStage('authoring-3d', '正在构建 3D 舞台场景与材质…');
+          else enterStage('planning-actions', '正在编排导演动作…');
+        },
+      });
 
       const rawCompletion = await streamLlmCompletion(
         credentials,
@@ -166,11 +118,12 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
         {
           onTextDelta: (chunk) => {
             if (message.type === 'music-direct') {
-              forwardProseDelta(chunk);
+              reader.push(chunk);
             }
           },
           onReasoningDelta: (chunk) => {
             if (message.type === 'music-direct') {
+              enterStage('thinking', '正在构思视觉方案…');
               port.postMessage({ type: 'reasoning-delta', requestId, chunk });
             }
           },
@@ -178,14 +131,14 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
         controller.signal
       );
 
-      const parsed = parseDirectorCompletion(rawCompletion);
+      reader.finish();
+      streamProse(cleanDirectorPresetLabels(proseSuffix));
+      const parsed = parseDirectorCompletion(rawCompletion, message.currentScene.shaderId);
       port.postMessage({
         type: 'music-result',
         requestId,
-        replyText: parsed.replyText,
-        patch: parsed.patch,
+        ...parsed,
         modelName: credentials.name,
-        ...(parsed.suggestedImageQuery ? { suggestedImageQuery: parsed.suggestedImageQuery } : {}),
       });
       port.postMessage({
         type: 'done',
@@ -308,10 +261,20 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
         return;
       }
 
+      const storyboardMode =
+        message.storyboardMode && message.storyboardMode !== 'preset-mix'
+          ? message.storyboardMode
+          : message.currentScene.shaderId === 'image-backdrop'
+            ? 'image-cinema'
+            : message.currentScene.shaderId === 'custom-3d'
+              ? 'song-custom-3d'
+              : 'song-custom';
+      const request = { ...message, storyboardMode } as const;
       const llmMessages = buildStoryboardPlanMessages(
         message.currentScene,
         message.audioContext,
-        message.detectedSections
+        message.detectedSections,
+        request
       );
 
       const rawCompletion = await streamLlmCompletion(
@@ -324,7 +287,8 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
       const storyboard = parseStoryboardPlanCompletion(
         rawCompletion,
         message.detectedSections,
-        message.currentScene.lyricStyle === 'hidden'
+        request.currentScene.lyricStyle === 'hidden',
+        message
       );
       if (!storyboard) {
         port.postMessage({
@@ -365,8 +329,11 @@ export const createMusicVisualAgentHandler = (context: AgentStudioContext) => {
 
   return (port: AgentMessagePort, message: AgentClientMessage): boolean => {
     switch (message.type) {
+      case 'studio-reflect':
+        if (message.studioId !== 'music-visual') return false;
+        void runMusicDirectorTurn(port, message);
+        return true;
       case 'music-direct':
-      case 'music-repair':
         void runMusicDirectorTurn(port, message);
         return true;
       case 'music-cover-advise':

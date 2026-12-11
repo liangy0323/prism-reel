@@ -93,6 +93,12 @@ export const resolveAnchorCoordinates = (
   const isDouyinPortrait = isPortrait && safeAreaPreset === 'douyin';
   const isBadge = style === 'corner-badge';
 
+  if (anchor === 'center') return { xRatio: isDouyinPortrait ? 0.455 : 0.5, yRatio: 0.5 };
+  if (anchor === 'bottom-right') {
+    const left = resolveAnchorCoordinates('bottom-left', aspectRatio, safeAreaPreset, style);
+    return { xRatio: isDouyinPortrait ? 0.64 : 1 - left.xRatio, yRatio: left.yRatio };
+  }
+
   if (isPortrait) {
     switch (anchor) {
       case 'top-left':
@@ -153,6 +159,10 @@ const mapAnchorToGridCell = (anchor: MusicCoverAnchor): number => {
       return 3;
     case 'bottom-left':
       return 6;
+    case 'bottom-right':
+      return 8;
+    case 'center':
+      return 4;
   }
 };
 
@@ -266,6 +276,8 @@ export const computeSmartCoverPlacement = (
     'center-top': 0.8,
     'center-left': 1.1,
     'bottom-left': 0.85,
+    'bottom-right': -Infinity,
+    center: -Infinity,
   };
 
   // 着色器焦点避让先验
@@ -363,6 +375,8 @@ export const computeSmartCoverPlacement = (
     'center-top': '中上黄金区',
     'center-left': '左侧暗部',
     'bottom-left': '左下温润区',
+    'bottom-right': '右下区',
+    center: '中央区',
   };
 
   let reason: string;

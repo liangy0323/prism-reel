@@ -1,8 +1,11 @@
+import { getDirectorSceneChange } from '@/views/music-visual/components/studio-view/composables/director-action-validation';
 import { createPinia, setActivePinia } from 'pinia';
 import { computed, effectScope, ref, shallowRef } from 'vue';
 import { describe, expect, it } from '@rstest/core';
 import { DEFAULT_MUSIC_VISUAL_SCENE } from '@prism-reel/shared';
 import type {
+  AppendMusicDirectorMessageInput,
+  MusicDirectorMessage,
   ModelProfile,
   MusicProjectImageAssetSummary,
   MusicVisualProject,
@@ -21,19 +24,36 @@ import { useMusicVisualStore } from '@/stores';
 import { useStudioBackgroundAssets } from '@/views/music-visual/components/studio-view/composables/use-studio-background-assets';
 import {
   buildSanitizedExternalSearchQuery,
-  hasDirectorSceneChanged,
   isExplicitImageSearchRequest,
   isNetworkSearchRejectedPrompt,
-  mergeDirectorPatchIntoScene,
   resolveExplicitImageBackgroundIntent,
-  useStudioDirector,
-} from '@/views/music-visual/components/studio-view/composables/use-studio-director';
+} from '@/views/music-visual/components/studio-view/composables/director-intent';
+import { mergeDirectorPatchIntoScene } from '@/views/music-visual/components/studio-view/composables/music-director-tools';
+import { useStudioDirector } from '@/views/music-visual/components/studio-view/composables/use-studio-director';
 
 const cloneScene = (scene: MusicVisualScene): MusicVisualScene => ({
   ...scene,
   palette: { ...scene.palette },
   ...(scene.backgroundImage ? { backgroundImage: { ...scene.backgroundImage } } : {}),
 });
+
+/**
+ * 模拟主进程的单事务响应，失败时不向制作页交付版本快照。
+ */
+const commitTestTurn = (message: AppendMusicDirectorMessageInput, succeeds: boolean): MusicDirectorMessage => {
+  if (!succeeds) throw new Error('场景保存失败');
+  return {
+    ...message,
+    id: crypto.randomUUID(),
+    createdAt: 1,
+    content: message.content,
+    versionLabel: 'V1',
+    versionTitle: message.versionTitle ?? '',
+    sceneSnapshot: message.sceneSnapshot ?? null,
+    shaderStatus: message.shaderStatus ?? 'none',
+    modelName: message.modelName ?? '',
+  };
+};
 
 const SAMPLE_ASSET: MusicProjectImageAssetSummary = {
   assetId: 'img-hanfu8k01',
@@ -137,7 +157,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
     expect(first.scene?.backgroundImage?.assetId).toBe(SAMPLE_ASSET.assetId);
     expect(first.scene?.backgroundImage?.fileName).toBe(SAMPLE_ASSET.fileName);
     expect(first.scene?.backgroundImage?.dim).toBe(0.3);
-    expect(hasDirectorSceneChanged(baseScene, first.scene!)).toBe(true);
+    expect(getDirectorSceneChange(baseScene, first.scene!)).toBe(true);
 
     // 3. 第二轮在同一张图上继续调构图与鼓点推近，保留原 assetId 与先前的 dim
     const second = mergeDirectorPatchIntoScene(
@@ -156,7 +176,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
     expect(second.scene?.backgroundImage?.dim).toBe(0.3);
     expect(second.scene?.backgroundImage?.focalY).toBe(0.36);
     expect(second.scene?.backgroundImage?.beatZoom).toBe(0.65);
-    expect(hasDirectorSceneChanged(first.scene!, second.scene!)).toBe(true);
+    expect(getDirectorSceneChange(first.scene!, second.scene!)).toBe(true);
 
     // 4. 重复原参数未产生实际视觉差异时，hasDirectorSceneChanged 必须为 false
     const noop = mergeDirectorPatchIntoScene(
@@ -167,7 +187,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
       [SAMPLE_ASSET]
     );
     expect(noop.scene).not.toBeNull();
-    expect(hasDirectorSceneChanged(second.scene!, noop.scene!)).toBe(false);
+    expect(getDirectorSceneChange(second.scene!, noop.scene!)).toBe(false);
   });
 
   it('起始页到制作页的暂存导演任务能完整交接附件队列，且单次消费后自动清空', () => {
@@ -492,6 +512,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
         directorBaseFeedback,
         startShaderTransition: () => undefined,
         commitProjectPatchNow: async () => commitShouldSucceed,
+        commitDirectorTurn: async (message) => commitTestTurn(message, commitShouldSucceed),
         openSettings: () => undefined,
         importAudioFileToStudio: async () => undefined,
         loadModels: async () => [readyProfile],
@@ -746,6 +767,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
         directorBaseFeedback: ref(''),
         startShaderTransition: () => undefined,
         commitProjectPatchNow: async () => true,
+        commitDirectorTurn: async (message) => commitTestTurn(message, true),
         openSettings: () => undefined,
         importAudioFileToStudio: async () => undefined,
         loadModels: async () => [readyProfile],
@@ -903,6 +925,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
         directorBaseFeedback: ref(''),
         startShaderTransition: () => undefined,
         commitProjectPatchNow: async () => canSaveScene,
+        commitDirectorTurn: async (message) => commitTestTurn(message, canSaveScene),
         openSettings: () => undefined,
         importAudioFileToStudio: async () => undefined,
         loadModels: async () => [readyProfile],
@@ -1035,7 +1058,7 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
       );
       expect(director.directorErrorMessage.value).toContain('替代程序化场景');
 
-      // 4. 明确要求「移除图片，切换到墨韵玉岚山水着色器」-> 放行并切换 ink-landscape
+      // 4. 即使指令提到具体预设，导演仍只接受原创媒介，保留原图直到有可执行画面。
       const intentProcedural = resolveExplicitImageBackgroundIntent(
         '移除图片，切换到墨韵玉岚山水着色器',
         [],
@@ -1049,7 +1072,9 @@ describe('本地图片背景闭环、路径探测与导演真实变更校验', (
         modelId: readyProfile.id,
         attachments: [],
       });
-      expect(liveScene.value.shaderId).toBe('ink-landscape');
+      expect(liveScene.value.shaderId).toBe('image-backdrop');
+      expect(liveScene.value.backgroundImage?.assetId).toBe(assetA.assetId);
+      expect(director.directorErrorMessage.value).toContain('不可匹配快捷体验预设');
     } finally {
       scope.stop();
     }

@@ -115,13 +115,16 @@
       </div>
     </div>
 
-    <base-scrollbar ref="streamScrollRef" class="director-panel__scroll">
-      <div class="director-panel__stream">
+    <p v-if="baseEditFeedback && !storyboardActive" class="director-panel__layer-desc" role="status">
+      {{ baseEditFeedback }}
+    </p>
+
+    <base-scrollbar ref="streamScrollRef" class="director-panel__scroll" @scroll="rememberScrollPosition">
+      <div ref="streamBodyRef" class="director-panel__stream">
         <div v-if="messages.length === 0 && !isGenerating" class="director-panel__welcome">
-          <p class="director-panel__welcome-title">描述你想要的画面氛围、配色或全新特效</p>
+          <p class="director-panel__welcome-title">描述你想为这首歌创作的画面</p>
           <p class="director-panel__welcome-desc">
-            支持直接微调内置电影级着色器，也可让本地大模型为你编写全新的自定义 WebGL2 GLSL 300 es
-            动态背景（自动编译自检，出错静默修复）。
+            可以围绕原图编排镜头、为曲目创作原创 WebGL2 光影，或搭建可运镜的 3D 舞台。
           </p>
 
           <div class="director-panel__chips">
@@ -139,25 +142,43 @@
         </div>
 
         <article
-          v-for="msg in messages"
-          :key="msg.id"
+          v-for="{ key, msg, current } in conversationRows"
+          :key="key"
           class="director-panel__msg"
-          :class="`director-panel__msg--${msg.role}`"
+          :class="`director-panel__msg--${msg?.role ?? 'assistant'}`"
         >
-          <div v-if="msg.role === 'user'" class="director-panel__user-bubble">
+          <div v-if="msg?.role === 'user'" class="director-panel__user-bubble">
             {{ msg.content }}
           </div>
 
-          <div v-else class="director-panel__ai-turn">
-            <details v-if="msg.reasoning" class="director-panel__reasoning">
+          <div v-else class="director-panel__ai-turn" :class="{ 'director-panel__ai-turn--streaming': current }">
+            <director-progress-steps v-if="current" :steps="props.progressSteps" />
+            <div v-if="current && !msg && streamingReasoning" class="director-panel__reasoning-live">
+              {{ streamingReasoning }}
+            </div>
+            <details v-if="msg?.reasoning" class="director-panel__reasoning">
               <summary class="director-panel__reasoning-summary">查看导演思考过程</summary>
               <p class="director-panel__reasoning-body">{{ msg.reasoning }}</p>
             </details>
 
-            <p class="director-panel__ai-text">{{ msg.content }}</p>
+            <director-message-markdown
+              v-if="msg || streamingText"
+              :content="msg?.content ?? streamingText"
+              :streaming="current && !msg"
+            />
+            <director-action-trace v-if="msg?.actionTrace?.length" :items="msg.actionTrace" />
+            <button
+              v-if="msg && pendingStoryboardIds?.includes(msg.id)"
+              type="button"
+              class="director-panel__restore-btn"
+              :disabled="isGenerating || Boolean(applyingSuggestionId)"
+              @click="emits('applyPendingStoryboard', msg.id)"
+            >
+              应用已生成的分镜
+            </button>
 
             <div
-              v-if="imageSuggestions?.[msg.id]?.length"
+              v-if="msg && imageSuggestions?.[msg.id]?.length"
               class="director-panel__suggestions"
               aria-label="开源 CC 意境配图推荐"
             >
@@ -198,7 +219,7 @@
             </div>
 
             <div
-              v-if="msg.sceneSnapshot"
+              v-if="msg?.sceneSnapshot"
               class="director-panel__version-card"
               :class="{ 'director-panel__version-card--active': activeVersionId === msg.id }"
             >
@@ -222,7 +243,13 @@
                     {{ msg.versionLabel ? `${msg.versionLabel} · ` : '' }}{{ msg.versionTitle || '视觉场景版本' }}
                   </span>
                   <span class="director-panel__version-sub">
-                    {{ formatShaderStatusLabel(msg.shaderStatus) }} · 律动 {{ msg.sceneSnapshot.intensity.toFixed(1) }}x
+                    <template v-if="isStoryboardVersion(msg)">
+                      {{ msg.sceneSnapshot.storyboard?.sections.length }} 段整曲分镜
+                    </template>
+                    <template v-else>
+                      {{ formatShaderStatusLabel(msg.shaderStatus) }} · 律动
+                      {{ msg.sceneSnapshot.intensity.toFixed(1) }}x
+                    </template>
                     <template v-if="msg.modelName"> · {{ msg.modelName }}</template>
                   </span>
                   <span
@@ -238,40 +265,21 @@
               <button
                 type="button"
                 class="director-panel__restore-btn"
-                :disabled="activeVersionId === msg.id || isGenerating"
-                :title="
-                  storyboardActive ? '更新项目基准场景（当前整曲分镜生效中，暂停分镜后可查看基准画面）' : undefined
-                "
+                :disabled="activeVersionId === msg.id || isGenerating || Boolean(applyingSuggestionId)"
+                :title="storyboardActive && !isStoryboardVersion(msg) ? '恢复基准时暂停当前整曲分镜' : undefined"
                 @click="emits('restoreVersion', msg)"
               >
                 {{
                   activeVersionId === msg.id
                     ? storyboardActive
-                      ? '项目基准版本'
+                      ? isStoryboardVersion(msg)
+                        ? '当前分镜版本'
+                        : '项目基准版本'
                       : '当前版本'
-                    : storyboardActive
-                      ? '设为项目基准'
-                      : '恢复此版本'
+                    : '恢复此版本'
                 }}
               </button>
             </div>
-          </div>
-        </article>
-
-        <article v-if="isGenerating" class="director-panel__msg director-panel__msg--assistant">
-          <div class="director-panel__ai-turn director-panel__ai-turn--streaming">
-            <div class="director-panel__status-pill" role="status">
-              <base-spark-loading :size="20" :duration="1600" color="currentColor" label="" />
-              <span>{{ streamingStatus || 'AI 视觉导演思考中…' }}</span>
-            </div>
-
-            <div v-if="streamingReasoning" class="director-panel__reasoning-live">
-              {{ streamingReasoning }}
-            </div>
-
-            <p v-if="streamingText" class="director-panel__ai-text">
-              {{ streamingText }}
-            </p>
           </div>
         </article>
 
@@ -316,6 +324,7 @@
 import type { CSSProperties } from 'vue';
 import { MUSIC_COMPOSER_ACCEPT_RULES, MUSIC_VISUAL_INSPIRATIONS } from '@prism-reel/shared';
 import type {
+  DirectorProgressStepItem,
   MusicAssetAttribution,
   MusicCoverCandidate,
   MusicCoverSource,
@@ -327,6 +336,9 @@ import type {
 } from '@prism-reel/shared';
 
 import type BaseScrollbar from '@/components/base/base-scrollbar/index.vue';
+import DirectorActionTrace from '@/components/business/director-action-trace/index.vue';
+import DirectorMessageMarkdown from '@/components/business/director-message-markdown/index.vue';
+import DirectorProgressSteps from '@/components/business/director-progress-steps/index.vue';
 import PromptComposer from '@/components/business/prompt-composer/index.vue';
 import type { ComposerSubmitPayload, StarterPromptChip } from '@/types';
 
@@ -383,6 +395,10 @@ interface Props {
    * 正在导入并应用为舞台背景的推荐配图候选 ID
    */
   applyingSuggestionId?: string | null;
+  /**
+   * 有分镜草稿等待用户确认的消息编号。
+   */
+  pendingStoryboardIds?: string[];
 
   /**
    * 当前画布对应的激活版本消息 ID
@@ -397,7 +413,7 @@ interface Props {
   /**
    * 流式阶段进度提示
    */
-  streamingStatus: string;
+  progressSteps: readonly DirectorProgressStepItem[];
 
   /**
    * 流式思考链增量内容
@@ -448,6 +464,7 @@ interface Emits {
   requestAudioPick: [];
   submit: [payload: ComposerSubmitPayload];
   applySuggestedImage: [candidate: MusicCoverCandidate];
+  applyPendingStoryboard: [messageId: string];
   stop: [];
   restoreVersion: [message: MusicDirectorMessage];
   clearHistory: [];
@@ -456,10 +473,20 @@ interface Emits {
   disableStoryboard: [];
 }
 
+/**
+ * 分镜版本来自包含已执行分镜动作且保有剧本快照的助手记录。
+ */
+const isStoryboardVersion = (message: MusicDirectorMessage): boolean =>
+  Boolean(
+    message.sceneSnapshot?.storyboard?.enabled &&
+    message.actionTrace?.some((item) => item.tool === 'plan_storyboard' && item.status === 'applied')
+  );
+
 const props = defineProps<Props>();
 const emits = defineEmits<Emits>();
 
 const streamScrollRef = useTemplateRef<InstanceType<typeof BaseScrollbar>>('streamScrollRef');
+const streamBodyRef = useTemplateRef<HTMLElement>('streamBodyRef');
 const composerRef = useTemplateRef<InstanceType<typeof PromptComposer>>('composerRef');
 
 const inspirations = MUSIC_VISUAL_INSPIRATIONS;
@@ -467,20 +494,51 @@ const composerAcceptRules = [...MUSIC_COMPOSER_ACCEPT_RULES];
 
 const promptDraft = ref('');
 const isQuickPresetsOpen = ref(true);
+const historyLengthAtStart = ref(0);
+
+/**
+ * 同一条用户消息对应的导演回复在流式、已提交和搜图回写阶段复用同一 DOM。
+ * 附件预处理早于用户消息落盘，此时显示独立的临时进度行。
+ */
+const conversationRows = computed(() => {
+  const rows = props.messages.map((msg, index) => {
+    const previous = props.messages[index - 1];
+    const reply = msg.role === 'assistant' && previous?.role === 'user';
+    return {
+      key: reply ? `reply-${previous.id}` : msg.id,
+      msg: msg as MusicDirectorMessage | null,
+      current:
+        props.isGenerating && reply && index >= historyLengthAtStart.value && index === props.messages.length - 1,
+    };
+  });
+  if (props.isGenerating && !rows.at(-1)?.current) {
+    const latest = props.messages.at(-1);
+    const key = latest?.role === 'user' ? `reply-${latest.id}` : 'director-input-progress';
+    rows.push({ key, msg: null, current: true });
+  }
+  return rows;
+});
+
+watch(
+  () => props.isGenerating,
+  (generating) => {
+    if (generating) historyLengthAtStart.value = props.messages.length;
+  },
+  { flush: 'sync' }
+);
 
 const starterPromptChips: readonly StarterPromptChip[] = [
   {
-    label: '港风霓虹雨街 + 拟物黑胶，强化低频律动',
-    prompt: '把场景切换为王家卫胶片质感的港风霓虹雨街，换上拟物黑胶唱片主体，低频鼓点律动增强到 1.35',
+    label: '按歌曲原创光影',
+    prompt: '根据歌曲、歌词意象和鼓点，生成一个符合这首歌意境的原创 WebGL2 画面',
   },
   {
-    label: '全新生成：暗夜赛博樱花粒子雨 WebGL2 着色器',
-    prompt:
-      '请为我编写一个全新的自定义 WebGL2 着色器：暗夜极黑星空下飘落的发光樱花光瓣与柔和星尘，随低音鼓点呼吸闪烁并随 8D 声像微微漂移',
+    label: '复古 3D 黑胶唱片机',
+    prompt: '做一个复古 3D 黑胶唱片机，胡桃木机身、旋转黑胶、弯曲的金属唱臂和暖光台灯，随鼓点缓慢推拉',
   },
   {
-    label: '墨韵玉岚山水 + 纯净电影排版与单行字幕',
-    prompt: '切换到宋画水墨质感的墨韵玉岚山水，配合纯净电影前景与底部电影单行歌词，流速放缓更沉静',
+    label: '暗夜樱花粒子雨',
+    prompt: '创作一幅原创 WebGL2 画面，让夜空的发光花瓣随低频鼓点呼吸，并随 8D 声像漂移',
   },
 ] as const;
 
@@ -562,6 +620,9 @@ const formatShaderStatusLabel = (status: MusicDirectorShaderStatus): string => {
   if (status === 'custom-repaired') {
     return 'AI 自定义 GLSL · 自愈通过';
   }
+  if (status === 'custom-3d-ok') return 'Three.js 3D 舞台';
+  if (status === 'custom-3d-repaired') return 'Three.js 3D 舞台 · 修复通过';
+  if (status === 'custom-3d-fallback') return '3D 舞台校验失败 · 已保留画面';
   if (status === 'custom-fallback') {
     return '自定义异常 · 已回退安全画面';
   }
@@ -569,15 +630,28 @@ const formatShaderStatusLabel = (status: MusicDirectorShaderStatus): string => {
 };
 
 /**
- * 将对话列表滚动至底部，保证流式输出与新版本卡片始终可见
+ * 在内容增高前记住用户的阅读位置。自身执行跟底后会同步记录位置，随后到达的滚动事件不会改变跟底意图。
+ */
+let followTail = true;
+let previousScrollTop = 0;
+let streamObserver: ResizeObserver | undefined;
+const rememberScrollPosition = (): void => {
+  const wrap = streamScrollRef.value?.wrapRef;
+  if (!wrap || previousScrollTop === wrap.scrollTop) return;
+  previousScrollTop = wrap.scrollTop;
+  followTail = wrap.scrollHeight - wrap.clientHeight - wrap.scrollTop <= 64;
+};
+
+/**
+ * Markdown 打字、候选图加载及容器尺寸变化均可能晚于 Vue 更新。在实际布局稳定后仅跟随已贴底的对话。
  */
 const scrollStreamToBottom = (): void => {
-  void nextTick(() => {
-    const wrap = streamScrollRef.value?.wrapRef;
-    if (wrap) {
-      wrap.scrollTop = wrap.scrollHeight;
-    }
-  });
+  const wrap = streamScrollRef.value?.wrapRef;
+  if (!wrap || !wrap.clientHeight) return;
+  rememberScrollPosition();
+  if (!followTail) return;
+  wrap.scrollTop = wrap.scrollHeight;
+  previousScrollTop = wrap.scrollTop;
 };
 
 /**
@@ -599,15 +673,11 @@ const handleSubmit = (payload: ComposerSubmitPayload): void => {
 };
 
 watch(
-  () => [
-    props.messages.length,
-    Object.keys(props.imageSuggestions ?? {}).length,
-    props.streamingText.length,
-    props.streamingStatus,
-    props.isGenerating,
-  ],
+  () => props.messages.at(-1)?.id,
   () => {
-    scrollStreamToBottom();
+    rememberScrollPosition();
+    if (props.messages.at(-1)?.role === 'user') followTail = true;
+    void nextTick(scrollStreamToBottom);
   }
 );
 
@@ -619,6 +689,19 @@ watch(
     }
   }
 );
+
+onMounted(() => {
+  const wrap = streamScrollRef.value?.wrapRef;
+  if (!wrap || !streamBodyRef.value) return;
+  if (typeof ResizeObserver === 'function') {
+    streamObserver = new ResizeObserver(scrollStreamToBottom);
+    streamObserver.observe(wrap);
+    streamObserver.observe(streamBodyRef.value);
+  }
+  scrollStreamToBottom();
+});
+
+onBeforeUnmount(() => streamObserver?.disconnect());
 </script>
 
 <style lang="scss" src="./director-panel.scss" scoped></style>

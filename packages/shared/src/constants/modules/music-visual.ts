@@ -101,6 +101,7 @@ export const MUSIC_VISUAL_SHADER_IDS: readonly MusicVisualShaderId[] = [
   'spectrum-matrix',
   'image-backdrop',
   'custom',
+  'custom-3d',
 ] as const;
 
 /**
@@ -310,6 +311,8 @@ export const MUSIC_COVER_ANCHORS: readonly MusicCoverAnchor[] = [
   'center-top',
   'center-left',
   'bottom-left',
+  'bottom-right',
+  'center',
 ] as const;
 
 /**
@@ -342,6 +345,8 @@ export const MUSIC_COVER_ANCHOR_OPTIONS: readonly { id: MusicCoverAnchor; label:
   { id: 'center-top', label: '中上' },
   { id: 'center-left', label: '左侧' },
   { id: 'bottom-left', label: '左下' },
+  { id: 'bottom-right', label: '右下' },
+  { id: 'center', label: '居中' },
 ] as const;
 
 /**

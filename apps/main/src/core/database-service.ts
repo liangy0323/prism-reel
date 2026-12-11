@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { app } from 'electron';
@@ -11,7 +11,7 @@ const DATABASE_FILENAME = 'prism-reel.db';
 /**
  * 当前数据库 Schema 版本号，后续新增项目表或会话表时在此按序增量迁移
  */
-const CURRENT_SCHEMA_VERSION = 3;
+const CURRENT_SCHEMA_VERSION = 4;
 
 let databaseInstance: DatabaseSync | null = null;
 
@@ -35,7 +35,7 @@ const readUserVersion = (db: DatabaseSync): number => {
  *
  * 备份失败仅记录警告，不阻塞应用正常升级启动。
  */
-const backupDatabaseBeforeMigration = (dbPath: string, fromVersion: number): void => {
+const backupDatabaseBeforeMigration = (db: DatabaseSync, dbPath: string, fromVersion: number): void => {
   if (!existsSync(dbPath)) {
     return;
   }
@@ -44,7 +44,8 @@ const backupDatabaseBeforeMigration = (dbPath: string, fromVersion: number): voi
     const backupsDir = join(dirname(dbPath), 'backups');
     mkdirSync(backupsDir, { recursive: true });
     const backupFile = join(backupsDir, `${DATABASE_FILENAME}.v${fromVersion}.${Date.now()}.bak`);
-    copyFileSync(dbPath, backupFile);
+    // 通过 SQLite 生成一致快照，使尚在 WAL 中的已提交项目和消息也进入备份。
+    db.prepare('VACUUM INTO ?').run(backupFile);
 
     const existing = readdirSync(backupsDir)
       .filter((name) => name.startsWith(`${DATABASE_FILENAME}.v`) && name.endsWith('.bak'))
@@ -68,7 +69,7 @@ const backupDatabaseBeforeMigration = (dbPath: string, fromVersion: number): voi
 const applySchemaMigrations = (db: DatabaseSync, dbPath: string): void => {
   const version = readUserVersion(db);
   if (version > 0 && version < CURRENT_SCHEMA_VERSION) {
-    backupDatabaseBeforeMigration(dbPath, version);
+    backupDatabaseBeforeMigration(db, dbPath, version);
   }
 
   if (version < 1) {
@@ -146,7 +147,19 @@ const applySchemaMigrations = (db: DatabaseSync, dbPath: string): void => {
       CREATE INDEX IF NOT EXISTS idx_music_director_project_created
         ON music_director_messages (project_id, created_at ASC);
     `);
-    db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}`);
+    db.exec('PRAGMA user_version = 3');
+  }
+
+  if (version < 4) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec("ALTER TABLE music_director_messages ADD COLUMN action_trace_json TEXT NOT NULL DEFAULT '[]'");
+      db.exec('PRAGMA user_version = 4');
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   }
 };
 
@@ -165,7 +178,24 @@ export const getDatabase = (): DatabaseSync => {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
-  applySchemaMigrations(db, dbPath);
+  try {
+    applySchemaMigrations(db, dbPath);
+    // 仅在打开数据库时收尾上次会话遗留的异步动作，避免刷新消息时误判当前仍在运行的搜图。
+    db.exec(`
+      UPDATE music_director_messages
+      SET action_trace_json = (
+        SELECT json_group_array(json(CASE WHEN item.value ->> 'status' = 'running'
+          THEN json_set(item.value, '$.status', 'failed', '$.detail', '上次会话已中断，请重试。')
+          ELSE item.value END))
+        FROM json_each(action_trace_json) AS item
+      )
+      WHERE action_trace_json LIKE '%"running"%'
+        AND json_valid(action_trace_json)
+    `);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 
   databaseInstance = db;
   return db;

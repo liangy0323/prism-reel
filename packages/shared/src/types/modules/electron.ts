@@ -1,12 +1,14 @@
 import type { ModelProfile, SaveModelProfileInput } from './model';
 import type {
   AppendMusicDirectorMessageInput,
+  CommitMusicDirectorTurnInput,
   CreateMusicProjectInput,
   ImportMusicImageAssetInput,
   LocalAudioBinaryPayload,
   LocalImageBinaryPayload,
   MusicAudioFxPreset,
   MusicDirectorMessage,
+  MusicDirectorTurnResult,
   MusicProjectImageAssetSummary,
   MusicVisualProject,
   MusicVisualTemplate,
@@ -17,6 +19,7 @@ import type {
   ResolveMusicLyricsInput,
   SaveMusicTemplateInput,
   SearchMusicCoverInput,
+  UpdateMusicDirectorMessageTraceInput,
   UpdateMusicProjectInput,
 } from './music-visual';
 import type { ThemeAccent, ThemeMode } from './theme';
@@ -90,6 +93,8 @@ export type MusicVisualChannel =
   | 'music:asset:list-images'
   | 'music:director:list-messages'
   | 'music:director:append-message'
+  | 'music:director:commit-turn'
+  | 'music:director:update-message-trace'
   | 'music:director:clear-messages';
 
 /**
@@ -684,6 +689,16 @@ export interface MusicVisualAPI {
    * 追加一条 AI 导演对话或场景版本快照记录
    */
   appendDirectorMessage: (input: AppendMusicDirectorMessageInput) => Promise<MusicDirectorMessage>;
+
+  /**
+   * 原子写入本轮改动与消息，失败时回滚并拒绝调用
+   */
+  commitDirectorTurn: (input: CommitMusicDirectorTurnInput) => Promise<MusicDirectorTurnResult>;
+
+  /**
+   * 仅回写指定项目下该条导演消息的异步动作结果
+   */
+  updateDirectorMessageTrace: (input: UpdateMusicDirectorMessageTraceInput) => Promise<MusicDirectorMessage>;
 
   /**
    * 清空指定项目的 AI 导演对话历史

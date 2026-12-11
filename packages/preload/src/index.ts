@@ -127,6 +127,8 @@ const bridge: IpcBridge = {
     listImageAssets: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_ASSET_LIST_IMAGES, projectId),
     listDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_LIST_MESSAGES, projectId),
     appendDirectorMessage: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_APPEND_MESSAGE, input),
+    commitDirectorTurn: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_COMMIT_TURN, input),
+    updateDirectorMessageTrace: (input) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_UPDATE_MESSAGE_TRACE, input),
     clearDirectorMessages: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.MUSIC_DIRECTOR_CLEAR_MESSAGES, projectId),
   },
 

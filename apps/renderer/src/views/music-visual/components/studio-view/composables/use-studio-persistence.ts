@@ -1,3 +1,5 @@
+import type { AppendMusicDirectorMessageInput } from '@prism-reel/shared';
+import { toIpcPayload } from '@/utils';
 import { useMusicVisualStore } from '@/stores';
 import type { StudioPendingSave, StudioProjectPatch } from '@/types';
 
@@ -88,7 +90,36 @@ export const useStudioPersistence = () => {
     return savePatch(projectId, { ...(pending?.projectId === projectId ? pending.patch : {}), ...patch });
   };
 
+  /**
+   * 合并尚未落盘的手动编辑并一次写入作品和导演版本。事务失败时将手动草稿放回保存队列。
+   */
+  const commitDirectorTurn = async (message: AppendMusicDirectorMessageInput, patch: StudioProjectPatch) => {
+    const projectId = message.projectId;
+    if (activeProject.value?.id !== projectId) throw new Error('项目已切换');
+    const pending = takePendingSave();
+    const draft = pending?.projectId === projectId ? pending.patch : undefined;
+    try {
+      const api = window.electronAPI?.musicVisual;
+      if (!api) throw new Error('请在桌面端保存导演版本。');
+      const saved = await api.commitDirectorTurn(
+        toIpcPayload({
+          message,
+          patch: { ...draft, ...patch },
+        })
+      );
+      if (activeProject.value?.id === projectId) activeProject.value = saved.project;
+      store.upsertProjectInList(saved.project);
+      return saved.message;
+    } catch (error) {
+      if (draft && activeProject.value?.id === projectId) {
+        const newer = takePendingSave();
+        scheduleDebouncedSave({ ...draft, ...newer?.patch });
+      }
+      throw error;
+    }
+  };
+
   onScopeDispose(takePendingSave);
 
-  return { saveStatusLabel, flushPendingSave, scheduleDebouncedSave, commitProjectPatchNow };
+  return { saveStatusLabel, flushPendingSave, scheduleDebouncedSave, commitProjectPatchNow, commitDirectorTurn };
 };
